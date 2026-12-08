@@ -105,6 +105,58 @@ function staleFlagsFromScanSessionCoverage(
 }
 
 /**
+ * Wall-clock staleness. Every other check here compares stored dates with each
+ * other, so an import that stops altogether leaves them all "aligned": from
+ * 2026-11-09 to 2026-12-08 the import failed daily and nothing on screen said so.
+ *
+ * Counted in Mon–Fri days after the latest VNINDEX session, in Vietnam time. The
+ * import runs once each evening, so 1 is normal (the next session is not imported
+ * yet). Exchange holidays are not modelled: a Tết closure can reach the warning
+ * level, which the message says.
+ */
+export const DATA_STALL_WARNING_WEEKDAYS = 3;
+export const DATA_STALL_ERROR_WEEKDAYS = 6;
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Mon–Fri days strictly after `sessionDay` (YYYY-MM-DD) up to and including today in Vietnam. */
+export function weekdaysSinceSession(sessionDay: string, now: Date): number {
+  const todayVn = new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+  const cursor = new Date(`${sessionDay}T00:00:00.000Z`);
+  const end = new Date(`${todayVn}T00:00:00.000Z`);
+  if (Number.isNaN(cursor.getTime()) || cursor >= end) return 0;
+  let n = 0;
+  // Bounded: a year of days is far past the error threshold.
+  for (let i = 0; i < 400 && cursor < end; i++) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const dow = cursor.getUTCDay();
+    if (dow !== 0 && dow !== 6) n++;
+  }
+  return n;
+}
+
+function fmtDayVi(day: string): string {
+  const [y, m, d] = day.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export function dataStallFlag(
+  benchmarkDay: string | null,
+  now: Date
+): MarketFreshnessStaleFlag | null {
+  if (!benchmarkDay) return null;
+  const n = weekdaysSinceSession(benchmarkDay, now);
+  if (n < DATA_STALL_WARNING_WEEKDAYS) return null;
+  return {
+    code: "data_import_stalled",
+    severity: n >= DATA_STALL_ERROR_WEEKDAYS ? "error" : "warning",
+    message:
+      `Dữ liệu thị trường dừng ở phiên ${fmtDayVi(benchmarkDay)} — đã ${n} ngày làm việc ` +
+      `chưa có phiên mới. Job nhập dữ liệu có thể đang lỗi (nếu đang nghỉ lễ thì bỏ qua).`,
+  };
+}
+
+/**
  * Builds the canonical freshness DTO from an existing snapshot + alignment analysis.
  * Preserves `analyzeMarketDataAlignment` / `isBenchmarkStaleVsEquity` semantics.
  */
@@ -115,6 +167,8 @@ export function buildMarketFreshnessDto(params: {
   delayedBackdropFromScanNotes?: boolean;
   /** When set (from latest scan `notes.sessionCoverage`), adds weak-coverage warning flags. */
   scanSessionCoverage?: ScanSessionCoverage | null;
+  /** Current time, for the wall-clock stall check. Omitted → no stall check (pure callers/tests). */
+  now?: Date;
 }): MarketFreshnessDto {
   const alignment =
     params.alignment ?? analyzeMarketDataAlignment(params.snapshot);
@@ -136,10 +190,14 @@ export function buildMarketFreshnessDto(params: {
   const scanSessionCoverage = params.scanSessionCoverage ?? null;
   const alignmentFlags = staleFlagsFromAlignment(alignment);
   const coverageFlags = staleFlagsFromScanSessionCoverage(scanSessionCoverage);
-  const staleFlags = [...alignmentFlags, ...coverageFlags];
+  const benchmarkDate =
+    alignment.benchmarkDay ?? isoDayUtc(params.snapshot.benchmarkSessionDate);
+  const stall = params.now ? dataStallFlag(benchmarkDate, params.now) : null;
+  // Stall first: when nothing is being imported, it is the cause of everything else.
+  const staleFlags = [...(stall ? [stall] : []), ...alignmentFlags, ...coverageFlags];
 
   return {
-    benchmarkDate: alignment.benchmarkDay ?? isoDayUtc(params.snapshot.benchmarkSessionDate),
+    benchmarkDate,
     equityMaxDate: alignment.equityDay ?? isoDayUtc(params.snapshot.latestEquityBarSessionDate),
     scanRunAt: params.snapshot.latestScanRunAt?.toISOString() ?? null,
     delayedBackdrop,
@@ -155,6 +213,7 @@ export async function fetchMarketFreshnessDto(
   options?: {
     delayedBackdropFromScanNotes?: boolean;
     scanSessionCoverage?: ScanSessionCoverage | null;
+    now?: Date;
   }
 ): Promise<MarketFreshnessDto> {
   const snapshot = await fetchMarketSessionSnapshot(prisma);
@@ -162,5 +221,6 @@ export async function fetchMarketFreshnessDto(
     snapshot,
     delayedBackdropFromScanNotes: options?.delayedBackdropFromScanNotes,
     scanSessionCoverage: options?.scanSessionCoverage,
+    now: options?.now ?? new Date(),
   });
 }

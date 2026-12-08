@@ -682,6 +682,48 @@ describe("buildTradeSuggestion — risks", () => {
     });
   });
 
+  describe("HNX → HOSE transfer", () => {
+    /** The default input, every date moved so the latest bar falls on `lastDay`. */
+    function onHnxWithLatestBar(lastDay: string): TradeSuggestionInput {
+      const shift = Date.parse(`${lastDay}T00:00:00.000Z`) - day(SETUP_IDX).getTime();
+      const move = (d: Date) => new Date(d.getTime() + shift);
+      const base = input({ exchange: "HNX" });
+      return {
+        ...base,
+        setup: { ...base.setup, barDate: move(base.setup.barDate) },
+        bars: base.bars.map((b) => ({ ...b, date: move(b.date) })),
+        expectedSession: base.expectedSession ? move(base.expectedSession) : null,
+      };
+    }
+
+    it("well before the transfer: HNX rules, no transfer warning", () => {
+      const s = ok(buildTradeSuggestion(onHnxWithLatestBar("2026-12-01")));
+      expect(s.exchange).toBe("HNX");
+      expect(risk(s, "hnx_transfer")).toBeUndefined();
+    });
+
+    it("in the notice window: still HNX for the next session, but warns", () => {
+      const s = ok(buildTradeSuggestion(onHnxWithLatestBar("2026-12-15")));
+      expect(s.exchange).toBe("HNX");
+      expect(risk(s, "hnx_transfer")?.severity).toBe("warn");
+    });
+
+    it("after the last HNX session: priced on HOSE, band marked assumed, transfer warning instead of exchange_assumed", () => {
+      const s = ok(buildTradeSuggestion(onHnxWithLatestBar("2026-12-23")));
+      expect(s.exchange).toBe("HOSE");
+      expect(s.exchangeAssumed).toBe(true);
+      expect(risk(s, "hnx_transfer")?.severity).toBe("warn");
+      expect(risk(s, "exchange_assumed")).toBeUndefined();
+    });
+
+    it("after the first HOSE session: plain HOSE, no warning", () => {
+      const s = ok(buildTradeSuggestion(onHnxWithLatestBar("2026-12-29")));
+      expect(s.exchange).toBe("HOSE");
+      expect(s.exchangeAssumed).toBe(false);
+      expect(risk(s, "hnx_transfer")).toBeUndefined();
+    });
+  });
+
   describe("exchange assumed", () => {
     it("fires when the symbol has no exchange on record", () => {
       expect(risk(ok(buildTradeSuggestion(input({ exchange: null }))), "exchange_assumed")?.severity).toBe("warn");

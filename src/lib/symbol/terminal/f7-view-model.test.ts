@@ -89,9 +89,15 @@ function tech(model: ReturnType<typeof buildF7ViewModel>, key: string) {
 
 describe("biên độ theo sàn", () => {
   it("HOSE 7% · HNX 10% · UPCOM 15%", () => {
-    expect(priceBandPct("HOSE")).toBe(7);
-    expect(priceBandPct("hnx")).toBe(10);
-    expect(priceBandPct("UPCOM")).toBe(15);
+    const beforeTransfer = new Date("2026-08-03T03:00:00.000Z");
+    expect(priceBandPct("HOSE", beforeTransfer)).toBe(7);
+    expect(priceBandPct("hnx", beforeTransfer)).toBe(10);
+    expect(priceBandPct("UPCOM", beforeTransfer)).toBe(15);
+  });
+
+  it("mã HNX sang HOSE: phiên đầu 28/12 chưa biết biên độ, từ 29/12 là 7%", () => {
+    expect(priceBandPct("HNX", new Date("2026-12-28T03:00:00.000Z"))).toBeNull();
+    expect(priceBandPct("HNX", new Date("2026-12-29T03:00:00.000Z"))).toBe(7);
   });
 
   it("không biết sàn thì KHÔNG đoán biên độ", () => {

@@ -1,3 +1,8 @@
+# DEAD since 2026-11-10: the vendor index answers HTTP 410 (vnstock 4.x no longer
+# authenticates). Kept only for scripts/fetch_foreign_snapshot.py and
+# scripts/list_vn_symbols.py, which still import vnstock and cannot run until
+# they are ported to a free feed. Bars use scripts/vn_free_bars.py.
+#
 # vnstock and vnai, from the vendor's index ONLY. Install BEFORE requirements.txt:
 #
 #   pip install --no-deps --require-hashes -r requirements-vnstock.txt

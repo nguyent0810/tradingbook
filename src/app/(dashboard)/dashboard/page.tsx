@@ -295,6 +295,7 @@ export default async function DashboardPage() {
     alignment: alignmentAnalysis,
     delayedBackdropFromScanNotes: scanNotes?.benchmarkBackdrop?.delayedBackdrop === true,
     scanSessionCoverage: scanNotes?.sessionCoverage ?? null,
+    now: new Date(),
   });
 
   const rawCandidates = toCandidateRows(latestScan);

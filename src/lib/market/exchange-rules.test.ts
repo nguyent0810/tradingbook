@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clipToBand,
+  isInHnxTransferWindow,
   resolveExchange,
   roundDownToLot,
   sessionBand,
@@ -76,18 +77,55 @@ describe("snapToTick", () => {
 });
 
 describe("resolveExchange", () => {
+  // Before the HNX → HOSE transfer, so HNX still resolves to HNX.
+  const BEFORE_TRANSFER = new Date("2026-08-03T03:00:00.000Z");
+
   it.each([
     ["HOSE", "HOSE"],
     ["hnx", "HNX"],
     ["UpCoM", "UPCOM"],
   ] as const)("recognises %j as %s", (raw, exchange) => {
-    expect(resolveExchange(raw)).toEqual({ exchange, assumed: false });
+    expect(resolveExchange(raw, BEFORE_TRANSFER)).toEqual({ exchange, assumed: false });
   });
 
   // Padded values are not trimmed: F7 returned no band for them before this
   // module existed, and the stored exchange codes are never padded.
   it.each([null, "", "XYZ", " HNX "])("falls back to HOSE rules and says so for %j", (raw) => {
     expect(resolveExchange(raw)).toEqual({ exchange: "HOSE", assumed: true });
+  });
+});
+
+describe("HNX → HOSE transfer (Circular 139/2025)", () => {
+  /** Instant at 10:00 Vietnam time on `day`. */
+  const vn = (day: string) => new Date(`${day}T10:00:00+07:00`);
+
+  it.each([
+    ["2026-12-23", { exchange: "HNX", assumed: false }], // last HNX session
+    ["2026-12-24", { exchange: "HOSE", assumed: true, hnxTransferFirstSession: true }], // suspended
+    ["2026-12-28", { exchange: "HOSE", assumed: true, hnxTransferFirstSession: true }], // first HOSE session, band unannounced
+    ["2026-12-29", { exchange: "HOSE", assumed: false }],
+    ["2027-03-01", { exchange: "HOSE", assumed: false }],
+  ] as const)("stored HNX on %s resolves to %o", (day, expected) => {
+    expect(resolveExchange("HNX", vn(day))).toEqual(expected);
+  });
+
+  it("uses the Vietnam day: 23/12 23:30 VN is still the last HNX day", () => {
+    expect(resolveExchange("HNX", new Date("2026-12-23T23:30:00+07:00")).exchange).toBe("HNX");
+    expect(resolveExchange("HNX", new Date("2026-12-24T00:30:00+07:00")).exchange).toBe("HOSE");
+  });
+
+  it("leaves HOSE and UPCoM alone across the transfer", () => {
+    expect(resolveExchange("HOSE", vn("2026-12-28"))).toEqual({ exchange: "HOSE", assumed: false });
+    expect(resolveExchange("UPCOM", vn("2026-12-28"))).toEqual({ exchange: "UPCOM", assumed: false });
+  });
+
+  it("flags the notice window only for stored HNX, 14/12 through 28/12", () => {
+    expect(isInHnxTransferWindow("HNX", vn("2026-12-13"))).toBe(false);
+    expect(isInHnxTransferWindow("HNX", vn("2026-12-14"))).toBe(true);
+    expect(isInHnxTransferWindow("hnx", vn("2026-12-28"))).toBe(true);
+    expect(isInHnxTransferWindow("HNX", vn("2026-12-29"))).toBe(false);
+    expect(isInHnxTransferWindow("HOSE", vn("2026-12-20"))).toBe(false);
+    expect(isInHnxTransferWindow(null, vn("2026-12-20"))).toBe(false);
   });
 });
 

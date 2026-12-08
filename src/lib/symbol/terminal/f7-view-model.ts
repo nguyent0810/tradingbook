@@ -87,8 +87,8 @@ export type F7ViewModel = {
 };
 
 /** Biên độ dao động trong phiên theo sàn — quy ước bảng giá Việt Nam. */
-export function priceBandPct(exchange: string | null): number | null {
-  const resolved = resolveExchange(exchange);
+export function priceBandPct(exchange: string | null, asOf?: Date): number | null {
+  const resolved = resolveExchange(exchange, asOf);
   // Không biết sàn thì không suy ra biên độ — trần/sàn để gap.
   return resolved.assumed ? null : bandPct(resolved.exchange);
 }
@@ -98,8 +98,13 @@ export function priceBandPct(exchange: string | null): number | null {
  * trên bước giá (trần làm tròn xuống, sàn làm tròn lên). `null` khi không biết
  * sàn (không đoán 7%) hoặc giá tham chiếu không còn bước giá nào bên dưới.
  */
-function quoteBand(ref: number | null, exchange: string | null): SessionBand | null {
-  const resolved = resolveExchange(exchange);
+function quoteBand(
+  ref: number | null,
+  exchange: string | null,
+  session: Date | undefined
+): SessionBand | null {
+  // Luật sàn của chính phiên đang hiển thị (mã HNX sang HOSE từ 24/12/2026).
+  const resolved = resolveExchange(exchange, session);
   if (ref == null || resolved.assumed) return null;
   try {
     return sessionBand(ref, resolved.exchange);
@@ -310,7 +315,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
 
   // ── Bảng giá ─────────────────────────────────────────────────────────────
   const ref = prev ? prev.close : null;
-  const sessionLimits = quoteBand(ref, input.exchange);
+  const sessionLimits = quoteBand(ref, input.exchange, last?.date);
   const ceiling = sessionLimits?.ceiling ?? null;
   const floor = sessionLimits?.floor ?? null;
   const turnoverVnd = last ? last.close * 1000 * last.volume : null;

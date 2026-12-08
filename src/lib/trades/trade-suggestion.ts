@@ -30,6 +30,7 @@ import {
   snapToTick,
   type Exchange,
   type SessionBand,
+  isInHnxTransferWindow,
 } from "@/lib/market/exchange-rules";
 import { MIN_BARS_FOR_STRUCTURAL_SCAN, tightenEntryZone } from "./entry-zone-tightening";
 import {
@@ -304,9 +305,9 @@ export type OpenTradeRisk = {
  * the trade has no stop. A stop so far above entry that even a full gap below it
  * stays above entry has no risk left: 0, never negative, so it cannot offset others.
  */
-function openTradeRiskVnd(t: OpenTradeRisk): number | null {
+function openTradeRiskVnd(t: OpenTradeRisk, asOf: Date): number | null {
   if (t.stopKvnd == null || !Number.isFinite(t.stopKvnd)) return null;
-  const band = bandPct(resolveExchange(t.exchange).exchange) / 100;
+  const band = bandPct(resolveExchange(t.exchange, asOf).exchange) / 100;
   const lossKvndPerShare = Math.max(0, t.entryKvnd - t.stopKvnd * (1 - band));
   return Math.round(lossKvndPerShare * 1000 * Math.max(0, t.quantity));
 }
@@ -398,6 +399,8 @@ function buildSize(params: {
   entryTopKvnd: number;
   stopLowKvnd: number;
   advVnd: number | null;
+  /** The session being priced; dates each open trade's exchange rules. */
+  asOf: Date;
 }): TradeSuggestionSize | null {
   const { sizing, entryTopKvnd } = params;
   // Same function the server's ceiling runs when a trade is logged (#17).
@@ -453,7 +456,7 @@ function buildSize(params: {
   let openTradesRiskVnd = 0;
   let tradesWithoutStop = 0;
   for (const t of sizing.openTrades) {
-    const riskVnd = openTradeRiskVnd(t);
+    const riskVnd = openTradeRiskVnd(t, params.asOf);
     if (riskVnd == null) tradesWithoutStop++;
     else openTradesRiskVnd += riskVnd;
   }
@@ -499,7 +502,14 @@ export function buildTradeSuggestion(input: TradeSuggestionInput): TradeSuggesti
   const lastBar = sorted[idx]!;
   const allBars = sortDedupeGate2Bars(input.bars);
   const latestBar = allBars[allBars.length - 1]!;
-  const { exchange, assumed } = resolveExchange(input.exchange);
+  // Board rules of the NEXT session, the one these prices are for. Dated from the
+  // data (not the clock) so a suggestion is reproducible — and so a stored-HNX
+  // symbol is priced on HOSE once its next session falls after the transfer.
+  const nextSessionDay = new Date(latestBar.date.getTime() + 24 * 60 * 60 * 1000);
+  const { exchange, assumed, hnxTransferFirstSession } = resolveExchange(
+    input.exchange,
+    nextSessionDay
+  );
 
   // The next session's reference is the MOST RECENT close (sessionBand's
   // contract): it is the raw traded price, whereas an older stored close may be
@@ -607,6 +617,7 @@ export function buildTradeSuggestion(input: TradeSuggestionInput): TradeSuggesti
         entryTopKvnd: entryTop,
         stopLowKvnd: stopZone.low,
         advVnd: input.advVnd,
+        asOf: nextSessionDay,
       })
     : null;
 
@@ -727,7 +738,11 @@ export function buildTradeSuggestion(input: TradeSuggestionInput): TradeSuggesti
     });
   }
 
-  if (assumed) raise("exchange_assumed", "warn");
+  if (hnxTransferFirstSession || isInHnxTransferWindow(input.exchange, nextSessionDay)) {
+    raise("hnx_transfer", "warn");
+  } else if (assumed) {
+    raise("exchange_assumed", "warn");
+  }
 
   // T+2.5 always applies to a buy (#11 story 14). It is a warning when the floor
   // path can cross the stop before the shares arrive.

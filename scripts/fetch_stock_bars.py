@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Fetch daily OHLCV for active Vietnam stocks via vnstock (VCI), write grouped JSON.
+Fetch daily OHLCV for active Vietnam stocks from free chart feeds
+(scripts/vn_free_bars.py: VNDirect, then DNSE), write grouped JSON.
 
 Reads symbol list from (in order):
   --symbols-file PATH
@@ -13,7 +14,7 @@ Usage:
   python scripts/fetch_stock_bars.py
   python scripts/fetch_stock_bars.py --output data/stock-bars.json --calendar-days 200
 
-Requires: pip install --no-deps --require-hashes -r requirements-vnstock.txt && pip install -r requirements.txt
+Requires: pip install -r requirements.txt
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-# Windows: vnstock / tqdm may emit Unicode; avoid cp1252 encode errors during fetch.
+# Windows: provider error text may contain Unicode; avoid cp1252 encode errors during fetch.
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -33,11 +34,8 @@ for _stream in (sys.stdout, sys.stderr):
         except Exception:
             pass
 
-try:
-    from vnstock import Quote
-except ImportError:
-    print("Install dependencies: pip install --no-deps --require-hashes -r requirements-vnstock.txt && pip install -r requirements.txt", file=sys.stderr)
-    raise
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vn_free_bars import fetch_daily_bars  # noqa: E402
 
 
 def _safe_exc_text(err: BaseException) -> str:
@@ -112,40 +110,15 @@ def _bar_is_usable(o: float, h: float, l: float, c: float, v: float) -> bool:
 
 
 def fetch_symbol_bars(symbol: str, start_s: str, end_s: str) -> list[dict]:
-    quote = Quote(symbol=symbol, source="VCI")
-    df = quote.history(start=start_s, end=end_s, interval="1D")
-    if df is None or df.empty:
-        return []
-
-    df = df.sort_values("time").reset_index(drop=True)
-    col_map = {c.lower(): c for c in df.columns}
-    for need in ("time", "open", "high", "low", "close", "volume"):
-        if need not in col_map:
-            raise RuntimeError(f"{symbol}: missing column {need}, got {list(df.columns)}")
-
+    start_d = datetime.strptime(start_s, "%Y-%m-%d").date()
+    end_d = datetime.strptime(end_s, "%Y-%m-%d").date()
     out: list[dict] = []
     dropped = 0
-    for _, row in df.iterrows():
-        t = row[col_map["time"]]
-        if hasattr(t, "to_pydatetime"):
-            t = t.to_pydatetime()
-        if isinstance(t, datetime):
-            pass
-        else:
-            t = datetime.fromisoformat(str(t))
-
-        ms = date_to_utc_midnight_ms(t)
-        o = float(row[col_map["open"]])
-        h = float(row[col_map["high"]])
-        lo = float(row[col_map["low"]])
-        c = float(row[col_map["close"]])
-        v = float(row[col_map["volume"]])
-        if not _bar_is_usable(o, h, lo, c, v):
+    for bar in fetch_daily_bars(symbol, start_d, end_d):
+        if not _bar_is_usable(bar["open"], bar["high"], bar["low"], bar["close"], bar["volume"]):
             dropped += 1
             continue
-        out.append(
-            {"time": ms, "open": o, "high": h, "low": lo, "close": c, "volume": v}
-        )
+        out.append(bar)
     if dropped:
         print(
             f"{symbol}: dropped {dropped} unusable bar(s) (no-trade session or high<low)",
@@ -155,7 +128,7 @@ def fetch_symbol_bars(symbol: str, start_s: str, end_s: str) -> list[dict]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch multi-symbol daily OHLCV (vnstock)")
+    parser = argparse.ArgumentParser(description="Fetch multi-symbol daily OHLCV (free chart feeds)")
     parser.add_argument(
         "--output",
         "-o",
@@ -178,8 +151,8 @@ def main() -> None:
     parser.add_argument(
         "--sleep",
         type=float,
-        default=3.2,
-        help="Seconds between symbol requests (vnstock guest limit is ~20/min; use >=3.0)",
+        default=0.5,
+        help="Seconds between symbol requests (be polite to the free feeds)",
     )
     parser.add_argument(
         "--limit",

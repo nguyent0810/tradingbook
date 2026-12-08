@@ -12,7 +12,11 @@ import { join } from "path";
 import { prisma } from "../src/lib/prisma";
 
 const DEFAULT_JSON = join(process.cwd(), "data", "stock-bars.json");
+/** Label for bars whose JSON carries no `source` (files written by the old vnstock fetchers). */
 const DEFAULT_SOURCE = "vnstock:VCI";
+
+/** Feed labels the fetchers may write (scripts/vn_free_bars.py). Anything else is rejected. */
+const KNOWN_SOURCES = new Set(["vnstock:VCI", "vndirect:dchart", "dnse:entrade"]);
 
 type JsonBar = {
   time: number;
@@ -21,6 +25,7 @@ type JsonBar = {
   low: number;
   close: number;
   volume: number;
+  source: string;
 };
 
 function dateKeyFromTimeMs(ms: number): Date {
@@ -77,9 +82,14 @@ function validateBar(
     return { ok: false, reason: `[${index}] volume < 0` };
   }
 
+  const source = o.source === undefined ? DEFAULT_SOURCE : o.source;
+  if (typeof source !== "string" || !KNOWN_SOURCES.has(source)) {
+    return { ok: false, reason: `[${index}] unknown source ${JSON.stringify(o.source)}` };
+  }
+
   return {
     ok: true,
-    bar: { time, open, high, low, close, volume },
+    bar: { time, open, high, low, close, volume, source },
   };
 }
 
@@ -178,7 +188,7 @@ async function main(): Promise<void> {
               low: bar.low,
               close: bar.close,
               volume: bar.volume,
-              source: DEFAULT_SOURCE,
+              source: bar.source,
             },
             update: {
               open: bar.open,
@@ -186,7 +196,7 @@ async function main(): Promise<void> {
               low: bar.low,
               close: bar.close,
               volume: bar.volume,
-              source: DEFAULT_SOURCE,
+              source: bar.source,
             },
           })
         )

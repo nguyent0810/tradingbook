@@ -1,3 +1,8 @@
+# 2026-12-08: vnstock removed — 4.x stopped authenticating on 2026-11-10 and
+# generation 6 needs a paid account. Daily bars now come from free chart feeds
+# (scripts/vn_free_bars.py). vnstock_ezchart is dropped with it (unused; it
+# required vnstock). The notes below describe the vnstock era.
+#
 # DIRECT pins — do NOT loosen to >= without reading this.
 #
 # Scope, stated honestly: these are direct pins, not a lock file. Transitive
@@ -40,7 +45,6 @@
 # listed below, from PyPI. These float, as they did when they arrived
 # transitively; `pip check` fails the install if one no longer satisfies them.
 
-vnstock_ezchart==1.0.2
 pandas==2.3.0
 
 # runtime deps of vnstock 4.0.9 / vnai 2.6.2 (from their package metadata)

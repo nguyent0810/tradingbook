@@ -87,10 +87,8 @@ jobs:
       - name: Install Python dependencies
         run: |
           set -euo pipefail
-          # vnstock/vnai first: vendor index only, hash-pinned (see
-          # requirements-vnstock.txt). They must be present before requirements.txt,
-          # because vnstock_ezchart on PyPI declares vnstock>=4.0.3.
-          pip install --no-deps --require-hashes -r requirements-vnstock.txt
+          # Bars come from free chart feeds (scripts/vn_free_bars.py) since vnstock
+          # 4.x stopped authenticating on 2026-11-10; vnstock is no longer installed.
           pip install -r requirements.txt
           pip check
 
@@ -191,8 +189,13 @@ jobs:
         id: foreign_session
         run: echo "session_date=$(npx tsx scripts/print-expected-session-day.ts)" >> "$GITHUB_OUTPUT"
 
+      # Foreign-flow capture still depends on vnstock (VCI price_board), which no
+      # longer authenticates. Best-effort until it is moved to a free feed: a failure
+      # here must not block market context or the daily scan below.
       - name: Fetch foreign snapshots (VCI price_board)
         if: env.SKIP_EQUITY != '1'
+        id: foreign_fetch
+        continue-on-error: true
         run: |
           python scripts/fetch_foreign_snapshot.py \
             --symbols-file "$SYMBOLS_JSON" \
@@ -202,13 +205,15 @@ jobs:
             --sleep 3.2
 
       - name: Import foreign snapshots
-        if: env.SKIP_EQUITY != '1'
+        if: env.SKIP_EQUITY != '1' && steps.foreign_fetch.outcome == 'success'
+        continue-on-error: true
         run: |
           npx tsx scripts/import-foreign-flow.ts "$RUNNER_TEMP/foreign-snapshot.json" \
             --expect-session "${{ steps.foreign_session.outputs.session_date }}"
 
       - name: Build market context
         if: env.SKIP_EQUITY != '1'
+        continue-on-error: true
         run: |
           npx tsx scripts/build-market-context.ts \
             --session-date "${{ steps.foreign_session.outputs.session_date }}"

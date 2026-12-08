@@ -116,6 +116,7 @@ export const RISK_CODES = [
   "liquidity_thin",
   "liquidity_unknown",
   "exchange_assumed",
+  "hnx_transfer",
   "settlement_lockup",
   "tier_b",
 ] as const;
@@ -149,6 +150,8 @@ export const RISK_COPY: Record<RiskCode, string> = {
   liquidity_unknown: "Chưa có giá trị giao dịch bình quân 20 phiên của mã, thanh khoản chưa đánh giá được.",
   exchange_assumed:
     "Mã chưa có sàn trong dữ liệu: bước giá và biên độ đang giả định theo HOSE, sàn thật có thể khác.",
+  hnx_transfer:
+    "Mã niêm yết HNX chuyển sang HOSE: phiên cuối trên HNX là 23/12, tạm ngừng giao dịch 24–25/12, phiên đầu trên HOSE là 28/12 và biên độ phiên đó chưa được công bố. Cổ phiếu mua quanh 23/12 không bán được trong những ngày tạm ngừng — trong khoảng đó stop không bảo vệ được vị thế; từ phiên sau 28/12 biên độ là ±7% thay vì ±10%.",
   settlement_lockup:
     "T+2,5: cổ phiếu khớp hôm nay khoảng 2,5 phiên sau mới về tài khoản và mới bán được; trong khoảng đó stop chưa bảo vệ được vị thế.",
   tier_b: "Hạng B: khối lượng xác nhận hoặc vị trí giá so với MA20 yếu hơn hạng A.",

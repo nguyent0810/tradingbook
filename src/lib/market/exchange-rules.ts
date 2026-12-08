@@ -26,14 +26,64 @@ export type ResolvedExchange = {
    * surface this rather than present HOSE ticks and bands as certain.
    */
   assumed: boolean;
+  /**
+   * Set (with `assumed`) for a stored-HNX symbol in its first HOSE session, whose
+   * band is not yet known — see {@link HNX_TRANSFER_FIRST_HOSE_SESSION}.
+   */
+  hnxTransferFirstSession?: true;
 };
 
-export function resolveExchange(raw: string | null): ResolvedExchange {
+/**
+ * HNX → HOSE transfer (Circular 139/2025/TT-BTC): every share LISTED on HNX trades
+ * its last HNX session on 2026-12-23, is suspended 24–25/12 and trades on HOSE from
+ * 2026-12-28. UPCoM is not part of it. A stored "HNX" therefore means HOSE rules for
+ * any session from {@link HNX_TRANSFER_FIRST_DAY} on.
+ *
+ * The band of the first HOSE session was not announced when this was written (±7%
+ * as for SHB in 2021; ±10% and ±20% have also been reported), so through
+ * {@link HNX_TRANSFER_FIRST_HOSE_SESSION} the result is marked `assumed`: callers
+ * then show no limit prices rather than guess them.
+ */
+export const HNX_LAST_SESSION = "2026-12-23";
+export const HNX_TRANSFER_FIRST_DAY = "2026-12-24";
+export const HNX_TRANSFER_FIRST_HOSE_SESSION = "2026-12-28";
+/** From this day a stored-HNX suggestion warns about the transfer and the suspension. */
+export const HNX_TRANSFER_NOTICE_FROM = "2026-12-14";
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Vietnam calendar day (YYYY-MM-DD) of an instant. */
+export function vnDay(d: Date): string {
+  return new Date(d.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Board rules for `raw` (`StockSymbol.exchange` as stored) in the session of `asOf`
+ * (Vietnam calendar day; defaults to now). Pass the session being priced — for a
+ * next-session band, the day after the latest bar — so results are reproducible.
+ */
+export function resolveExchange(raw: string | null, asOf: Date = new Date()): ResolvedExchange {
   const upper = (raw ?? "").toUpperCase();
-  if (upper === "HOSE" || upper === "HNX" || upper === "UPCOM") {
+  if (upper === "HNX") {
+    const day = vnDay(asOf);
+    if (day >= HNX_TRANSFER_FIRST_DAY) {
+      return day <= HNX_TRANSFER_FIRST_HOSE_SESSION
+        ? { exchange: "HOSE", assumed: true, hnxTransferFirstSession: true }
+        : { exchange: "HOSE", assumed: false };
+    }
+    return { exchange: "HNX", assumed: false };
+  }
+  if (upper === "HOSE" || upper === "UPCOM") {
     return { exchange: upper, assumed: false };
   }
   return { exchange: "HOSE", assumed: true };
+}
+
+/** True when a stored-HNX symbol's session `asOf` falls in the transfer notice window. */
+export function isInHnxTransferWindow(raw: string | null, asOf: Date): boolean {
+  if ((raw ?? "").toUpperCase() !== "HNX") return false;
+  const day = vnDay(asOf);
+  return day >= HNX_TRANSFER_NOTICE_FROM && day <= HNX_TRANSFER_FIRST_HOSE_SESSION;
 }
 
 /**

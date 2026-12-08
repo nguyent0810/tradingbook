@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Fetch VNINDEX daily OHLCV via vnstock and write normalized JSON for import-bars.ts.
+Fetch VNINDEX daily OHLCV from free chart feeds (scripts/vn_free_bars.py) and
+write normalized JSON for import-bars.ts.
 
 Usage:
   python scripts/fetch_vnindex.py
   python scripts/fetch_vnindex.py --output data/vnindex.json
 
-Requires: pip install --no-deps --require-hashes -r requirements-vnstock.txt && pip install -r requirements.txt
+Requires: pip install -r requirements.txt
 """
 from __future__ import annotations
 
@@ -16,11 +17,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-try:
-    from vnstock import Quote
-except ImportError:
-    print("Install dependencies: pip install --no-deps --require-hashes -r requirements-vnstock.txt && pip install -r requirements.txt", file=sys.stderr)
-    raise
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vn_free_bars import fetch_daily_bars  # noqa: E402
 
 
 def date_to_utc_midnight_ms(dt: datetime) -> int:
@@ -49,7 +47,7 @@ def fetch_vnindex_bars(
     if end:
         end_date = datetime.strptime(end, "%Y-%m-%d").date()
     else:
-        # Inclusive end: add one calendar day so same-day / boundary fetches from VCI
+        # Inclusive end: add one calendar day so same-day / boundary fetches
         # are less likely to drop the latest session vs a strict "today" end.
         end_date = (datetime.now(timezone.utc) + timedelta(days=1)).date()
     start_date = (
@@ -59,43 +57,9 @@ def fetch_vnindex_bars(
     )
     if start_date >= end_date:
         raise SystemExit(f"--start {start_date} must be before --end {end_date}")
-    start_s = start_date.isoformat()
-    end_s = end_date.isoformat()
-
-    quote = Quote(symbol="VNINDEX", source="VCI")
-    df = quote.history(start=start_s, end=end_s, interval="1D")
-    if df is None or df.empty:
-        raise RuntimeError("vnstock returned no rows for VNINDEX")
-
-    df = df.sort_values("time").reset_index(drop=True)
-
-    # Normalize column names (defensive)
-    col_map = {c.lower(): c for c in df.columns}
-    for need in ("time", "open", "high", "low", "close", "volume"):
-        if need not in col_map:
-            raise RuntimeError(f"Missing column {need}, got {list(df.columns)}")
-
-    out: list[dict] = []
-    for _, row in df.iterrows():
-        t = row[col_map["time"]]
-        if hasattr(t, "to_pydatetime"):
-            t = t.to_pydatetime()
-        if isinstance(t, datetime):
-            pass
-        else:
-            t = datetime.fromisoformat(str(t))
-
-        ms = date_to_utc_midnight_ms(t)
-        out.append(
-            {
-                "time": ms,
-                "open": float(row[col_map["open"]]),
-                "high": float(row[col_map["high"]]),
-                "low": float(row[col_map["low"]]),
-                "close": float(row[col_map["close"]]),
-                "volume": float(row[col_map["volume"]]),
-            }
-        )
+    out = fetch_daily_bars("VNINDEX", start_date, end_date)
+    if not out:
+        raise RuntimeError("No VNINDEX rows from any feed")
 
     if len(out) < min_rows:
         print(
@@ -108,7 +72,7 @@ def fetch_vnindex_bars(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fetch VNINDEX daily bars (vnstock)")
+    parser = argparse.ArgumentParser(description="Fetch VNINDEX daily bars (free chart feeds)")
     parser.add_argument(
         "--output",
         "-o",
