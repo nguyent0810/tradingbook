@@ -15,6 +15,8 @@ import {
 } from "@/lib/scanner/near-miss-watchlist";
 import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-session";
 import { evaluateTradabilityForSymbolIdsBatched } from "@/lib/scanner/tradability";
+import { tradabilityLookbackFromDate } from "@/lib/scanner/tradability-constants";
+import { timed, timedSync } from "@/lib/perf/timed";
 import { rejectionBucketLabel } from "@/lib/scanner/setups-trader-copy";
 import { loadVnindexBarsForRs } from "./load-rs-diagnostics";
 import {
@@ -366,7 +368,11 @@ export async function computeRsNearMissWatchlistFromDb(
   );
   const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
 
-  const indexBars = await loadVnindexBarsForRs(prisma);
+  // Same lower bound as the stock bars fetched below, so the index covers every
+  // stock bar date the RS and early-entry evaluations read.
+  const indexBars = await timed("near-miss index-bars", () =>
+    loadVnindexBarsForRs(prisma, tradabilityLookbackFromDate(expectedLatestSession))
+  );
   if (indexBars.length < 50) {
     return { expectedLatestSession, tradabilityPassedCount: 0, rows: [] };
   }
@@ -380,10 +386,8 @@ export async function computeRsNearMissWatchlistFromDb(
   // One batched, bounded-lookback query for all active symbols' bars, evaluated
   // in-memory — replaces what was previously up to 2 DB round trips per symbol
   // (a tradability-only fetch, then a full-OHLCV fetch for eligible ones).
-  const evaluated = await evaluateTradabilityForSymbolIdsBatched(
-    prisma,
-    symbols,
-    expectedLatestSession
+  const evaluated = await timed(`near-miss universe-bars symbols=${symbols.length}`, () =>
+    evaluateTradabilityForSymbolIdsBatched(prisma, symbols, expectedLatestSession)
   );
 
   // A chunk whose query failed contributes no entries. Ranking over a silently reduced
@@ -407,6 +411,7 @@ export async function computeRsNearMissWatchlistFromDb(
   const eligible: RsNearMissWatchlistRow[] = [];
   const barsBySymbol = new Map<string, BarRow[]>();
 
+  const evaluateStart = performance.now();
   for (const t of tradable) {
     if (excludeSet.has(t.symbol)) continue;
 
@@ -443,6 +448,10 @@ export async function computeRsNearMissWatchlistFromDb(
     );
   }
 
+  console.log(
+    `[perf] near-miss evaluate tradable=${tradable.length} ${Math.round(performance.now() - evaluateStart)}ms`
+  );
+
   const sortedRows = sortRsNearMissWatchlist(eligible).slice(0, limit);
 
   return {
@@ -450,12 +459,14 @@ export async function computeRsNearMissWatchlistFromDb(
     tradabilityPassedCount: tradable.length,
     rows: sortedRows,
     earlyEntryBySymbol: isEarlyEntryV1Enabled()
-      ? buildEarlyEntryMapForWatchlistRows({
-          rows: sortedRows,
-          barsBySymbol,
-          indexBars,
-          sessionDate: expectedLatestSession,
-        })
+      ? timedSync(`near-miss early-entry rows=${sortedRows.length}`, () =>
+          buildEarlyEntryMapForWatchlistRows({
+            rows: sortedRows,
+            barsBySymbol,
+            indexBars,
+            sessionDate: expectedLatestSession,
+          })
+        )
       : undefined,
   };
 }
@@ -476,7 +487,10 @@ export async function getCachedRsNearMissWatchlist(
   cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
   cacheTag("daily-scan");
   const { prisma } = await import("@/lib/prisma");
-  return computeRsNearMissWatchlistFromDb(prisma, options);
+  // Only logged on a cache miss: a hit never runs this body.
+  return timed("near-miss compute (cache miss)", () =>
+    computeRsNearMissWatchlistFromDb(prisma, options)
+  );
 }
 
 /** Build watchlist rows from in-memory Gate 2 diagnostic rows (tests / replay). */

@@ -44,6 +44,7 @@ import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import { loadScreenTradeSuggestions } from "@/lib/trades/load-screen-trade-suggestions";
 import { F1Screen } from "@/components/dashboard/terminal/f1-screen";
 import { fmtSessionDate } from "@/lib/format/vn";
+import { timed } from "@/lib/perf/timed";
 import "@/styles/terminal-f1.css";
 
 export const metadata: Metadata = {
@@ -274,10 +275,13 @@ export default async function DashboardPage() {
   // Tier 1 — chỉ phụ thuộc phiên đăng nhập; chạy cùng lúc.
   const [[regime, marketSnapshot], latestScanResult, activeWatchItemsResult, vnindexHistoryResult] =
     await Promise.all([
-      Promise.all([getMarketRegimeFromDb("VNINDEX"), fetchMarketSessionSnapshot(prisma)]),
-      loadLatestScan(),
-      loadActiveWatchItems(),
-      fetchVnindexHistoryCached(30),
+      Promise.all([
+        timed("f1 regime", () => getMarketRegimeFromDb("VNINDEX")),
+        timed("f1 market-snapshot", () => fetchMarketSessionSnapshot(prisma)),
+      ]),
+      timed("f1 latest-scan", () => loadLatestScan()),
+      timed("f1 watch-items", () => loadActiveWatchItems()),
+      timed("f1 vnindex-history", () => fetchVnindexHistoryCached(30)),
     ]);
 
   const latestScan = latestScanResult.data;
@@ -304,9 +308,11 @@ export default async function DashboardPage() {
 
   // Tier 2 — mỗi cái chỉ phụ thuộc Tier 1, độc lập với nhau.
   const [marketContextResult, candidatesHealthResult, latestClose] = await Promise.all([
-    loadMarketContext(freshness.benchmarkDate, rawCandidates, scanNotes),
-    loadCandidatesWithHealth(rawCandidates, evalDate),
-    loadLatestCloseBySymbol(activeWatchItems),
+    timed("f1 market-context", () =>
+      loadMarketContext(freshness.benchmarkDate, rawCandidates, scanNotes)
+    ),
+    timed("f1 candidates-health", () => loadCandidatesWithHealth(rawCandidates, evalDate)),
+    timed("f1 latest-close", () => loadLatestCloseBySymbol(activeWatchItems)),
   ]);
   const candidatesWithHealth = candidatesHealthResult.data;
 
@@ -333,19 +339,23 @@ export default async function DashboardPage() {
 
   // Tier 3 — cùng phụ thuộc candidatesWithHealth/rsSession, độc lập với nhau.
   const [rsDiagnostics, rsNearMiss, spark, suggestions] = await Promise.all([
-    loadRsDiagnosticsBySymbol(candidatesWithHealth, scanNotes, rsSession),
-    loadRsNearMiss(candidatesWithHealth, rsSession),
-    loadSparkHistory(candidatesWithHealth, evalDate),
+    timed("f1 rs-diagnostics", () =>
+      loadRsDiagnosticsBySymbol(candidatesWithHealth, scanNotes, rsSession)
+    ),
+    timed("f1 rs-near-miss", () => loadRsNearMiss(candidatesWithHealth, rsSession)),
+    timed("f1 spark-history", () => loadSparkHistory(candidatesWithHealth, evalDate)),
     // Cùng bộ nạp với F2 và F7: mọi màn hiện một gợi ý lệnh duy nhất. Hai mốc
     // phiên lấy từ snapshot đã đọc ở Tier 1 (cùng truy vấn F2 dùng).
-    loadScreenTradeSuggestions({
-      userId: session.userId,
-      candidates: candidatesWithHealth,
-      latestSession: marketSnapshot.latestEquityBarSessionDate,
-      expectedSession: marketSnapshot.benchmarkSessionDate,
-      gate1Level: liveGate1.level,
-      verdictLevel: verdict.level,
-    }),
+    timed("f1 trade-suggestions", () =>
+      loadScreenTradeSuggestions({
+        userId: session.userId,
+        candidates: candidatesWithHealth,
+        latestSession: marketSnapshot.latestEquityBarSessionDate,
+        expectedSession: marketSnapshot.benchmarkSessionDate,
+        gate1Level: liveGate1.level,
+        verdictLevel: verdict.level,
+      })
+    ),
   ]);
 
   // Gom MỌI đường lỗi: loader nào nuốt lỗi rồi trả rỗng thì panel tương ứng sẽ

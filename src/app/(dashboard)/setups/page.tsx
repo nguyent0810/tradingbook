@@ -22,6 +22,7 @@ import {
   loadSetupsBaseData,
   loadSurfacedCandidatesHealthCached,
 } from "./setups-cached-data";
+import { timed } from "@/lib/perf/timed";
 import "@/styles/terminal-f2.css";
 
 export const metadata: Metadata = {
@@ -36,17 +37,19 @@ async function SetupsContent() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const base = await loadSetupsBaseData();
+  const base = await timed("f2 base-data", () => loadSetupsBaseData());
   const symbolKeys = base.candidateRows.map((c) => c.symbolKey);
 
   const [{ candidatesWithHealth, healthError }, rsMap, rsWatch, regime] = await Promise.all([
-    loadSurfacedCandidatesHealthCached(),
-    loadRsDiagnosticsForSetupsCached([
-      ...symbolKeys,
-      ...(base.notes?.closestToValidSymbols ?? []).map((r) => r.symbol),
-    ]),
-    loadRsNearMissWatchlistForSetupsCached(),
-    getMarketRegimeFromDb("VNINDEX"),
+    timed("f2 candidates-health", () => loadSurfacedCandidatesHealthCached()),
+    timed("f2 rs-diagnostics", () =>
+      loadRsDiagnosticsForSetupsCached([
+        ...symbolKeys,
+        ...(base.notes?.closestToValidSymbols ?? []).map((r) => r.symbol),
+      ])
+    ),
+    timed("f2 rs-near-miss", () => loadRsNearMissWatchlistForSetupsCached()),
+    timed("f2 regime", () => getMarketRegimeFromDb("VNINDEX")),
   ]);
   const verdict = resolveTerminalVerdict({
     scanGate1: (base.latest?.gate1Level as Gate1Level | undefined) ?? null,
@@ -65,15 +68,17 @@ async function SetupsContent() {
 
   // Cùng bộ nạp với F1 và F7 (#16), nên ba màn hiện một gợi ý lệnh duy nhất.
   const [spark, suggestions] = await Promise.all([
-    loadSparkHistory(candidatesWithHealth, base.expectedSession),
-    loadScreenTradeSuggestions({
-      userId: session.userId,
-      candidates: candidatesWithHealth,
-      latestSession: base.latestEquityBarSession,
-      expectedSession: base.expectedSession,
-      gate1Level: readLiveGate1(regime).level,
-      verdictLevel: verdict.level,
-    }),
+    timed("f2 spark-history", () => loadSparkHistory(candidatesWithHealth, base.expectedSession)),
+    timed("f2 trade-suggestions", () =>
+      loadScreenTradeSuggestions({
+        userId: session.userId,
+        candidates: candidatesWithHealth,
+        latestSession: base.latestEquityBarSession,
+        expectedSession: base.expectedSession,
+        gate1Level: readLiveGate1(regime).level,
+        verdictLevel: verdict.level,
+      })
+    ),
   ]);
   const sizingDefaults = suggestions.sizingDefaults;
   const closesBySymbolId = spark.data;

@@ -31,12 +31,20 @@ function toGate2Bars(
   }));
 }
 
-/** Load VNINDEX daily bars for RS (read-only diagnostic). */
+/**
+ * Load VNINDEX daily bars for RS (read-only diagnostic).
+ *
+ * Pass `fromDate` when the stock bars are bounded to the same window: RS only reads
+ * the index on stock bar dates and the index MA50 at the session, so index bars
+ * older than the stock window are never used. Omit it for full history (research
+ * scripts that walk many sessions).
+ */
 export async function loadVnindexBarsForRs(
-  prisma: PrismaClient
+  prisma: PrismaClient,
+  fromDate?: Date
 ): Promise<Gate2BarInput[]> {
   const rows = await prisma.indexDailyBar.findMany({
-    where: { symbol: "VNINDEX" },
+    where: { symbol: "VNINDEX", ...(fromDate ? { date: { gte: fromDate } } : {}) },
     orderBy: { date: "asc" },
     select: {
       date: true,
@@ -63,8 +71,9 @@ export async function loadRsDiagnosticsForSymbols(
   const out = new Map<string, RelativeStrengthDiagnostic | null>();
   if (unique.length === 0) return out;
 
+  const fromDate = tradabilityLookbackFromDate(sessionDate);
   const index =
-    indexBars ?? (await loadVnindexBarsForRs(prisma));
+    indexBars ?? (await loadVnindexBarsForRs(prisma, fromDate));
   if (index.length < 50) {
     for (const s of unique) out.set(s, null);
     return out;
@@ -75,7 +84,6 @@ export async function loadRsDiagnosticsForSymbols(
     select: { id: true, symbol: true },
   });
 
-  const fromDate = tradabilityLookbackFromDate(sessionDate);
   const barsBySymbolId = await fetchStockBarsGroupedAscThroughDate(
     prisma,
     symbolRows.map((r) => r.id),
