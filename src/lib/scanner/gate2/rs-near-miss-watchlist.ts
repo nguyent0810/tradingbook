@@ -472,8 +472,30 @@ export async function computeRsNearMissWatchlistFromDb(
 }
 
 /**
- * Cached wrapper around {@link computeRsNearMissWatchlistFromDb} using the shared prisma
- * singleton — shared by dashboard and setups so the full-market scan runs once, not twice.
+ * The unfiltered near-miss scan for the expected session, cached with **no arguments**
+ * so dashboard and setups share one entry. (It used to take each page's
+ * `limit`/`excludeSymbols`, which gave every page — and every candidate set — its own
+ * entry, so the full-market scan ran on almost every render.) The body reads the
+ * cron's precomputed snapshot and only scans live when none matches the session.
+ */
+async function getCachedRsNearMissUniverse() {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
+  cacheTag("daily-scan");
+  const { prisma } = await import("@/lib/prisma");
+  // Imported here, not at module top: the snapshot module imports this one.
+  const { loadRsNearMissUniverse } = await import("./rs-near-miss-snapshot");
+  // Only logged on a cache miss: a hit never runs this body.
+  const universe = await timed("near-miss universe (cache miss)", () =>
+    loadRsNearMissUniverse(prisma)
+  );
+  console.log(`[perf] near-miss universe source=${universe.source} rows=${universe.rows.length}`);
+  return universe;
+}
+
+/**
+ * RS near-miss watchlist for one page: the shared cached scan, then that page's
+ * `excludeSymbols` filter and `limit` — same rows as scanning with those options.
  */
 export async function getCachedRsNearMissWatchlist(
   options: ComputeRsNearMissWatchlistOptions = {}
@@ -483,14 +505,9 @@ export async function getCachedRsNearMissWatchlist(
   rows: RsNearMissWatchlistRow[];
   earlyEntryBySymbol?: Map<string, EarlyEntryDisplayMetadata | null>;
 }> {
-  "use cache";
-  cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
-  cacheTag("daily-scan");
-  const { prisma } = await import("@/lib/prisma");
-  // Only logged on a cache miss: a hit never runs this body.
-  return timed("near-miss compute (cache miss)", () =>
-    computeRsNearMissWatchlistFromDb(prisma, options)
-  );
+  const universe = await getCachedRsNearMissUniverse();
+  const { applyRsNearMissOptions } = await import("./rs-near-miss-snapshot");
+  return applyRsNearMissOptions(universe, options);
 }
 
 /** Build watchlist rows from in-memory Gate 2 diagnostic rows (tests / replay). */

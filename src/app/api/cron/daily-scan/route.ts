@@ -4,6 +4,19 @@ import { authorizeCronRequest } from "@/lib/cron/authorize-cron-request";
 import { describeDatabaseUrl } from "@/lib/database-url-fingerprint";
 import { prisma } from "@/lib/prisma";
 import { runDailyScanJob } from "@/lib/scanner/run-daily-scan-job";
+import {
+  hasRsNearMissSnapshotForExpectedSession,
+  refreshRsNearMissSnapshot,
+  type RefreshRsNearMissSnapshotResult,
+} from "@/lib/scanner/gate2/rs-near-miss-snapshot";
+
+function logNearMissSnapshot(r: RefreshRsNearMissSnapshotResult): void {
+  if (r.written) {
+    console.info("[cron daily-scan] near-miss snapshot written", r);
+  } else {
+    console.error("[cron daily-scan] near-miss snapshot NOT written (pages scan live)", r);
+  }
+}
 
 /** Vercel / Node ceiling — scanner loops DB-heavy symbols (requires Hobby limits awareness). */
 export const maxDuration = 300;
@@ -61,10 +74,19 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   // A skipped run wrote nothing, so there is no new scan data to expose and no
-  // reason to churn the cache. Only a real scan invalidates.
+  // reason to churn the cache. Only a real scan invalidates — except that a session
+  // with no precomputed near-miss snapshot yet (e.g. the first run after this table
+  // shipped) gets one, so pages stop scanning live.
   if (result.kind === "SKIPPED_ALREADY_COMPLETED") {
+    let nearMissSnapshot: RefreshRsNearMissSnapshotResult | "present" = "present";
+    if (!(await hasRsNearMissSnapshotForExpectedSession(prisma))) {
+      nearMissSnapshot = await refreshRsNearMissSnapshot(prisma);
+      logNearMissSnapshot(nearMissSnapshot);
+      if (nearMissSnapshot.written) revalidateTag("daily-scan", { expire: 0 });
+    }
     console.info("[cron daily-scan] skipped", {
       ...result.summaryJson,
+      nearMissSnapshot: nearMissSnapshot === "present" ? "present" : nearMissSnapshot.written,
       elapsedMs: Date.now() - started,
       databaseUrlHint: dbHint,
     });
@@ -73,6 +95,11 @@ export async function GET(request: Request): Promise<NextResponse> {
       { status: 200 }
     );
   }
+
+  // Precompute the full-market RS near-miss scan for this session so dashboard and
+  // setups read it instead of scanning on render. Best-effort: on failure pages fall
+  // back to the live scan, so the cron result does not depend on it.
+  logNearMissSnapshot(await refreshRsNearMissSnapshot(prisma));
 
   // Cron-triggered, not a user-facing Server Action — expire immediately rather than
   // stale-while-revalidate so the next dashboard/setups visit gets fresh scan data.

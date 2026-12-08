@@ -306,6 +306,9 @@ model StockDailyBar {
 
   @@unique([symbolId, date])
   @@index([symbolId, date(sort: Desc)])
+  /// Serves the market-wide `MAX(date)` read on every dashboard render; the
+  /// (symbol_id, date) indexes cannot answer it without walking every symbol.
+  @@index([date])
   @@map("stock_daily_bars")
 }
 
@@ -497,6 +500,24 @@ model SetupWatchItem {
   @@index([lifecycleStatus])
   @@index([lifecycleStatus, updatedAt])
   @@map("setup_watch_items")
+}
+
+/// Precomputed full-market RS near-miss scan for one session, written by the
+/// daily-scan cron so the dashboard and setups read it instead of scanning every
+/// active symbol's bars on each render. A read cache only: pages fall back to the
+/// live scan when no row matches the expected session or `formatVersion`.
+/// Separate from `RsWatchlistSnapshot*`, which is a research lane.
+model RsNearMissSnapshot {
+  id                     String   @id @default(cuid())
+  sessionDate            DateTime @unique @map("session_date") @db.Date
+  computedAt             DateTime @default(now()) @map("computed_at")
+  formatVersion          Int      @map("format_version")
+  earlyEntryEnabled      Boolean  @map("early_entry_enabled")
+  tradabilityPassedCount Int      @map("tradability_passed_count")
+  /// `{ rows: RsNearMissWatchlistRow[], earlyEntry: Record<symbol, EarlyEntryDisplayMetadata | null> | null }`
+  payload                Json
+
+  @@map("rs_near_miss_snapshots")
 }
 
 /// Daily RS near-miss watchlist scoring snapshot (diagnostic lane — not trade signals).

@@ -236,21 +236,31 @@ export async function evaluateTradabilityForSymbolIdsBatched(
   let firstError: unknown = null;
   let succeededChunks = 0;
 
-  for (const chunk of chunks) {
-    try {
-      const barsBySymbolId = await fetchStockBarsGroupedAscThroughDate(
+  // Chunks are independent queries: issue them together instead of one round trip
+  // after another. Results are applied below in chunk order, so the map's insertion
+  // order and which error counts as "first" match the sequential version.
+  const settled = await Promise.allSettled(
+    chunks.map((chunk) =>
+      fetchStockBarsGroupedAscThroughDate(
         prisma,
         chunk.map((s) => s.id),
         expectedLatestSession,
         fromDate
-      );
+      )
+    )
+  );
+
+  settled.forEach((outcome, i) => {
+    const chunk = chunks[i]!;
+    try {
+      if (outcome.status === "rejected") throw outcome.reason;
+      const entries: Array<[string, { result: TradabilityResult; bars: OhlcvBar[] }]> = [];
       for (const s of chunk) {
-        const bars = barsBySymbolId.get(s.id) ?? [];
-        out.set(s.id, {
-          result: evaluateTradability(bars, expectedLatestSession),
-          bars,
-        });
+        const bars = outcome.value.get(s.id) ?? [];
+        entries.push([s.id, { result: evaluateTradability(bars, expectedLatestSession), bars }]);
       }
+      // A chunk contributes all of its symbols or none, as before.
+      for (const [id, v] of entries) out.set(id, v);
       succeededChunks++;
     } catch (error) {
       if (firstError === null) firstError = error;
@@ -260,7 +270,7 @@ export async function evaluateTradabilityForSymbolIdsBatched(
         error: error instanceof Error ? error.message : String(error),
       });
     }
-  }
+  });
 
   if (firstError !== null && succeededChunks === 0) throw firstError;
 
