@@ -52,7 +52,7 @@ export function computeDailyTradingDecision(params: {
     return {
       level: "PROBE",
       allocation: "20-40%",
-      explanation: "Chỉ được phép vào lệnh nhỏ vì điều kiện thị trường đang lẫn lộn.",
+      explanation: "Điều kiện thị trường đang lẫn lộn: mức rủi ro sổ lệnh giảm, chỉ thiết lập Hạng A được hiển thị.",
     };
   }
 

@@ -16,6 +16,7 @@ const MODEL: F1ViewModel = {
     perTrade: "0,5%",
     confidenceLabel: "TRUNG BÌNH",
     confidenceBars: 3,
+    evidence: { label: "Chưa kiểm chứng (7/100)", href: "/docs/adr/0001" },
     provenance: "derived",
     untrusted: null,
   },

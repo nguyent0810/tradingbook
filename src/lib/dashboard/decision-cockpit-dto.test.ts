@@ -253,8 +253,8 @@ describe("buildDecisionCockpitDto — TRADE day", () => {
     );
     expect(dto.verdict.uxLevel.value).toBe("TRADE");
     expect(dto.verdict.persistedLevel.value).toBe("NORMAL");
-    expect(dto.verdict.headline.value).toBe("TRADE MODE");
-    expect(dto.verdict.subtitle.value).toMatch(/không phải là chỉ thị tự động/i);
+    expect(dto.verdict.headline.value).toBe("THỊ TRƯỜNG THUẬN");
+    expect(dto.verdict.subtitle.value).toMatch(/không phải chỉ dẫn giao dịch/i);
     expect(dto.opportunity.mode).toBe("candidates");
     expect(dto.opportunity.candidates[0]?.ladderStage).toBe("tier_a");
     expect(dto.opportunity.candidates[0]?.actionHint).toBe("Ghi lệnh — đã xác nhận điểm vào");

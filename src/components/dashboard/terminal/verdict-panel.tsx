@@ -31,6 +31,12 @@ export function VerdictPanel({
         </div>
       </div>
 
+      {/* ADR 0001: tín hiệu chưa được kiểm chứng — luôn nói rõ cạnh phán quyết. */}
+      <div className="tm-evidence" style={{ marginBottom: 10 }}>
+        <Link href={verdict.evidence.href}>{verdict.evidence.label}</Link>
+        {" · Phán quyết mô tả điều kiện thị trường, không phải chỉ dẫn giao dịch."}
+      </div>
+
       {verdict.untrusted ? (
         <div className="tm-evidence" style={{ marginBottom: 10 }}>
           {verdict.untrusted.reason}
@@ -43,7 +49,7 @@ export function VerdictPanel({
 
       <div className="tm-kpis" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 10 }}>
         <div className="tm-kpi">
-          <div className="tm-kpi__k">PHÂN BỔ</div>
+          <div className="tm-kpi__k">PHÂN BỔ THAM KHẢO</div>
           <div className="tm-kpi__v" style={{ color: verdict.color }}>
             {verdict.allocation}
           </div>
@@ -55,7 +61,12 @@ export function VerdictPanel({
       </div>
 
       <div className="f1-verdict__conf">
-        <span className="tm-eyebrow--dim">ĐỘ TIN CẬY</span>
+        <span
+          className="tm-eyebrow--dim"
+          title="Dữ liệu tươi, độ phủ phiên và Gate 1 — không phải xác suất thắng"
+        >
+          ĐIỀU KIỆN ĐẦU VÀO
+        </span>
         <span className="f1-verdict__bars">
           {[0, 1, 2, 3, 4].map((i) => (
             <span

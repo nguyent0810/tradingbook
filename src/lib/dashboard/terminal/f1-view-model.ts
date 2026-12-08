@@ -44,6 +44,8 @@ export type F1VerdictPanel = {
   perTrade: string;
   confidenceLabel: string;
   confidenceBars: number;
+  /** "Chưa kiểm chứng (N/100)" — luôn hiển thị cạnh phán quyết (ADR 0001). */
+  evidence: EvidenceStatus;
   provenance: DataProvenance;
   /**
    * Khác `null` khi Cổng 1 trực tiếp chưa đánh giá được. Lúc đó phán quyết
@@ -164,9 +166,11 @@ export type F1ViewModel = {
 };
 
 const CONFIDENCE_LABEL: Record<string, string> = {
-  high: "CAO",
-  medium: "TRUNG BÌNH",
-  low: "THẤP",
+  // "Điều kiện đầu vào" (dữ liệu tươi, độ phủ, Gate 1): KHÔNG phải xác suất
+  // thắng hay độ tin cậy của tín hiệu, vốn chưa được kiểm chứng (ADR 0001).
+  high: "ĐỦ",
+  medium: "MỘT PHẦN",
+  low: "YẾU",
 };
 
 const CONFIDENCE_BARS: Record<string, number> = { high: 5, medium: 3, low: 2 };
@@ -259,7 +263,8 @@ export type F1ViewModelInput = {
 
 function buildVerdict(
   cockpit: DecisionCockpitDto,
-  liveGate1: LiveGate1Reading
+  liveGate1: LiveGate1Reading,
+  prospectiveN: number | null
 ): F1VerdictPanel {
   const v = cockpit.verdict;
   const level = v.uxLevel.value;
@@ -281,6 +286,7 @@ function buildVerdict(
     perTrade: v.perTradeGuidance.value,
     confidenceLabel: CONFIDENCE_LABEL[band] ?? band.toUpperCase(),
     confidenceBars: CONFIDENCE_BARS[band] ?? 3,
+    evidence: evidenceStatus(prospectiveN, CHECKPOINT_N),
     provenance: v.uxLevel.provenance,
     untrusted: null,
   };
@@ -303,7 +309,7 @@ function buildVerdict(
     headline: "Chưa đánh giá được phán quyết",
     explanation:
       `Chế độ thị trường (Cổng 1) chưa đo được nên phán quyết phiên không có cơ sở. ` +
-      `${liveGate1.error ?? ""} Nạp đủ dữ liệu VNINDEX rồi tải lại trước khi vào lệnh.`.trim(),
+      `${liveGate1.error ?? ""} Cần dữ liệu VNINDEX đầy đủ thì phán quyết mới có cơ sở.`.trim(),
     allocation: "—",
     perTrade: "—",
     confidenceLabel: "—",
@@ -546,7 +552,7 @@ export function buildF1ViewModel(input: F1ViewModelInput): F1ViewModel {
   const { cockpit } = input;
 
   return {
-    verdict: buildVerdict(cockpit, input.liveGate1),
+    verdict: buildVerdict(cockpit, input.liveGate1, input.prospectiveN),
     blockers: cockpit.blockers.map((b) => ({
       tag: BLOCKER_TAG[b.severity] ?? b.severity.toUpperCase(),
       title: b.title,

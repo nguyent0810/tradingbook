@@ -241,8 +241,12 @@ describe("phán quyết", () => {
     expect(model.verdict.perTrade).toBe("0,5%");
   });
 
-  it("dịch dải độ tin cậy sang nhãn tiếng Việt", () => {
-    expect(buildF1ViewModel(input()).verdict.confidenceLabel).toBe("TRUNG BÌNH");
+  it("dịch dải điều kiện đầu vào sang nhãn tiếng Việt (không phải xác suất thắng)", () => {
+    expect(buildF1ViewModel(input()).verdict.confidenceLabel).toBe("MỘT PHẦN");
+  });
+
+  it("luôn kèm trạng thái chưa kiểm chứng N/100 cạnh phán quyết", () => {
+    expect(buildF1ViewModel(input()).verdict.evidence.label).toMatch(/^Chưa kiểm chứng \(/);
   });
 
   it("KHÔNG trình bày phán quyết khi Cổng 1 trực tiếp chưa đo được", () => {
