@@ -18,7 +18,7 @@ const LATEST_SCAN_LOOKBACK = 30;
  * ghi lệnh (nếu đọc thô) sẽ nói về HAI lần quét khác nhau — đúng kiểu lệch mà
  * bản thiết kế cấm: phán quyết hiển thị và phán quyết được áp phải là một.
  *
- * Chỉ đọc metadata (`id`, `notes`), không join bảng ứng viên.
+ * Chỉ đọc `id` và hai cờ smoke trong `notes`, không join bảng ứng viên.
  *
  * Nhận `prisma` qua tham số chứ không import singleton: có nơi gọi (ví dụ
  * `market-session-snapshot.ts`) cố ý chỉ phụ thuộc KIỂU của Prisma để test thuần
@@ -27,10 +27,18 @@ const LATEST_SCAN_LOOKBACK = 30;
 export async function findLatestNonSmokeScanRunId(
   prisma: PrismaClient
 ): Promise<string | null> {
-  const recentRuns = await prisma.dailyScanRun.findMany({
-    orderBy: { runAt: "desc" },
-    take: LATEST_SCAN_LOOKBACK,
-    select: { id: true, notes: true },
-  });
+  // Chỉ trích HAI cờ smoke ngay trong Postgres. `notes` chứa cả chẩn đoán
+  // Cổng 2 (có thể hàng trăm KB mỗi lần quét); kéo nguyên 30 khối JSON về chỉ
+  // để đọc hai boolean từng làm bước này mất ~9 giây trên Neon.
+  const recentRuns = await prisma.$queryRaw<{ id: string; notes: unknown }[]>`
+    SELECT id,
+           jsonb_build_object(
+             'p0dExitHealthSmoke', notes -> 'p0dExitHealthSmoke',
+             'demoSeed', notes -> 'demoSeed'
+           ) AS notes
+    FROM daily_scan_runs
+    ORDER BY run_at DESC
+    LIMIT ${LATEST_SCAN_LOOKBACK}
+  `;
   return recentRuns.find((r) => !isSmokeDailyScanRunNotes(r.notes))?.id ?? null;
 }

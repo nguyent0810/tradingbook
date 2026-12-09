@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { findLatestNonSmokeScanRunId } from "@/lib/scanner/latest-scan-run";
+import { timed } from "@/lib/perf/timed";
 
 /** Single-flight-friendly snapshot for alignment banners (3 parallel reads, no N+1 per row). */
 export type MarketSessionSnapshot = {
@@ -20,18 +21,24 @@ export async function fetchMarketSessionSnapshot(
 ): Promise<MarketSessionSnapshot> {
   try {
     const [benchmark, equityAgg, latestScan] = await Promise.all([
-      prisma.indexDailyBar.findFirst({
-        where: { symbol: "VNINDEX" },
-        orderBy: { date: "desc" },
-        select: { date: true },
-      }),
-      prisma.stockDailyBar.aggregate({ _max: { date: true } }),
+      timed("market-snapshot benchmark", () =>
+        prisma.indexDailyBar.findFirst({
+          where: { symbol: "VNINDEX" },
+          orderBy: { date: "desc" },
+          select: { date: true },
+        })
+      ),
+      timed("market-snapshot equity-max", () =>
+        prisma.stockDailyBar.aggregate({ _max: { date: true } })
+      ),
       // Cùng bộ lọc smoke với F1/F2/F7 — một lần quét smoke mới hơn sẽ làm phép
       // kiểm độ tươi so với một lần quét mà không màn nào đang hiển thị.
-      findLatestNonSmokeScanRunId(prisma).then((id) =>
-        id == null
-          ? null
-          : prisma.dailyScanRun.findUnique({ where: { id }, select: { runAt: true } })
+      timed("market-snapshot latest-scan", () =>
+        findLatestNonSmokeScanRunId(prisma).then((id) =>
+          id == null
+            ? null
+            : prisma.dailyScanRun.findUnique({ where: { id }, select: { runAt: true } })
+        )
       ),
     ]);
 

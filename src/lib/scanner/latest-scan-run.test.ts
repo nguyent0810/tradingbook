@@ -4,7 +4,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 
 function fakePrisma(rows: { id: string; notes: unknown }[]) {
   return {
-    dailyScanRun: { findMany: vi.fn().mockResolvedValue(rows) },
+    $queryRaw: vi.fn().mockResolvedValue(rows),
   } as unknown as PrismaClient;
 }
 
