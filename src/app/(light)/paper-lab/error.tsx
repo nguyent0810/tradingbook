@@ -20,7 +20,7 @@ export default function PaperLabError({
       reset={reset}
       title="Không dựng được màn F3 Đấu trường"
       note="Dữ liệu mô phỏng không đổi. Thử tải lại; nếu vẫn lỗi, dùng mã bằng chứng bên dưới để tra log."
-      boundary="src/app/(dashboard)/paper-lab/error.tsx"
+      boundary="src/app/(light)/paper-lab/error.tsx"
     />
   );
 }

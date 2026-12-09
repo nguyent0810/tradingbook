@@ -1,5 +1,5 @@
 import { displayGate1ScanLevel } from "@/lib/trading-display-labels";
-import { fmtRunDate } from "@/app/(dashboard)/setups/setups-shared-helpers";
+import { fmtRunDate } from "@/app/(light)/setups/setups-shared-helpers";
 import { buildPipelineStages } from "./pipeline-stages";
 import { PipelineConnector } from "./PipelineConnector";
 import type { PipelineMetricsProps, PipelineStageTone } from "./types";

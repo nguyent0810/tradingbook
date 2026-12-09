@@ -8,7 +8,7 @@ import { SymbolSearch } from "./symbol-search";
  * Khung của giao diện nhẹ: một thanh trên cùng (thương hiệu · 4 mục · tìm mã ·
  * đăng xuất) và vùng nội dung căn giữa. Không băng giá, không dòng lệnh, không
  * thanh trạng thái — những thứ đó là của giao diện terminal, các màn chưa
- * chuyển vẫn giữ nguyên ở nhóm route `(dashboard)`.
+ * chuyển mặc skin sáng qua `light-skin.css`.
  */
 export function LightShell({
   email,

@@ -20,7 +20,7 @@ export default function SetupsError({
       reset={reset}
       title="Không dựng được màn F2 Thiết lập"
       note="Dữ liệu bộ quét và ứng viên không đổi. Thử tải lại; nếu vẫn lỗi, dùng mã bằng chứng bên dưới để tra log."
-      boundary="src/app/(dashboard)/setups/error.tsx"
+      boundary="src/app/(light)/setups/error.tsx"
     />
   );
 }

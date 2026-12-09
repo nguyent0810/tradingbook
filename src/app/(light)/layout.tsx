@@ -4,10 +4,12 @@ import { getSession } from "@/lib/session";
 import { lightFontClass } from "@/app/light-fonts";
 import { LightShell } from "@/components/light/shell/light-shell";
 import { FocusMainOnRouteChange } from "@/components/focus-main-on-route-change";
+import "@/styles/terminal.css";
 import "@/styles/light.css";
+import "@/styles/light-skin.css";
 
 /**
- * Nhóm route giao diện nhẹ. Các màn được chuyển dần từ `(dashboard)` (terminal)
+ * Nhóm route giao diện nhẹ. Mọi màn đăng nhập nằm ở đây (trước là `(dashboard)` terminal)
  * sang đây — URL không đổi, chỉ đổi khung và lớp trình bày.
  */
 async function AuthenticatedShell({ children }: { children: React.ReactNode }) {

@@ -1,0 +1,178 @@
+/*
+ * Skin sáng cho các primitive terminal (tm-panel, tm-table, tm-btn, tm-kpi,
+ * modal, form…) khi chúng nằm trong khung giao diện nhẹ `.lt-root`.
+ *
+ * Toàn bộ CSS terminal đọc màu/kích thước từ token `--tm-*`; khai lại token
+ * trên `.lt-root` là mọi màn cũ chuyển sang nền sáng, cùng font, cùng nhịp,
+ * mà không phải viết lại từng màn. Chỉ ghi đè thêm ở chỗ terminal cố ý "đặc"
+ * (chữ 9–10px in hoa, hàng 26px, bo 2–3px).
+ */
+
+.lt-root {
+  /* Nền */
+  --tm-bg-base: var(--lt-bg);
+  --tm-bg-panel: var(--lt-surface);
+  --tm-bg-head: var(--lt-surface);
+  --tm-bg-cell: var(--lt-sunken);
+  --tm-bg-sel: var(--lt-accent-soft);
+  --tm-bg-btn: var(--lt-surface);
+  --tm-bg-btn-hover: var(--lt-sunken);
+  --tm-bg-chrome: var(--lt-surface);
+  --tm-bg-chrome-sunken: var(--lt-sunken);
+  --tm-bg-chrome-active: var(--lt-accent-soft);
+  --tm-bg-scrim: rgba(26, 29, 33, 0.28);
+
+  /* Viền */
+  --tm-line-panel: var(--lt-line);
+  --tm-line-row: var(--lt-line-soft);
+  --tm-line-input: #d5d8dd;
+  --tm-line-chrome: var(--lt-line);
+  --tm-line-navcell: var(--lt-line);
+
+  /* Chữ */
+  --tm-text-hi: var(--lt-ink);
+  --tm-text-base: var(--lt-ink-2);
+  --tm-text-quiet: var(--lt-muted);
+  --tm-text-value: var(--lt-ink);
+  --tm-accent-hi: var(--lt-accent-ink);
+  --tm-up-hi: var(--lt-up);
+  --tm-up-soft: var(--lt-up);
+  --tm-down-soft: var(--lt-down);
+
+  /* Họ chữ: một họ, số thẳng cột */
+  --tm-font-sans: var(--font-be-vietnam), system-ui, sans-serif;
+  --tm-font-mono: var(--font-be-vietnam), system-ui, sans-serif;
+
+  /* Nhịp thoáng hơn */
+  --tm-h-panel-head: 44px;
+  --tm-h-row: 40px;
+  --tm-h-row-sm: 34px;
+  --tm-h-thead: 34px;
+  --tm-h-thead-sm: 30px;
+  --tm-h-btn: 36px;
+  --tm-pad-cell: 10px;
+  --tm-pad-cell-edge: 20px;
+  --tm-pad-panel: 18px;
+  --tm-radius-ctl: 10px;
+  --tm-radius-panel: var(--lt-radius);
+  --tm-minw-dash: 0px;
+  --tm-minw-symbol: 0px;
+
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-root *,
+.lt-root *::before,
+.lt-root *::after {
+  box-sizing: border-box;
+}
+
+/* ── Panel ─────────────────────────────────────────────────────────────── */
+.lt-root .tm-panel {
+  border: 1px solid var(--lt-line);
+  border-radius: var(--lt-radius);
+  overflow: hidden;
+  background: var(--lt-surface);
+}
+.lt-root .tm-panel__head {
+  padding: 0 20px;
+  border-bottom: 1px solid var(--lt-line-soft);
+  background: var(--lt-surface);
+}
+.lt-root .tm-panel__rule {
+  display: none;
+}
+.lt-root .tm-panel__title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-ink);
+}
+.lt-root .tm-panel__meta,
+.lt-root .tm-eyebrow,
+.lt-root .tm-eyebrow--dim {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-muted);
+}
+.lt-root .tm-note {
+  font-size: 13px;
+  padding: 10px 20px;
+  color: var(--lt-muted);
+}
+.lt-root .tm-body {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* ── KPI ───────────────────────────────────────────────────────────────── */
+.lt-root .tm-kpi {
+  padding: 12px 14px;
+  border-radius: var(--lt-radius-sm);
+}
+.lt-root .tm-kpi__k,
+.lt-root .tm-kpi__sub {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-muted);
+}
+.lt-root .tm-kpi__v {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+/* ── Bảng ──────────────────────────────────────────────────────────────── */
+.lt-root .tm-table {
+  font-size: 14px;
+}
+.lt-root .tm-table th {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-muted);
+  background: var(--lt-surface);
+}
+.lt-root .tm-table tbody tr:hover td {
+  background: #fafaf8;
+}
+
+/* ── Nút, ô nhập, tag ──────────────────────────────────────────────────── */
+.lt-root .tm-btn {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 0 14px;
+}
+.lt-root .tm-btn--sm {
+  font-size: 13px;
+  height: 32px;
+}
+.lt-root input,
+.lt-root select,
+.lt-root textarea {
+  font-family: inherit;
+  font-size: 14px;
+}
+.lt-root .tm-tag {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* ── Modal ─────────────────────────────────────────────────────────────── */
+.lt-root [role="dialog"] {
+  border-radius: var(--lt-radius);
+}
+
+/* Các màn terminal tự giãn hết chiều cao khung cũ (100vh − thanh). Trong khung
+   nhẹ, màn chảy theo nội dung và cuộn cùng trang. */
+.lt-root .lt-main > * {
+  min-height: 0;
+}
