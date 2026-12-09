@@ -96,7 +96,7 @@ export default function StatesPage() {
           <ErrorState
             title="Một phần dữ liệu bảng điều khiển không nạp được"
             note="Truy vấn Prisma thất bại. Các panel bên dưới có thể trống hoặc thiếu cột."
-            evidence={"src/app/(dashboard)/dashboard/page.tsx\nprepareSurfacedCandidatesHealthView() → connection refused"}
+            evidence={"src/app/(light)/dashboard/page.tsx\nprepareSurfacedCandidatesHealthView() → connection refused"}
             action={
               <Link href="/dashboard" className="tm-btn tm-btn--sm">
                 TẢI LẠI

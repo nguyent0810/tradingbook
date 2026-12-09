@@ -42,10 +42,10 @@ import { readLiveGate1 } from "@/lib/terminal/gate1-live";
 import { resolveTerminalVerdict } from "@/lib/terminal/verdict-resolve";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import { loadScreenTradeSuggestions } from "@/lib/trades/load-screen-trade-suggestions";
-import { F1Screen } from "@/components/dashboard/terminal/f1-screen";
+import { TodayScreen } from "@/components/light/today/today-screen";
 import { fmtSessionDate } from "@/lib/format/vn";
 import { timed } from "@/lib/perf/timed";
-import "@/styles/terminal-f1.css";
+import "@/styles/light.css";
 
 export const metadata: Metadata = {
   title: "F1 Điều khiển — TradeLog VN Terminal",
@@ -468,5 +468,5 @@ export default async function DashboardPage() {
         }
       : null;
 
-  return <F1Screen model={model} stale={stale} loadError={dbLoadError} />;
+  return <TodayScreen model={model} stale={stale} loadError={dbLoadError} />;
 }

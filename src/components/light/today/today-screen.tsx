@@ -1,0 +1,499 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Sparkline } from "@/components/terminal/sparkline";
+import type {
+  F1NearMissRow,
+  F1SetupRow,
+  F1ViewModel,
+} from "@/lib/dashboard/terminal/f1-view-model";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { symbolHref } from "@/lib/terminal/nav";
+import { Drawer, KeyValues } from "../drawer";
+
+export type TodayScreenProps = {
+  model: F1ViewModel;
+  /** Banner dữ liệu cũ — `null` khi dữ liệu bám đúng phiên gần nhất. */
+  stale: { sessionLabel: string; consequence: string } | null;
+  /** Lỗi nạp từng phần, kèm bằng chứng thật. */
+  loadError: string | null;
+};
+
+type Open =
+  | { kind: "market" }
+  | { kind: "index" }
+  | { kind: "scan" }
+  | { kind: "setup"; row: F1SetupRow }
+  | { kind: "near"; row: F1NearMissRow }
+  | null;
+
+const LEVEL_PILL: Record<string, string> = {
+  TRADE: "lt-pill lt-pill--up",
+  PROBE: "lt-pill lt-pill--warn",
+  NO_TRADE: "lt-pill lt-pill--down",
+};
+
+function Chevron() {
+  return (
+    <svg className="lt-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+function Price({ value, digits = 2 }: { value: number | null; digits?: number }) {
+  return <span className="lt-num">{fmtNum(value, digits)}</span>;
+}
+
+function Change({ value }: { value: number | null }) {
+  return (
+    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+      {fmtPctSigned(value)}
+    </span>
+  );
+}
+
+function headline(model: F1ViewModel): string {
+  if (model.verdict.untrusted) return "Chưa đánh giá được thị trường hôm nay";
+  const n = model.setups.length;
+  if (n > 0) return `${n} thiết lập đủ điều kiện hôm nay`;
+  return "Hôm nay chưa có thiết lập nào đủ điều kiện";
+}
+
+/**
+ * Màn "Hôm nay" (thay F1 terminal). Ba câu hỏi, mỗi câu một thẻ; bấm vào thẻ
+ * hoặc vào một dòng để mở ngăn chi tiết. Cùng view model với F1 — chỉ đổi lớp
+ * trình bày, không đổi số liệu hay phán quyết.
+ */
+export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const { verdict, index } = model;
+  const pillClass = verdict.untrusted ? "lt-pill" : (LEVEL_PILL[verdict.level] ?? "lt-pill");
+  const universe = model.funnel[0]?.value ?? null;
+  const lastFunnel = model.funnel[model.funnel.length - 1] ?? null;
+
+  return (
+    <div className="lt-page" data-testid="today-screen">
+      <div>
+        <div className="lt-head__kicker">
+          {index.lastLabel ? `Dữ liệu phiên ${index.lastLabel}` : "Chưa rõ phiên dữ liệu"}
+        </div>
+        <h1 className="lt-head__title">{headline(model)}</h1>
+      </div>
+
+      {stale ? (
+        <div className="lt-banner" role="status">
+          <strong>Dữ liệu đang dừng ở phiên {stale.sessionLabel}</strong>
+          {stale.consequence}
+        </div>
+      ) : null}
+      {loadError ? (
+        <div className="lt-banner lt-banner--error" role="alert">
+          <strong>Một phần dữ liệu không nạp được</strong>
+          Các thẻ bên dưới có thể thiếu. Phán quyết vẫn tính trên phần đọc được.
+          <code>{loadError}</code>
+        </div>
+      ) : null}
+
+      <div className="lt-row">
+        <section className="lt-card lt-grow" aria-labelledby="lt-market">
+          <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "market" })}>
+            <div className="lt-card__head">
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                <h2 id="lt-market" className="lt-card__title">
+                  Thị trường
+                </h2>
+                <span className={pillClass}>{verdict.untrusted ? "Chưa đo được" : verdict.headline}</span>
+              </div>
+              <span className="lt-more">Vì sao? →</span>
+            </div>
+            <p className="lt-lead">{verdict.explanation}</p>
+            <div className="lt-stats">
+              <div className="lt-stat">
+                <div className="lt-stat__k">VN-Index</div>
+                <div className="lt-stat__v lt-num">{fmtNum(index.latestClose, 2)}</div>
+                <div className="lt-stat__u">
+                  <Change value={index.changePct} />
+                </div>
+              </div>
+              <div className="lt-stat">
+                <div className="lt-stat__k">Phân bổ tham khảo</div>
+                <div className="lt-stat__v lt-num">{verdict.allocation}</div>
+                <div className="lt-stat__u">rủi ro/lệnh {verdict.perTrade}</div>
+              </div>
+              <div className="lt-stat">
+                <div className="lt-stat__k">Điều kiện đầu vào</div>
+                <div className="lt-stat__v">{verdict.confidenceLabel}</div>
+                <div className="lt-stat__u">không phải xác suất thắng</div>
+              </div>
+            </div>
+          </button>
+          <div className="lt-foot">
+            <Link href={verdict.evidence.href}>{verdict.evidence.label}</Link> · Mô tả điều kiện thị
+            trường, không phải chỉ dẫn giao dịch.
+          </div>
+        </section>
+
+        <section className="lt-card lt-side" aria-labelledby="lt-index">
+          <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "index" })}>
+            <div className="lt-card__head">
+              <h2 id="lt-index" className="lt-card__title">
+                VN-Index · {index.points.length || GAP} phiên
+              </h2>
+              <Change value={index.changePct} />
+            </div>
+            {index.error || index.points.length < 2 ? (
+              <div className="lt-note">{index.error ? "Không đọc được lịch sử VN-Index." : "Chưa đủ dữ liệu để vẽ."}</div>
+            ) : (
+              <Sparkline
+                values={index.points}
+                width={260}
+                height={96}
+                tone="var(--lt-accent)"
+                label={`VN-Index ${index.points.length} phiên gần nhất`}
+              />
+            )}
+            <div className="lt-note">
+              {index.firstLabel} → {index.lastLabel}
+            </div>
+          </button>
+        </section>
+      </div>
+
+      <section className="lt-card lt-card--flush" aria-labelledby="lt-setups">
+        <div className="lt-card__head">
+          <div>
+            <h2 id="lt-setups" className="lt-card__title">
+              Thiết lập đủ điều kiện
+            </h2>
+            <div className="lt-card__sub">
+              Hạng A/B qua cả hai cổng · <Link href={model.setupsEvidence.href}>{model.setupsEvidence.label}</Link>
+            </div>
+          </div>
+          <Link href="/setups" className="lt-more">
+            Mở Thiết lập →
+          </Link>
+        </div>
+        {model.setups.length === 0 ? (
+          <div className="lt-empty">{model.setupsEmptyReason ?? "Không có thiết lập nào trong lần quét gần nhất."}</div>
+        ) : (
+          <ul className="lt-list">
+            {model.setups.map((row) => (
+              <li key={row.symbol} className="lt-item">
+                <button type="button" onClick={() => setOpen({ kind: "setup", row })}>
+                  <span className="lt-item__sym">{row.symbol}</span>
+                  <span className="lt-item__main">
+                    Hạng {row.tier}
+                    {row.zoneLow != null && row.zoneHigh != null ? (
+                      <>
+                        {" · vùng "}
+                        <Price value={row.zoneLow} />–<Price value={row.zoneHigh} />
+                        {" · SL "}
+                        <Price value={row.stop} />
+                      </>
+                    ) : null}
+                    <div className="lt-item__note">
+                      {row.suggestionUnavailable ?? row.topRisk?.text ?? row.actionHint}
+                    </div>
+                  </span>
+                  <span className="lt-item__end">
+                    <Price value={row.close} /> <Change value={row.changePct} />
+                  </span>
+                  <Chevron />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="lt-card lt-card--flush" aria-labelledby="lt-near">
+        <div className="lt-card__head">
+          <div>
+            <h2 id="lt-near" className="lt-card__title">
+              Đáng theo dõi
+            </h2>
+            <div className="lt-card__sub">Mã suýt đạt và điều còn chờ. Không phải thiết lập.</div>
+          </div>
+        </div>
+        {model.nearMiss.length === 0 ? (
+          <div className="lt-empty">{model.nearMissEmptyReason ?? "Không có mã suýt đạt."}</div>
+        ) : (
+          <ul className="lt-list">
+            {model.nearMiss.map((row) => (
+              <li key={row.symbol} className="lt-item">
+                <button type="button" onClick={() => setOpen({ kind: "near", row })}>
+                  <span className="lt-item__sym">{row.symbol}</span>
+                  <span className="lt-item__main">
+                    {row.reason}
+                    <div className="lt-item__note">Chờ: {row.waitFor}</div>
+                  </span>
+                  <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
+                    {row.distancePct == null ? GAP : `cách vùng ${fmtPct(row.distancePct)}`}
+                  </span>
+                  <Chevron />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="lt-row">
+        <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-watch">
+          <div className="lt-card__head">
+            <h2 id="lt-watch" className="lt-card__title">
+              Danh mục theo dõi
+            </h2>
+            {model.watchTruncated ? <span className="lt-card__sub">20 mã đầu</span> : null}
+          </div>
+          {model.watch.length === 0 ? (
+            <div className="lt-empty">Chưa theo dõi mã nào. Thêm từ trang Thiết lập hoặc trang chi tiết mã.</div>
+          ) : (
+            <ul className="lt-list">
+              {model.watch.map((w) => (
+                <li key={w.symbol} className="lt-item">
+                  <Link href={symbolHref(w.symbol)} style={{ display: "grid", gridTemplateColumns: "72px minmax(0,1fr) auto 18px", gap: 12, alignItems: "center", padding: "12px 24px", color: "inherit", textDecoration: "none" }}>
+                    <span className="lt-item__sym">{w.symbol}</span>
+                    <span className="lt-item__main" style={{ color: w.stateColor }}>
+                      {w.state}
+                    </span>
+                    <span className="lt-item__end">
+                      <Price value={w.close} /> <Change value={w.changePct} />
+                    </span>
+                    <Chevron />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="lt-card lt-side" aria-labelledby="lt-plan">
+          <h2 id="lt-plan" className="lt-card__title">
+            Kế hoạch phiên tới
+          </h2>
+          {model.plan.length === 0 ? (
+            <div className="lt-note">Chưa có mục nào.</div>
+          ) : (
+            <ol style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 10 }}>
+              {model.plan.map((p) => (
+                <li key={p.n} style={{ fontSize: 14 }}>
+                  <div style={{ fontWeight: 600 }}>{p.title}</div>
+                  <div className="lt-note">{p.note}</div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <section className="lt-card" aria-labelledby="lt-scan">
+        <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "scan" })}>
+          <div className="lt-card__head">
+            <h2 id="lt-scan" className="lt-card__title">
+              Chi tiết bộ quét
+            </h2>
+            <span className="lt-more lt-num">
+              {model.funnel.map((f) => fmtNum(f.value, 0)).join(" → ") || GAP} · xem →
+            </span>
+          </div>
+        </button>
+      </section>
+
+      {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
+      <Drawer open={open?.kind === "market"} title="Thị trường hôm nay" subtitle={verdict.headline} onClose={close}>
+        {verdict.untrusted ? <div className="lt-banner">{verdict.untrusted.reason}</div> : null}
+        <p className="lt-lead" style={{ fontSize: 15 }}>
+          {verdict.explanation}
+        </p>
+        <KeyValues
+          rows={[
+            { k: "Trạng thái sổ lệnh", v: verdict.bookStance },
+            { k: "Phân bổ tham khảo", v: verdict.allocation },
+            { k: "Rủi ro mỗi lệnh", v: verdict.perTrade },
+            { k: "Điều kiện đầu vào", v: verdict.confidenceLabel },
+          ]}
+        />
+        <div>
+          <h3 className="lt-section-title">Cổng 1 · chế độ thị trường</h3>
+          <KeyValues
+            rows={model.gate1Rows.map((g) => ({ k: g.key, v: <span style={{ color: g.color }}>{g.value}</span> }))}
+          />
+          <p className="lt-note">{model.gate1Note}</p>
+        </div>
+        <div>
+          <h3 className="lt-section-title">Yếu tố đang chặn</h3>
+          {model.blockers.length === 0 ? (
+            <p className="lt-note">{model.blockersEmptyReason ?? "Không có yếu tố chặn."}</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8 }}>
+              {model.blockers.map((b, i) => (
+                <li key={`${b.tag}-${i}`} style={{ fontSize: 14 }}>
+                  <span style={{ fontWeight: 600, color: b.color }}>{b.title}</span>
+                  <div className="lt-note">{b.note}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <p className="lt-note">
+          <Link href={verdict.evidence.href}>{verdict.evidence.label}</Link> — phán quyết mô tả điều kiện thị trường,
+          không phải chỉ dẫn giao dịch.
+        </p>
+      </Drawer>
+
+      <Drawer open={open?.kind === "index"} title="VN-Index" subtitle={`${index.firstLabel} → ${index.lastLabel}`} onClose={close}>
+        {index.points.length >= 2 ? (
+          <Sparkline values={index.points} width={420} height={140} tone="var(--lt-accent)" label="VN-Index" />
+        ) : null}
+        <KeyValues
+          rows={[
+            { k: "Đóng cửa gần nhất", v: fmtNum(index.latestClose, 2) },
+            { k: "Thay đổi phiên", v: <Change value={index.changePct} /> },
+            { k: "Số phiên", v: String(index.points.length) },
+          ]}
+        />
+        {index.error ? <div className="lt-banner lt-banner--error"><code>{index.error}</code></div> : null}
+      </Drawer>
+
+      <Drawer open={open?.kind === "scan"} title="Chi tiết bộ quét" subtitle={model.scanRunId ? `Lần quét ${model.scanRunId}` : "Chưa có lần quét"} onClose={close}>
+        <div>
+          <h3 className="lt-section-title">Phễu</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {model.funnel.map((f) => (
+              <div key={f.key}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                  <span>{f.key}</span>
+                  <span className="lt-num" style={{ fontWeight: 600 }}>
+                    {fmtNum(f.value, 0)}
+                    {f.pctOfUniverse != null ? <span className="lt-note"> · {fmtPct(f.pctOfUniverse)}</span> : null}
+                  </span>
+                </div>
+                <div className="lt-bar" style={{ marginTop: 6 }}>
+                  <span style={{ width: `${f.barWidth}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          {universe != null && lastFunnel ? (
+            <p className="lt-note" style={{ marginTop: 10 }}>
+              {fmtNum(lastFunnel.value, 0)} trên {fmtNum(universe, 0)} mã còn lại sau bước cuối.
+            </p>
+          ) : null}
+        </div>
+        <div>
+          <h3 className="lt-section-title">Nguồn số liệu</h3>
+          <KeyValues
+            rows={model.evidence.map((e) => ({
+              k: e.label,
+              v: (
+                <span title={e.hint ?? undefined}>
+                  {e.display}
+                </span>
+              ),
+            }))}
+          />
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={open?.kind === "setup"}
+        title={open?.kind === "setup" ? `${open.row.symbol} · Hạng ${open.row.tier}` : ""}
+        subtitle={model.setupsEvidence.label}
+        onClose={close}
+      >
+        {open?.kind === "setup" ? <SetupDetail row={open.row} /> : null}
+      </Drawer>
+
+      <Drawer
+        open={open?.kind === "near"}
+        title={open?.kind === "near" ? open.row.symbol : ""}
+        subtitle="Suýt đạt — không phải thiết lập"
+        onClose={close}
+      >
+        {open?.kind === "near" ? (
+          <>
+            <KeyValues
+              rows={[
+                { k: "Trạng thái", v: <span style={{ color: open.row.statusColor }}>{open.row.status}</span> },
+                { k: "Cách vùng", v: open.row.distancePct == null ? GAP : fmtPct(open.row.distancePct) },
+                { k: "RS20 so với VN-Index", v: <span style={{ color: open.row.rsColor }}>{fmtPctSigned(open.row.rs20)}</span> },
+              ]}
+            />
+            <div>
+              <h3 className="lt-section-title">Vì sao chưa đạt</h3>
+              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.reason}</p>
+            </div>
+            <div>
+              <h3 className="lt-section-title">Đang chờ</h3>
+              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.waitFor}</p>
+            </div>
+            <div className="lt-actions">
+              <Link href={symbolHref(open.row.symbol)} className="lt-btn lt-btn--primary">
+                Chi tiết mã
+              </Link>
+            </div>
+          </>
+        ) : null}
+      </Drawer>
+    </div>
+  );
+}
+
+function SetupDetail({ row }: { row: F1SetupRow }) {
+  return (
+    <>
+      {row.suggestionUnavailable ? <div className="lt-banner">{row.suggestionUnavailable}</div> : null}
+      <KeyValues
+        rows={[
+          { k: "Giá đóng cửa", v: <><Price value={row.close} /> <Change value={row.changePct} /></> },
+          {
+            k: "Vùng vào tham khảo",
+            v:
+              row.zoneLow != null && row.zoneHigh != null ? (
+                <>
+                  <Price value={row.zoneLow} />–<Price value={row.zoneHigh} />
+                </>
+              ) : (
+                GAP
+              ),
+          },
+          { k: "Cắt lỗ (đáy vùng SL)", v: <Price value={row.stop} /> },
+          { k: "Mốc chốt 2R", v: <Price value={row.target2R} /> },
+          { k: "Điểm xếp hạng", v: fmtNum(row.rankScore, 1) },
+          { k: "RS20 so với VN-Index", v: <span style={{ color: row.rsColor }}>{fmtPctSigned(row.rs20)}</span> },
+          {
+            k: "Sức khoẻ thiết lập",
+            v: (
+              <span style={{ color: row.healthColor }}>
+                {row.healthLabel}
+                {row.healthScore != null ? ` · ${fmtNum(row.healthScore, 0)}` : ""}
+              </span>
+            ),
+          },
+        ]}
+      />
+      {row.topRisk ? (
+        <div>
+          <h3 className="lt-section-title">Rủi ro chính</h3>
+          <p className="lt-lead" style={{ fontSize: 15 }}>
+            <span style={{ fontWeight: 600, color: row.topRisk.color }}>{row.topRisk.label}: </span>
+            {row.topRisk.text}
+          </p>
+        </div>
+      ) : null}
+      <p className="lt-note">{row.actionHint}</p>
+      <div className="lt-actions">
+        <Link href="/setups" className="lt-btn lt-btn--primary">
+          Mở trong Thiết lập
+        </Link>
+        <Link href={symbolHref(row.symbol)} className="lt-btn">
+          Chi tiết mã
+        </Link>
+      </div>
+    </>
+  );
+}
