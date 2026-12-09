@@ -10,11 +10,11 @@ import {
   buildF3ViewModel,
   type AgentClass,
 } from "@/lib/paper-lab/terminal/f3-view-model";
-import { F3Screen } from "@/components/paper-lab/terminal/f3-screen";
-import "@/styles/terminal-f3.css";
+import { ArenaScreen } from "@/components/light/paper-lab/arena-screen";
+import "@/styles/light-paper-lab.css";
 
 export const metadata: Metadata = {
-  title: "F3 Đấu trường — TradeLog VN Terminal",
+  title: "Đấu trường — TradeLog",
   description:
     "Đấu trường mô phỏng — các tác tử cạnh tranh trên cùng dữ liệu thị trường. Không dùng vốn thật.",
 };
@@ -163,5 +163,5 @@ export default async function PaperLabPage() {
       .filter(Boolean)
       .join(String.fromCharCode(10)) || null;
 
-  return <F3Screen model={model} loadError={loadError} stale={stale} />;
+  return <ArenaScreen model={model} loadError={loadError} stale={stale} />;
 }

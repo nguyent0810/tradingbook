@@ -1,0 +1,100 @@
+/* Màn Chi tiết mã — giao diện nhẹ. Tiền tố `lt-sy-`; token lấy từ light.css. */
+
+.lt-sy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lt-sy-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lt-sy-price {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 16px;
+}
+.lt-sy-price__v {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lt-sy-head .lt-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lt-sy-chart {
+  display: block;
+  width: 100%;
+}
+.lt-sy-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--lt-muted);
+}
+.lt-sy-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lt-sy-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 3px;
+}
+.lt-sy-legend i.lt-sy-legend__dash {
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dotted var(--lt-up);
+}
+
+.lt-sy-stat-sm {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.lt-item > button.lt-sy-techrow {
+  grid-template-columns: minmax(0, 1fr) auto minmax(84px, auto) 18px;
+}
+.lt-sy-status {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+}
+.lt-sy-hist {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 12px 24px;
+}
+
+@media (max-width: 640px) {
+  .lt-sy-price__v {
+    font-size: 26px;
+  }
+  .lt-sy-chart {
+    height: 220px !important;
+  }
+  /* light.css ẩn .lt-item__end và đổi lưới 3 cột trên điện thoại; hàng chỉ báo giữ đủ 4 ô. */
+  .lt-item > button.lt-sy-techrow {
+    grid-template-columns: minmax(0, 1fr) auto auto 18px;
+    padding: 12px 16px;
+  }
+  .lt-sy-hist {
+    grid-template-columns: 84px minmax(0, 1fr);
+    padding: 12px 16px;
+  }
+  .lt-stats .lt-sy-stat-sm {
+    font-size: 15px;
+  }
+}

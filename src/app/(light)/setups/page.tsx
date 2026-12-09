@@ -9,8 +9,8 @@ import { resolveTerminalVerdict } from "@/lib/terminal/verdict-resolve";
 import { loadCandidateSparkHistory } from "@/lib/dashboard/candidate-spark-history";
 import { buildF2ViewModel } from "@/lib/setups/terminal/f2-view-model";
 import { buildScanLog } from "@/lib/setups/terminal/scan-log";
-import { F2Screen } from "@/components/setups/terminal/f2-screen";
-import { F2Skeleton } from "@/components/setups/terminal/f2-skeleton";
+import { SetupsScreen } from "@/components/light/setups/setups-screen";
+import SetupsLoading from "./loading";
 import { fmtSessionDate, fmtSessionStamp } from "@/lib/format/vn";
 import { scanBehindMarketNotice } from "@/lib/terminal/scan-session-staleness";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
@@ -23,10 +23,10 @@ import {
   loadSurfacedCandidatesHealthCached,
 } from "./setups-cached-data";
 import { timed } from "@/lib/perf/timed";
-import "@/styles/terminal-f2.css";
+import "@/styles/light-setups.css";
 
 export const metadata: Metadata = {
-  title: "F2 Thiết lập — TradeLog VN Terminal",
+  title: "Thiết lập — TradeLog",
   description: "Đường ống bộ quét, hồ sơ thiết lập và định cỡ vị thế đề xuất.",
 };
 
@@ -196,7 +196,7 @@ async function SetupsContent() {
         : null;
 
   return (
-    <F2Screen
+    <SetupsScreen
       model={model}
       stale={stale}
       loadError={loadError}
@@ -239,7 +239,7 @@ async function loadSparkHistory(
 
 export default function SetupsPage() {
   return (
-    <Suspense fallback={<F2Skeleton />}>
+    <Suspense fallback={<SetupsLoading />}>
       <SetupsContent />
     </Suspense>
   );

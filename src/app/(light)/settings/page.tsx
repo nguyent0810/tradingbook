@@ -3,37 +3,33 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { Panel, PanelSkeleton } from "@/components/terminal";
 import { loadSystemStatus } from "@/lib/terminal/system-status";
-import { fmtSessionStamp } from "@/lib/format/vn";
+import { GAP, fmtSessionStamp } from "@/lib/format/vn";
 import {
-  DangerZonePanel,
-  ProfileSecurityPanel,
-  SessionFact,
-  TradingParamsPanel,
-} from "@/components/settings/terminal/f5-forms";
-import "@/styles/terminal-f5.css";
+  DangerCard,
+  PasswordCard,
+  ProfileCard,
+  TradingParamsCard,
+} from "@/components/light/settings/settings-forms";
+import { KeyValues } from "@/components/light/drawer";
+import "@/styles/light-settings.css";
 
 export const metadata: Metadata = {
-  title: "F5 Cài đặt — TradeLog VN Terminal",
-  description: "Tham số tài khoản giao dịch, hồ sơ, bảo mật và tình trạng hệ thống.",
+  title: "Cài đặt — TradeLog",
+  description: "Vốn và rủi ro, hồ sơ, mật khẩu và tình trạng hệ thống.",
 };
 
 function SettingsSkeleton() {
+  const block = (h: number) => <div style={{ height: h, borderRadius: 16, background: "#ecece7" }} />;
   return (
-    <div className="f5" aria-busy="true" data-testid="settings-loading">
-      <div className="f5__main">
-        <Panel title="THAM SỐ TÀI KHOẢN GIAO DỊCH" tone="accent" body="pad">
-          <PanelSkeleton rows={4} columns={[200, 132]} label="Đang tải tham số tài khoản" />
-        </Panel>
-        <Panel title="HỒ SƠ & BẢO MẬT" tone="floor" body="pad">
-          <PanelSkeleton rows={4} columns={[160, 160]} label="Đang tải hồ sơ" />
-        </Panel>
-      </div>
-      <div className="f5__rail">
-        <Panel title="TÌNH TRẠNG HỆ THỐNG" tone="up" body="none">
-          <PanelSkeleton rows={7} columns={[140, 70]} dense label="Đang tải tình trạng hệ thống" />
-        </Panel>
+    <div className="lt-page" aria-busy="true" data-testid="settings-loading">
+      <div style={{ height: 40, width: 200, borderRadius: 12, background: "#ecece7" }} />
+      <div className="lt-st-layout">
+        <div className="lt-st-main">
+          {block(420)}
+          {block(220)}
+        </div>
+        <div className="lt-st-side">{block(300)}</div>
       </div>
     </div>
   );
@@ -61,50 +57,64 @@ async function SettingsContent() {
   ]);
 
   return (
-    <div className="f5" data-testid="f5-settings">
-      <div className="f5__main">
-        <TradingParamsPanel
-          initial={{
-            accountEquityVnd: settings?.accountEquityVnd ?? null,
-            riskPerTradePct: settings?.riskPerTradePct ?? null,
-            maxPositionPct: settings?.maxPositionPct ?? null,
-            liquidityCapPct: settings?.liquidityCapPct ?? null,
-          }}
-        />
-        <ProfileSecurityPanel name={user?.name ?? null} email={user?.email ?? session.email} />
-        <DangerZonePanel />
+    <div className="lt-page" data-testid="f5-settings">
+      <div>
+        <div className="lt-head__kicker">Tài khoản</div>
+        <h1 className="lt-head__title">Cài đặt</h1>
       </div>
 
-      <div className="f5__rail">
-        <Panel title="TÌNH TRẠNG HỆ THỐNG" tone="up" body="none" style={{ flex: "none" }}>
-          <div>
-            {systemStatus.map((row) => (
-              <div key={row.key} className="f5-status__row">
-                <span className="f5-status__dot" style={{ background: row.color }} />
-                <span className="f5-status__k">{row.key}</span>
-                <span className="f5-status__v" style={{ color: row.color }}>
-                  {row.value}
-                </span>
-              </div>
-            ))}
+      <div className="lt-st-layout">
+        <div className="lt-st-main">
+          <TradingParamsCard
+            initial={{
+              accountEquityVnd: settings?.accountEquityVnd ?? null,
+              riskPerTradePct: settings?.riskPerTradePct ?? null,
+              maxPositionPct: settings?.maxPositionPct ?? null,
+              liquidityCapPct: settings?.liquidityCapPct ?? null,
+            }}
+          />
+          <div className="lt-st-pair">
+            <ProfileCard name={user?.name ?? null} email={user?.email ?? session.email} />
+            <PasswordCard />
           </div>
-        </Panel>
+          <DangerCard />
+        </div>
 
-        <Panel title="PHIÊN ĐĂNG NHẬP" tone="ceil" body="none" style={{ flex: "none" }}>
-          <div className="f5-session">
-            <SessionFact label="Tài khoản" value={session.email} />
-            <SessionFact
-              label="Hết hạn"
-              value={session.expiresAt ? fmtSessionStamp(new Date(session.expiresAt)) : null}
+        <div className="lt-st-side">
+          <section className="lt-card" aria-labelledby="lt-st-system">
+            <h2 id="lt-st-system" className="lt-card__title">
+              Tình trạng hệ thống
+            </h2>
+            <ul className="lt-st-status">
+              {systemStatus.map((row) => (
+                <li key={row.key}>
+                  <span className="lt-dot" style={{ background: row.color }} />
+                  <span className="lt-st-status__k">{row.key}</span>
+                  <span className="lt-st-status__v lt-num" style={{ color: row.color }}>
+                    {row.value}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="lt-card" aria-labelledby="lt-st-session">
+            <h2 id="lt-st-session" className="lt-card__title">
+              Phiên đăng nhập
+            </h2>
+            {/* Thiết bị và IP không được lưu vào phiên nên không hiển thị. */}
+            <KeyValues
+              rows={[
+                { k: "Tài khoản", v: session.email },
+                {
+                  k: "Hết hạn",
+                  v: session.expiresAt ? fmtSessionStamp(new Date(session.expiresAt)) : GAP,
+                },
+                { k: "Tạo tài khoản", v: user?.createdAt ? fmtSessionStamp(user.createdAt) : GAP },
+              ]}
             />
-            <SessionFact
-              label="Tạo tài khoản"
-              value={user?.createdAt ? fmtSessionStamp(user.createdAt) : null}
-            />
-            {/* Thiết bị và IP không được lưu vào phiên nên không hiển thị —
-                bịa ra hai dòng đó sẽ là thông tin bảo mật sai. */}
-          </div>
-        </Panel>
+          </section>
+        </div>
       </div>
     </div>
   );

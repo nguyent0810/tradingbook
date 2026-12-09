@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { Panel, PanelSkeleton } from "@/components/terminal";
-import { F7Screen } from "@/components/symbol/terminal/f7-screen";
+import { SymbolScreen } from "@/components/light/symbol/symbol-screen";
 import { buildF7ViewModel, type Bar } from "@/lib/symbol/terminal/f7-view-model";
 import { loadTerminalVerdict } from "@/lib/terminal/load-terminal-verdict";
 import { getMarketRegimeFromDb } from "@/lib/playbook/get-market-regime";
@@ -16,7 +15,7 @@ import { fmtSessionDate } from "@/lib/format/vn";
 import { getLatestDailyScanRun, toCandidateRows } from "@/lib/scanner/setups-queries";
 import { isSmokeSetupCandidateRow } from "@/lib/scanner/production-smoke-markers";
 import { scanBehindMarketNotice } from "@/lib/terminal/scan-session-staleness";
-import "@/styles/terminal-f7.css";
+import "@/styles/light-symbol.css";
 
 /** Số phiên nến hiển thị trên biểu đồ. */
 const CHART_SESSIONS = 64;
@@ -29,29 +28,22 @@ export async function generateMetadata({
   const { symbol } = await params;
   const code = symbol.toUpperCase();
   return {
-    title: `F7 ${code} — TradeLog VN Terminal`,
+    title: `${code} — TradeLog`,
     description: `Chi tiết mã ${code}: nến ngày, bảng giá, chỉ báo kỹ thuật và lịch sử bộ quét.`,
   };
 }
 
 function SymbolSkeleton() {
+  const block = (h: number, w: string = "100%") => (
+    <div style={{ height: h, width: w, borderRadius: 16, background: "#ecece7" }} />
+  );
   return (
-    <div className="f7" aria-busy="true">
-      <div className="f7__main">
-        <div className="f7__ident">
-          <span className="tm-skel-bar" style={{ display: "block", width: 120, height: 24 }} />
-        </div>
-        <div className="f7__chart-panel">
-          <PanelSkeleton rows={6} columns={[600]} label="Đang tải biểu đồ nến" />
-        </div>
-      </div>
-      <div className="f7__rail">
-        <Panel title="BẢNG GIÁ" tone="floor" body="none">
-          <PanelSkeleton rows={6} columns={[100, 70]} dense label="Đang tải bảng giá" />
-        </Panel>
-        <Panel title="CHỈ BÁO KỸ THUẬT" tone="up" body="none">
-          <PanelSkeleton rows={8} columns={[120, 56, 70]} dense label="Đang tải chỉ báo" />
-        </Panel>
+    <div className="lt-page" aria-busy="true" aria-label="Đang tải chi tiết mã">
+      {block(64, "40%")}
+      {block(360)}
+      <div className="lt-row">
+        <div className="lt-grow">{block(180)}</div>
+        <div className="lt-side">{block(180)}</div>
       </div>
     </div>
   );
@@ -251,8 +243,9 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
       : null;
 
   return (
-    <F7Screen
+    <SymbolScreen
       model={model}
+      exchange={stockSymbol.exchange ?? null}
       verdict={verdict.level}
       equityVnd={equityVnd}
       loadError={errors.length > 0 ? errors.join(String.fromCharCode(10)) : null}

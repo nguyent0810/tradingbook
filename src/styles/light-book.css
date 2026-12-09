@@ -1,0 +1,61 @@
+/* Màn Sổ lệnh (giao diện nhẹ). Chỉ các lớp riêng `lt-bk-`; phần chung ở light.css. */
+
+.lt-bk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.lt-bk-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.lt-bk-big {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.lt-bk-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.lt-bk-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lt-bk-log > li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--lt-line-soft);
+  font-size: 14px;
+}
+.lt-bk-log > li:last-child {
+  border-bottom: 0;
+}
+.lt-bk-log__t {
+  color: var(--lt-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .lt-bk-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .lt-bk-log > li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

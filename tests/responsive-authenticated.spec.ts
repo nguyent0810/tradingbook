@@ -2,16 +2,11 @@ import { expect, test } from "@playwright/test";
 import path from "node:path";
 
 /**
- * Ma trận bề rộng cho TradeLog VN Terminal v4.
+ * Ma trận bề rộng cho giao diện nhẹ.
  *
- * Bàn giao §6 chốt **bề rộng tối thiểu**: 1160px (bảng điều khiển) và 1020px
- * (chi tiết mã); §8 ghi breakpoint tablet/mobile là NGOÀI phạm vi bản này. Nên
- * ma trận chạy từ đúng ngưỡng tối thiểu của TỪNG màn trở lên: dưới ngưỡng đó
- * thanh cuộn ngang là hành vi có chủ đích (`min-width` trong CSS), đo ở 390px
- * chỉ báo lỗi cho một quyết định thiết kế chứ không bắt được khuyết tật nào.
- *
- * Ngược lại, đo ĐÚNG TẠI ngưỡng tối thiểu mới là phép thử có giá trị: đó là
- * điểm hẹp nhất mà bản thiết kế cam kết vẫn vừa.
+ * Giao diện nhẹ co giãn tới bề rộng điện thoại (390px): menu và thẻ xếp chồng,
+ * bảng rộng cuộn trong hộp riêng. Nên mọi màn phải không tràn ngang ở cả máy
+ * tính lẫn điện thoại.
  */
 const COMMON_VIEWPORTS = [
   { name: "1440x900", width: 1440, height: 900 },
@@ -23,7 +18,7 @@ type Route = {
   slug: string;
   path: string;
   readySelector: string;
-  /** Bề rộng tối thiểu bản thiết kế cam kết (bàn giao §6). */
+  /** Bề rộng hẹp nhất màn cam kết vẫn vừa (điện thoại). */
   minWidth: number;
 };
 
@@ -31,24 +26,24 @@ const ROUTES: Route[] = [
   {
     slug: "dashboard",
     path: "/dashboard",
-    readySelector: '[data-testid="f1-dashboard"]',
-    minWidth: 1160,
+    readySelector: '[data-testid="today-screen"]',
+    minWidth: 390,
   },
-  { slug: "setups", path: "/setups", readySelector: '[data-testid="f2-setups"]', minWidth: 1160 },
+  { slug: "setups", path: "/setups", readySelector: '[data-testid="setups-screen"]', minWidth: 390 },
   {
     slug: "paper-lab",
     path: "/paper-lab",
     readySelector: '[data-testid="f3-arena"]',
-    minWidth: 1160,
+    minWidth: 390,
   },
-  { slug: "book", path: "/book", readySelector: '[data-testid="f4-book"]', minWidth: 1160 },
+  { slug: "book", path: "/book", readySelector: '[data-testid="book-screen"]', minWidth: 390 },
   {
     slug: "settings",
     path: "/settings",
     readySelector: '[data-testid="f5-settings"]',
-    minWidth: 1160,
+    minWidth: 390,
   },
-  { slug: "states", path: "/states", readySelector: '[data-testid="f8-states"]', minWidth: 1160 },
+  { slug: "states", path: "/states", readySelector: '[data-testid="f8-states"]', minWidth: 390 },
 ];
 
 function viewportsFor(route: Route) {

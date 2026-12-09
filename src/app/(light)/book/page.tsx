@@ -6,12 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { loadOpenPositionMarks } from "@/lib/trades/position-health";
 import { getTradingAccountEquityVnd } from "@/lib/trading-account-risk-config";
 import { buildF4ViewModel, type TradeRecord } from "@/lib/trades/terminal/f4-view-model";
-import { F4Screen } from "@/components/book/terminal/f4-screen";
-import { F4Skeleton } from "@/components/book/terminal/f4-skeleton";
+import { BookScreen } from "@/components/light/book/book-screen";
+import { BookSkeleton } from "@/components/light/book/book-skeleton";
+// terminal-f4.css: form dời stop / đóng lệnh / ghi chú (f4-modal__*) vẫn dùng lại.
 import "@/styles/terminal-f4.css";
+import "@/styles/light-book.css";
 
 export const metadata: Metadata = {
-  title: "F4 Sổ lệnh — TradeLog VN Terminal",
+  title: "Sổ lệnh — TradeLog",
   description: "Lệnh đang mở, lịch sử lệnh đã đóng và sổ nhật ký rủi ro.",
 };
 
@@ -107,7 +109,7 @@ async function BookContent() {
   }
 
   return (
-    <F4Screen
+    <BookScreen
       model={model}
       loadError={errors.length > 0 ? errors.join("\n") : null}
       exitNotesById={exitNotesById}
@@ -117,7 +119,7 @@ async function BookContent() {
 
 export default function BookPage() {
   return (
-    <Suspense fallback={<F4Skeleton />}>
+    <Suspense fallback={<BookSkeleton />}>
       <BookContent />
     </Suspense>
   );

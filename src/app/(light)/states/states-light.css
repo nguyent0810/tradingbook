@@ -1,0 +1,35 @@
+/* /states trong khung nhẹ: bỏ bề rộng tối thiểu terminal, giãn khoảng giữa panel,
+   bảng rộng cuộn ngang trong panel thay vì làm tràn trang. Tiền tố lt-st8-. */
+.lt-root .f8 {
+  min-width: 0;
+  overflow: visible;
+  gap: 16px;
+  background: transparent;
+}
+.lt-root .f8__head {
+  background: transparent;
+  padding: 0;
+}
+.lt-root .f8__title {
+  font-size: 22px;
+  letter-spacing: 0;
+}
+.lt-root .f8__grid2,
+.lt-root .f8__grid4 {
+  gap: 16px;
+  background: transparent;
+}
+.lt-root .f8 .tm-panel__body,
+.lt-root .f8 .tm-panel {
+  overflow-x: auto;
+}
+.lt-root .f8__swatch {
+  border: 1px solid var(--lt-line);
+  border-radius: 6px;
+}
+@media (max-width: 720px) {
+  .lt-root .f8__grid2,
+  .lt-root .f8__grid4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

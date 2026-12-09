@@ -4,9 +4,10 @@ import { EmptyState, ErrorState, Panel, PanelSkeleton, SourceTag, StaleBanner } 
 import { TERMINAL_SCREENS } from "@/lib/terminal/nav";
 import { verdictTokens } from "@/lib/terminal/verdict-tokens";
 import "@/styles/terminal-f8.css";
+import "./states-light.css";
 
 export const metadata: Metadata = {
-  title: "F8 Trạng thái — TradeLog VN Terminal",
+  title: "Trạng thái — TradeLog",
   description: "Trang tham chiếu nội bộ cho DEV/QA: trạng thái panel và token thiết kế.",
   robots: { index: false, follow: false },
 };
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
  * dựng bằng đúng những primitive mà các màn thật dùng. Nhờ vậy nó vừa là tài
  * liệu sống vừa là bề mặt để soi hồi quy — sửa hỏng primitive là thấy ngay ở đây.
  *
- * Không có nav vào trang này trong bản chạy thật; mở bằng phím F8 hoặc lệnh STATES.
+ * Không có nav vào trang này trong bản chạy thật; mở thẳng bằng đường dẫn /states.
  */
 
 const COLOR_TOKENS: { token: string; hex: string; note: string }[] = [
@@ -82,6 +83,12 @@ export default function StatesPage() {
         <span className="tm-mono" style={{ fontSize: 10, color: "var(--tm-text-dim)" }}>
           DÙNG CHO DEV/QA · KHÔNG PHẢI MÀN CHỨC NĂNG · KHÔNG CÓ TRONG NAV
         </span>
+      </div>
+
+      <div className="lt-banner" role="note">
+        <strong>Đang hiển thị qua skin sáng</strong>
+        Cột mã màu ghi giá trị gốc của giao diện terminal; ô mẫu bên cạnh tô theo token
+        hiện hành, tức bảng màu sáng (<code style={{ display: "inline", margin: 0 }}>light-skin.css</code>).
       </div>
 
       <div className="f8__grid2">

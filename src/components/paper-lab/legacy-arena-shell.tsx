@@ -1,17 +1,18 @@
-import "@/components/command-deck/command-deck.css";
-import "@/components/paper-lab/paper-lab-command-center.css";
+import "@/styles/light-paper-lab.css";
 
 /**
- * Khung nền cũ của Arena, chỉ còn các route con dùng.
+ * Khung của các route con Đấu trường (ops, agents/[slug], battles/[id],
+ * timeline/[sessionDate]) trong giao diện nhẹ.
  *
- * Màn F3 (`/paper-lab`) đã chuyển sang terminal ở Gate 4 nên không đi qua khung
- * này nữa; bốn trang con (ops, agents/[slug], battles/[id], timeline/[sessionDate])
- * chưa có bản thiết kế terminal nên vẫn giữ nguyên nền cũ. Gate 8 xem xét gỡ.
+ * Các trang này vẫn dùng `PaperLabPanel` và bảng `paper-lab-*` cũ; lớp
+ * `.lt-pl-legacy` (light-paper-lab.css) khai lại token `--pl-*`/`--text-*`
+ * sang tông sáng và bỏ nền kính tối, nên chúng hiện đúng trong khung nhẹ mà
+ * không phải viết lại từng trang.
  */
 export function LegacyArenaShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="cd-root paper-lab-arena-root" data-testid="paper-lab-command-shell">
-      <div className="cd-shell">{children}</div>
+    <div className="lt-pl-legacy" data-testid="paper-lab-command-shell">
+      {children}
     </div>
   );
 }

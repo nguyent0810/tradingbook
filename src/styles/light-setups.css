@@ -1,0 +1,70 @@
+/* Màn Thiết lập (giao diện nhẹ). Chỉ lớp `lt-su-`; nền dùng light.css. */
+
+.lt-su-funnel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.lt-su-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lt-row > .lt-su-half {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.lt-su-link {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto 18px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 24px;
+  color: inherit !important;
+  text-decoration: none !important;
+}
+.lt-su-link:hover {
+  background: #fafaf8;
+}
+.lt-su-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.lt-su-log li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+}
+.lt-su-risks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.lt-su-risks li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+}
+.lt-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .lt-su-link {
+    grid-template-columns: 56px minmax(0, 1fr) 18px;
+    padding: 12px 16px;
+  }
+  .lt-su-link .lt-item__end {
+    display: none;
+  }
+}

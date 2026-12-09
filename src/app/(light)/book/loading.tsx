@@ -1,6 +1,6 @@
-import { F4Skeleton } from "@/components/book/terminal/f4-skeleton";
-import "@/styles/terminal-f4.css";
+import { BookSkeleton } from "@/components/light/book/book-skeleton";
+import "@/styles/light-book.css";
 
 export default function BookLoading() {
-  return <F4Skeleton />;
+  return <BookSkeleton />;
 }
