@@ -158,6 +158,10 @@
   background: var(--lt-sunken);
   color: var(--lt-ink);
 }
+/* Focus được đặt vào <main> khi đổi trang (cho trình đọc màn hình); không vẽ viền. */
+.lt-main:focus {
+  outline: none;
+}
 .lt-main {
   max-width: 1120px;
   margin: 0 auto;

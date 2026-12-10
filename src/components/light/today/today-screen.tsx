@@ -227,7 +227,7 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
                 <button type="button" onClick={() => setOpen({ kind: "near", row })}>
                   <span className="lt-item__sym">{row.symbol}</span>
                   <span className="lt-item__main">
-                    {row.reason}
+                    <span style={{ color: row.statusColor }}>{row.status}</span>
                     <div className="lt-item__note">Chờ: {row.waitFor}</div>
                   </span>
                   <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
@@ -425,7 +425,8 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
             />
             <div>
               <h3 className="lt-section-title">Vì sao chưa đạt</h3>
-              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.reason}</p>
+              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.status}</p>
+              <p className="lt-note">Mã điều kiện: <code>{open.row.reason}</code></p>
             </div>
             <div>
               <h3 className="lt-section-title">Đang chờ</h3>

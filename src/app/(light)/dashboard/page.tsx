@@ -48,7 +48,7 @@ import { timed } from "@/lib/perf/timed";
 import "@/styles/light.css";
 
 export const metadata: Metadata = {
-  title: "F1 Điều khiển — TradeLog VN Terminal",
+  title: "Hôm nay — TradeLog",
   description: "Phán quyết phiên, thiết lập Hạng A/B và bối cảnh thị trường.",
 };
 
