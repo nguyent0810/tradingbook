@@ -69,7 +69,7 @@ export function AccountMenu({ email }: { email: string }) {
       </button>
       {open ? (
         <div id={menuId} className="lt-account__menu" role="menu" aria-label="Tài khoản">
-          <div className="lt-account__email" title={email}>
+          <div className="lt-account__email" role="none" title={email}>
             {email}
           </div>
           <Link

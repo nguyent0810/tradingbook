@@ -220,3 +220,13 @@ describe("valueToneVar — quy tắc màu giao diện sáng", () => {
     expect(valueToneVar(Number.NaN)).toBe("var(--tm-text-faint)");
   });
 });
+
+describe("signed money rounds before choosing the sign", () => {
+  it("drops the sign for amounts that round to zero", async () => {
+    const { fmtVndSigned, fmtVndCompactSigned } = await import("./vn");
+    expect(fmtVndSigned(0.3)).toBe("0 ₫");
+    expect(fmtVndSigned(-0.3)).toBe("0 ₫");
+    expect(fmtVndCompactSigned(0.3)).not.toMatch(/^[+-]/);
+    expect(fmtVndCompactSigned(-0.4)).not.toMatch(/^[+-]/);
+  });
+});

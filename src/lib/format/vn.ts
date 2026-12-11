@@ -75,8 +75,10 @@ export function fmtVnd(value: Num): string {
 /** Đồng có dấu: `fmtVndSigned(-16200000)` → "-16.200.000 ₫"; 0 → "0 ₫" (không dấu). */
 export function fmtVndSigned(value: Num): string {
   if (isGap(value)) return GAP;
-  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
-  return `${sign}${nf(0, 0).format(Math.abs(value))} ₫`;
+  // Dấu theo giá trị đã làm tròn: 0,3 ₫ hiển thị "0 ₫", không phải "+0 ₫".
+  const rounded = Math.round(value);
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
+  return `${sign}${nf(0, 0).format(Math.abs(rounded))} ₫`;
 }
 
 /**
@@ -98,7 +100,8 @@ export function fmtVndCompact(value: Num): string {
 export function fmtVndCompactSigned(value: Num): string {
   if (isGap(value)) return GAP;
   const body = fmtVndCompact(Math.abs(value));
-  return `${value > 0 ? "+" : value < 0 ? "-" : ""}${body}`;
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? "+" : rounded < 0 ? "-" : ""}${body}`;
 }
 
 /** Khối lượng cổ phiếu: `fmtShares(8600)` → "8.600". */

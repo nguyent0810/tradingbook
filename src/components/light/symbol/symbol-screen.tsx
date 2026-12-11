@@ -95,6 +95,8 @@ function drawnLayers(model: F7ViewModel): Record<LegendKey, boolean> {
 
 function CandleChart({ model, height }: { model: F7ViewModel; height: number }) {
   const [active, setActive] = useState<number | null>(null);
+  // Chỉ đọc to phiên được chọn bằng bàn phím; rê chuột không phát luồng thông báo.
+  const [announce, setAnnounce] = useState(false);
   const [plotWidth, setPlotWidth] = useState(0);
   const plotRef = useRef<HTMLDivElement>(null);
   const tipId = useId();
@@ -129,6 +131,7 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
     if (rect.width !== plotWidth) setPlotWidth(rect.width);
     const next = nearestSessionIndex((e.clientX - rect.left) / rect.width, count);
     if (next !== active) setActive(next);
+    if (announce) setAnnounce(false);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -138,6 +141,7 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
     e.preventDefault();
     e.stopPropagation();
     measure();
+    setAnnounce(true);
     setActive(next);
   };
 
@@ -228,7 +232,7 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
     </div>
     </div>
     <p id={tipId} className="lt-sy-sr" aria-live="polite">
-      {tip?.summary ?? ""}
+      {announce ? (tip?.summary ?? "") : ""}
     </p>
     <div className="lt-sy-xaxis" aria-hidden="true">
       {dates.map((d, i) => (

@@ -296,7 +296,12 @@ function WatchCard({
               <tr
                 key={r.symbol}
                 onClick={(e) => {
-                  if (!(e.target as HTMLElement).closest("a")) router.push(symbolHref(r.symbol));
+                  // Chuột trái thường mới điều hướng cả dòng; giữ Ctrl/Cmd/Shift/chuột giữa
+                  // và thao tác bôi đen chữ cho trình duyệt.
+                  if ((e.target as HTMLElement).closest("a")) return;
+                  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                  if (window.getSelection()?.toString()) return;
+                  router.push(symbolHref(r.symbol));
                 }}
               >
                 <td>
@@ -312,7 +317,7 @@ function WatchCard({
                   {r.status}
                 </td>
                 <td className="lt-su-table__rs lt-num" style={{ color: r.rsColor }}>
-                  RS {fmtPctSigned(r.rs20)}
+                  {fmtPctSigned(r.rs20)}
                 </td>
                 <td className="lt-su-table__go">
                   <Chevron />
