@@ -390,9 +390,9 @@ describe("màu bảng giá không nói thay dữ liệu", () => {
     }
   });
 
-  it("khối ngoại ròng bằng 0 là cân bằng (vàng), không phải mua ròng (xanh)", () => {
+  it("khối ngoại ròng bằng 0 là cân bằng (trung tính), không phải mua ròng (xanh)", () => {
     expect(quote(buildF7ViewModel(input({ foreignNetVnd: 0 })), "Khối ngoại")?.color).toBe(
-      "var(--tm-ref)"
+      "var(--tm-text-faint)"
     );
     expect(quote(buildF7ViewModel(input({ foreignNetVnd: 5 })), "Khối ngoại")?.color).toBe(
       "var(--tm-up)"

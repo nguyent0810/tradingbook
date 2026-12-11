@@ -165,6 +165,10 @@
 .lt-search__toggle {
   display: none;
 }
+.lt-search input:not(:placeholder-shown) {
+  /* Mã cổ phiếu luôn in hoa; placeholder giữ chữ thường. */
+  text-transform: uppercase;
+}
 .lt-search input {
   width: 120px;
   padding: 7px 10px;

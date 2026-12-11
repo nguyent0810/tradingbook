@@ -4,7 +4,7 @@ import {
   fmtPct,
   fmtSigned,
   fmtVndCompact,
-  priceToneVar,
+  valueToneVar,
   semanticTone,
 } from "@/lib/format/vn";
 import { bandPct, resolveExchange, sessionBand, type SessionBand } from "@/lib/market/exchange-rules";
@@ -363,7 +363,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       key: "Khối ngoại",
       value: input.foreignNetVnd != null ? fmtVndCompact(input.foreignNetVnd) : GAP,
       // Ròng bằng 0 là CÂN BẰNG, không phải mua ròng ⇒ vàng tham chiếu.
-      color: priceToneVar(input.foreignNetVnd),
+      color: valueToneVar(input.foreignNetVnd),
     },
     {
       // Ngày của bar đang hiển thị — người đọc phải biết bảng giá này là phiên nào.

@@ -4,7 +4,7 @@ import {
   fmtPct,
   fmtVndCompact,
   fmtVndCompactSigned,
-  priceToneVar,
+  valueToneVar,
 } from "@/lib/format/vn";
 
 import { healthShortLabel, healthTone } from "@/lib/terminal/labels";
@@ -255,13 +255,13 @@ function buildKpis(input: F4ViewModelInput, curve: number[]): F4Kpi[] {
       key: "Lãi/lỗ tháng",
       value: monthPnl != null ? fmtVndCompactSigned(monthPnl) : GAP,
       sub: "đã thực hiện",
-      color: priceToneVar(monthPnl),
+      color: valueToneVar(monthPnl),
     },
     {
       key: "Lãi/lỗ năm",
       value: ytdPnl != null ? fmtVndCompactSigned(ytdPnl) : GAP,
       sub: "đã thực hiện",
-      color: priceToneVar(ytdPnl),
+      color: valueToneVar(ytdPnl),
     },
     {
       key: "Tỷ lệ thắng",
@@ -274,7 +274,7 @@ function buildKpis(input: F4ViewModelInput, curve: number[]): F4Kpi[] {
       value: avgR != null ? fmtNum(avgR, 2) : GAP,
       sub: rValues.length > 0 ? `${fmtNum(rValues.length, 0)} lệnh có R` : "chưa có R",
       // Dùng chung quy ước: gap ⇒ mờ, 0 ⇒ vàng tham chiếu (hoà vốn KHÔNG phải lãi).
-      color: priceToneVar(avgR),
+      color: valueToneVar(avgR),
     },
     {
       key: "Sụt giảm tối đa",
@@ -342,7 +342,7 @@ function buildRiskLog(input: F4ViewModelInput): F4RiskLogRow[] {
               ? fmtVndCompactSigned(realizedVnd(trade.realizedPnl) as number)
               : GAP
           }${finite(trade.rMultiple) != null ? ` (${fmtNum(trade.rMultiple as number, 2)}R)` : ""}`,
-          color: priceToneVar(trade.realizedPnl),
+          color: valueToneVar(trade.realizedPnl),
         },
       });
     }
@@ -404,7 +404,7 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
     realizedPnlVnd: realizedVnd(trade.realizedPnl),
     rMultiple: finite(trade.rMultiple),
     reason: trade.exitReason ?? trade.outcome ?? GAP,
-    color: priceToneVar(trade.realizedPnl),
+    color: valueToneVar(trade.realizedPnl),
   }));
 
   const risk = openRiskVnd(input.openTrades);
