@@ -91,10 +91,14 @@ const MODEL: F1ViewModel = {
       symbol: "FPT",
       state: "Sẵn sàng",
       stateColor: "var(--tm-up)",
+      stateRank: 2,
       close: 138.2,
       changePct: null,
+      rs20: 18.6,
+      rsColor: "var(--tm-up)",
     },
   ],
+  watchColumns: { changePct: false, rs20: true },
   watchTruncated: false,
   evidence: [
     { id: "e1", label: "VNINDEX vs MA50", display: "+3,5%", hint: null, provenance: "real" },
@@ -115,8 +119,8 @@ describe("TodayScreen — danh mục theo dõi và điều kiện chờ", () => 
     nearMiss: [near],
     plan: [{ n: "1", title: `Theo dõi ${near.symbol}`, note: "Điều kiện chờ từng mã: bấm vào mã ở “Đáng theo dõi”." }],
     watch: [
-      { symbol: "AAA", state: "Theo dõi", stateColor: "red", close: 10.5, changePct: null },
-      { symbol: "BBB", state: "Theo dõi", stateColor: "red", close: 20.25, changePct: null },
+      { symbol: "AAA", state: "Theo dõi", stateColor: "red", stateRank: 1, close: 10.5, changePct: null, rs20: null, rsColor: "grey" },
+      { symbol: "BBB", state: "Theo dõi", stateColor: "red", stateRank: 1, close: 20.25, changePct: null, rs20: null, rsColor: "grey" },
     ],
   };
 
@@ -138,5 +142,48 @@ describe("TodayScreen — danh mục theo dõi và điều kiện chờ", () => 
   it("câu điều kiện chờ không lặp ở danh sách hay kế hoạch, chỉ nằm trong ngăn mở khi bấm", () => {
     const html = render(base);
     expect(html.split(WAIT).length - 1).toBe(0);
+  });
+});
+
+describe("TodayScreen — bảng danh mục theo dõi (màn rộng)", () => {
+  it("dựng <table> có <th> cho từng cột, mỗi cột là nút sắp xếp có aria-sort", () => {
+    const html = render(MODEL);
+    expect(html).toContain('data-testid="watch-table"');
+    for (const label of ["Mã", "Giá", "RS20", "Trạng thái"]) {
+      expect(html).toMatch(new RegExp(`<th scope="col"[^>]*aria-sort="none"[^>]*><button type="button" class="lt-wtable__sort">${label}`));
+    }
+    // Danh sách di động vẫn còn, CSS chọn cái nào hiện theo bề rộng.
+    expect(html).toContain("lt-watch-list");
+  });
+
+  it("ẩn cột không có dữ liệu ở mọi dòng", () => {
+    const html = render({ ...MODEL, watchColumns: { changePct: false, rs20: false } });
+    expect(html).not.toContain(">% ngày<");
+    expect(html).not.toContain(">RS20<");
+    const withChange = render({ ...MODEL, watchColumns: { changePct: true, rs20: false } });
+    expect(withChange).toContain("% ngày");
+  });
+});
+
+describe("TodayScreen — thẻ rỗng và cột vô nghĩa", () => {
+  it("không có thiết lập thì thu gọn một dòng, vẫn giữ lối Mở Thiết lập", () => {
+    const html = render({ ...MODEL, setups: [], setupsEmptyReason: "Cổng 2 không có mã đạt." });
+    expect(html).toContain('data-testid="setups-empty"');
+    expect(html).toContain("Cổng 2 không có mã đạt.");
+    expect(html).toContain('href="/setups"');
+    expect(html).not.toContain("lt-empty\">Cổng 2");
+  });
+
+  it("Đáng theo dõi không dựng cột “—” khi không dòng nào có khoảng cách", () => {
+    const html = render({ ...MODEL, nearMiss: [{ ...MODEL.nearMiss[0], distancePct: null }] });
+    expect(html).toContain("lt-item lt-item--noend");
+    const near = html.slice(html.indexOf('id="lt-near"'), html.indexOf('id="lt-watch"'));
+    expect(near).not.toContain("—");
+    expect(near).not.toContain("lt-item__end");
+  });
+
+  it("có khoảng cách thì vẫn hiện cột cách vùng", () => {
+    const html = render(MODEL);
+    expect(html).toContain("cách vùng");
   });
 });

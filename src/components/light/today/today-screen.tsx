@@ -12,6 +12,7 @@ import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn
 import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
+import { WatchTable } from "./watch-table";
 
 export type TodayScreenProps = {
   model: F1ViewModel;
@@ -76,6 +77,8 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
   // Nhãn trạng thái chỉ có nghĩa khi các dòng khác nhau; giống nhau ở mọi dòng
   // thì là nhiễu và chiếm chỗ của giá trên điện thoại.
   const showWatchState = new Set(model.watch.map((w) => w.state)).size > 1;
+  // Cột "cách vùng" chỉ dựng khi có ít nhất một dòng có số; không dựng cột `—`.
+  const showNearDistance = model.nearMiss.some((r) => r.distancePct != null);
   const lastFunnel = model.funnel[model.funnel.length - 1] ?? null;
 
   return (
@@ -166,23 +169,35 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
         </section>
       </div>
 
-      <section className="lt-card lt-card--flush" aria-labelledby="lt-setups">
-        <div className="lt-card__head">
-          <div>
-            <h2 id="lt-setups" className="lt-card__title">
-              Thiết lập đủ điều kiện
-            </h2>
-            <div className="lt-card__sub">
-              Hạng A/B qua cả hai cổng · <Link href={model.setupsEvidence.href}>{model.setupsEvidence.label}</Link>
-            </div>
-          </div>
+      {model.setups.length === 0 ? (
+        // Rỗng thì một dòng: tiêu đề · lý do · lối sang Thiết lập. Không dựng cả
+        // một khối chỉ để nói "không có".
+        <section className="lt-card lt-card--line" aria-labelledby="lt-setups" data-testid="setups-empty">
+          <h2 id="lt-setups" className="lt-card__title">
+            Thiết lập đủ điều kiện
+          </h2>
+          <span className="lt-card__line-note">
+            {model.setupsEmptyReason ?? "Không có thiết lập nào trong lần quét gần nhất."}
+          </span>
           <Link href="/setups" className="lt-more">
             Mở Thiết lập →
           </Link>
-        </div>
-        {model.setups.length === 0 ? (
-          <div className="lt-empty">{model.setupsEmptyReason ?? "Không có thiết lập nào trong lần quét gần nhất."}</div>
-        ) : (
+        </section>
+      ) : (
+        <section className="lt-card lt-card--flush" aria-labelledby="lt-setups">
+          <div className="lt-card__head">
+            <div>
+              <h2 id="lt-setups" className="lt-card__title">
+                Thiết lập đủ điều kiện
+              </h2>
+              <div className="lt-card__sub">
+                Hạng A/B qua cả hai cổng · <Link href={model.setupsEvidence.href}>{model.setupsEvidence.label}</Link>
+              </div>
+            </div>
+            <Link href="/setups" className="lt-more">
+              Mở Thiết lập →
+            </Link>
+          </div>
           <ul className="lt-list">
             {model.setups.map((row) => (
               <li key={row.symbol} className="lt-item">
@@ -210,8 +225,8 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       <section className="lt-card lt-card--flush" aria-labelledby="lt-near">
         <div className="lt-card__head">
@@ -227,15 +242,17 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
         ) : (
           <ul className="lt-list">
             {model.nearMiss.map((row) => (
-              <li key={row.symbol} className="lt-item">
+              <li key={row.symbol} className={`lt-item${showNearDistance ? "" : " lt-item--noend"}`}>
                 <button type="button" onClick={() => setOpen({ kind: "near", row })}>
                   <span className="lt-item__sym">{row.symbol}</span>
                   <span className="lt-item__main">
                     <span style={{ color: row.statusColor }}>{row.status}</span>
                   </span>
-                  <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
-                    {row.distancePct == null ? GAP : `cách vùng ${fmtPct(row.distancePct)}`}
-                  </span>
+                  {showNearDistance ? (
+                    <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
+                      {row.distancePct == null ? null : `cách vùng ${fmtPct(row.distancePct)}`}
+                    </span>
+                  ) : null}
                   <Chevron />
                 </button>
               </li>
@@ -255,30 +272,33 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
           {model.watch.length === 0 ? (
             <div className="lt-empty">Chưa theo dõi mã nào. Thêm từ trang Thiết lập hoặc trang chi tiết mã.</div>
           ) : (
-            <ul className="lt-list">
-              {model.watch.map((w) => (
-                <li key={w.symbol} className="lt-item">
-                  <Link href={symbolHref(w.symbol)} className={`lt-watch-row${showWatchState ? " lt-watch-row--state" : ""}`}>
-                    <span className="lt-item__sym">{w.symbol}</span>
-                    {showWatchState ? (
-                      <span className="lt-item__main" style={{ color: w.stateColor }}>
-                        {w.state}
-                      </span>
-                    ) : null}
-                    <span className="lt-item__end lt-watch-row__price">
-                      <Price value={w.close} />
-                      {w.changePct != null ? (
-                        <>
-                          {" "}
-                          <Change value={w.changePct} />
-                        </>
+            <>
+              <WatchTable rows={model.watch} columns={model.watchColumns} />
+              <ul className="lt-list lt-watch-list">
+                {model.watch.map((w) => (
+                  <li key={w.symbol} className="lt-item">
+                    <Link href={symbolHref(w.symbol)} className={`lt-watch-row${showWatchState ? " lt-watch-row--state" : ""}`}>
+                      <span className="lt-item__sym">{w.symbol}</span>
+                      {showWatchState ? (
+                        <span className="lt-item__main" style={{ color: w.stateColor }}>
+                          {w.state}
+                        </span>
                       ) : null}
-                    </span>
-                    <Chevron />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                      <span className="lt-item__end lt-watch-row__price">
+                        <Price value={w.close} />
+                        {w.changePct != null ? (
+                          <>
+                            {" "}
+                            <Change value={w.changePct} />
+                          </>
+                        ) : null}
+                      </span>
+                      <Chevron />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
 
