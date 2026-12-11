@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { dateLabels, legendItems, priceTicks, type LegendKey } from "@/lib/symbol/terminal/chart-axis";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import { GAP, fmtNum, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
@@ -70,6 +71,19 @@ function Chevron() {
 const W = 780;
 const H = 300;
 
+/** Phần cao của vùng giá (phần còn lại là dải khối lượng) — khớp f7-view-model. */
+const PRICE_AREA = 0.78;
+
+function drawnLayers(model: F7ViewModel): Record<LegendKey, boolean> {
+  return {
+    ma20: model.ma20.some((v) => v != null),
+    zone: model.zoneBand != null,
+    stopZone: model.stopZoneBand != null || model.stopY != null,
+    rLines: model.rLines.length > 0,
+    volume: model.candles.some((c) => c.volumeHeight > 0),
+  };
+}
+
 function CandleChart({ model, height }: { model: F7ViewModel; height: number }) {
   const barWidth = model.candles.length > 1 ? (W / model.candles.length) * 0.62 : 6;
   const maPath = model.ma20
@@ -81,7 +95,17 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
     }, [])
     .join(" ");
 
+  const hasRange = model.priceMin != null && model.priceMax != null;
+  const pMin = model.priceMin ?? 0;
+  const pMax = model.priceMax ?? 1;
+  const ticks = hasRange ? priceTicks(pMin, pMax) : [];
+  const tickY = (v: number) => ((pMax - v) / (pMax - pMin || 1)) * PRICE_AREA;
+  const dates = dateLabels(model.candleDates, 4);
+  const legend = legendItems(drawnLayers(model));
+
   return (
+    <div className="lt-sy-chartwrap">
+    <div className="lt-sy-chartrow">
     <svg
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="none"
@@ -89,8 +113,11 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
       className="lt-sy-chart"
       style={{ height }}
       role="img"
-      aria-label={`${model.symbol}: nến ngày ${model.candles.length} phiên, MA20, vùng vào, vùng cắt lỗ và các mốc 1R/2R/3R tham khảo`}
+      aria-label={`${model.symbol}: nến ngày ${model.candles.length} phiên, giá từ ${fmtNum(model.priceMin, 2)} đến ${fmtNum(model.priceMax, 2)} nghìn đồng; lớp đang vẽ: ${legend.map((l) => l.label).join(", ")}`}
     >
+      {ticks.map((t) => (
+        <line key={t.value} x1="0" y1={tickY(t.value) * H} x2={W} y2={tickY(t.value) * H} stroke="var(--lt-muted)" strokeOpacity="0.18" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      ))}
       {model.stopZoneBand ? (
         <rect x="0" y={model.stopZoneBand.topY * H} width={W} height={model.stopZoneBand.height * H} fill="var(--lt-down)" fillOpacity="0.08" />
       ) : null}
@@ -116,17 +143,45 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
       })}
       {maPath ? <path d={maPath} stroke="var(--lt-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
     </svg>
+    <div className="lt-sy-yaxis" style={{ height }} aria-hidden="true">
+      {ticks.map((t) => (
+        <span key={t.value} style={{ top: `${tickY(t.value) * 100}%` }}>{t.label}</span>
+      ))}
+    </div>
+    </div>
+    <div className="lt-sy-xaxis" aria-hidden="true">
+      {dates.map((d, i) => (
+        <span
+          key={d.index}
+          style={{
+            left: `${model.candles[d.index].x * 100}%`,
+            transform: i === 0 ? "none" : i === dates.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+          }}
+        >
+          {d.label}
+        </span>
+      ))}
+    </div>
+    </div>
   );
 }
 
-function Legend() {
+const LEGEND_SWATCH: Record<LegendKey, CSSProperties | undefined> = {
+  ma20: { background: "var(--lt-accent)" },
+  zone: { background: "var(--lt-up)", opacity: 0.35 },
+  stopZone: { background: "var(--lt-down)", opacity: 0.35 },
+  rLines: undefined,
+  volume: { background: "#9aa0a8", opacity: 0.5 },
+};
+
+function Legend({ model }: { model: F7ViewModel }) {
   return (
     <div className="lt-sy-legend">
-      <span><i style={{ background: "var(--lt-accent)" }} /> MA20</span>
-      <span><i style={{ background: "var(--lt-up)", opacity: 0.35 }} /> Vùng vào</span>
-      <span><i style={{ background: "var(--lt-down)", opacity: 0.35 }} /> Vùng cắt lỗ</span>
-      <span><i className="lt-sy-legend__dash" /> Mốc 1R/2R/3R</span>
-      <span><i style={{ background: "#9aa0a8", opacity: 0.5 }} /> Khối lượng</span>
+      {legendItems(drawnLayers(model)).map((item) => (
+        <span key={item.key}>
+          <i className={item.key === "rLines" ? "lt-sy-legend__dash" : undefined} style={LEGEND_SWATCH[item.key]} /> {item.label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -224,7 +279,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             <CandleChart model={model} height={300} />
           )}
         </button>
-        {!model.chartEmptyReason ? <Legend /> : null}
+        {!model.chartEmptyReason ? <Legend model={model} /> : null}
       </section>
 
       {/* ── Gợi ý · Bảng giá ───────────────────────────────────────────── */}
@@ -353,7 +408,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
       <Drawer open={open === "chart"} title={`${model.symbol} · biểu đồ`} subtitle={`${model.candles.length} phiên gần nhất`} onClose={close}>
         {!model.chartEmptyReason ? <CandleChart model={model} height={220} /> : null}
-        <Legend />
+        <Legend model={model} />
         <p className="lt-note">
           Thân nến xanh là phiên tăng, đỏ là phiên giảm. Dải xám dưới đáy là khối lượng. Vùng vào, vùng cắt lỗ và các mốc R lấy
           từ gợi ý tham khảo; mã không phải thiết lập thì không vẽ các mức này.

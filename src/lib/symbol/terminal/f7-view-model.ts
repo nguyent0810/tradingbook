@@ -62,6 +62,11 @@ export type F7ViewModel = {
   /** Đáy Vùng SL — nơi R xấu nhất kết thúc; `null` khi không có gợi ý. */
   stop: number | null;
   candles: F7Candle[];
+  /** Min/max giá (kVND) của khung vẽ; `null` khi không vẽ nến. */
+  priceMin: number | null;
+  priceMax: number | null;
+  /** Ngày `YYYY-MM-DD` của từng nến, cùng thứ tự `candles`. */
+  candleDates: string[];
   /** Đường MA20 theo cùng hệ toạ độ 0..1; điểm chưa đủ dữ liệu là `null`. */
   ma20: (number | null)[];
   /** Dải vùng vào, lấy từ gợi ý. */
@@ -475,6 +480,9 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     zone,
     stop,
     candles: chart?.candles ?? [],
+    priceMin: chart?.priceMin ?? null,
+    priceMax: chart?.priceMax ?? null,
+    candleDates: chart ? bars.map((b) => b.date.toISOString().slice(0, 10)) : [],
     ma20: chart?.ma20 ?? [],
     zoneBand: band,
     stopZoneBand,
