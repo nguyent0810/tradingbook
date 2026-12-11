@@ -306,3 +306,17 @@ describe("severity and wording", () => {
     for (const line of all) for (const p of BANNED_IMPERATIVE_PATTERNS) expect(line).not.toMatch(p);
   });
 });
+
+describe("sanity guard — a trade whose P&L exceeds 100% of the equity before it", () => {
+  it("is UNAVAILABLE with a unit reason, not HARD_CAP", () => {
+    const s = state({ closedTrades: [trade(MON, -100_000_001)] });
+    expect(s.status).toBe("UNAVAILABLE");
+    expect(s.hardCap).toBeNull();
+    expect(s.unavailable).toMatch(/^dữ liệu lệnh bất thường \(đơn vị\?\)/);
+    for (const line of s.reasons) for (const p of BANNED_IMPERATIVE_PATTERNS) expect(line).not.toMatch(p);
+  });
+  it("also catches an implausible win; exactly 100% is still accepted", () => {
+    expect(state({ closedTrades: [trade(MON, 100_000_001)] }).status).toBe("UNAVAILABLE");
+    expect(state({ closedTrades: [trade(MON, 100_000_000)] }).status).toBe("OPEN");
+  });
+});

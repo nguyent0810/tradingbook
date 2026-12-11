@@ -205,6 +205,9 @@ function resolveKillSwitch(events: readonly KillSwitchEventInput[]): RiskLockSta
   return engaged;
 }
 
+/** Mở đầu lý do fail closed khi một lệnh lãi/lỗ vượt 100% vốn trước nó. */
+export const ANOMALOUS_TRADE_REASON_PREFIX = "dữ liệu lệnh bất thường (đơn vị?)";
+
 export function computeRiskLockState(input: RiskLockInput): RiskLockState {
   let killSwitch: RiskLockState["killSwitch"];
   try {
@@ -298,6 +301,17 @@ function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitc
       tryReview(reviews[ri++]);
     }
 
+    // Kiểm tra hợp lý: một lệnh lãi/lỗ quá 100% vốn trước nó gần như chắc là sai
+    // đơn vị (đồng ghi thành nghìn ₫ hoặc ngược lại). Khoá nhưng KHÔNG coi là trần
+    // cứng — trần cứng là vĩnh viễn, không được dựng trên dữ liệu nghi sai.
+    if (Math.abs(t.pnl) > equity) {
+      return unavailableState(
+        `${ANOMALOUS_TRADE_REASON_PREFIX}: lệnh ${t.symbol} đóng lúc ${vnDate(t.closedAt)} có lãi lỗ ${vnd(t.pnl)}, ` +
+          `vượt 100% vốn trước lệnh (${vnd(equity)}).`,
+        killSwitch,
+        input.hardCapRecordedAt
+      );
+    }
     const ws = vnWeekStart(t.closedAt).getTime();
     if (ws !== weekStartMs) {
       weekStartMs = ws;
