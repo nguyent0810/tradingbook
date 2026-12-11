@@ -51,7 +51,7 @@ export async function loadSystemStatus(): Promise<SystemStatusRow[]> {
 
   rows.push({
     key: "Cơ sở dữ liệu",
-    value: dbPing.status === "fulfilled" ? `${fmtNum(dbMs, 0)} ms` : "KHÔNG KẾT NỐI",
+    value: dbPing.status === "fulfilled" ? `${fmtNum(dbMs, 0)} ms` : "Không kết nối",
     color: dbPing.status === "fulfilled" ? OK : BAD,
   });
 
@@ -64,7 +64,7 @@ export async function loadSystemStatus(): Promise<SystemStatusRow[]> {
   } else {
     rows.push({
       key: "Bộ quét hằng ngày",
-      value: scan.status === "rejected" ? "LỖI TRUY VẤN" : "CHƯA CHẠY",
+      value: scan.status === "rejected" ? "Lỗi truy vấn" : "Chưa chạy",
       color: scan.status === "rejected" ? BAD : DIM,
     });
   }
@@ -97,13 +97,13 @@ export async function loadSystemStatus(): Promise<SystemStatusRow[]> {
     value:
       agentCount.status === "fulfilled"
         ? `${fmtNum(agentCount.value, 0)} TÁC TỬ`
-        : "LỖI TRUY VẤN",
+        : "Lỗi truy vấn",
     color: agentCount.status === "fulfilled" ? INFO : BAD,
   });
 
   rows.push({
     key: "Ảnh chụp danh mục RS",
-    value: isRsWatchlistSnapshotEnabled() ? "BẬT" : "TẮT",
+    value: isRsWatchlistSnapshotEnabled() ? "Bật" : "Tắt",
     color: isRsWatchlistSnapshotEnabled() ? OK : DIM,
   });
 

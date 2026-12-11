@@ -242,7 +242,7 @@ describe("phán quyết", () => {
   });
 
   it("dịch dải điều kiện đầu vào sang nhãn tiếng Việt (không phải xác suất thắng)", () => {
-    expect(buildF1ViewModel(input()).verdict.confidenceLabel).toBe("MỘT PHẦN");
+    expect(buildF1ViewModel(input()).verdict.confidenceLabel).toBe("Một phần");
   });
 
   it("luôn kèm trạng thái chưa kiểm chứng N/100 cạnh phán quyết", () => {
@@ -283,10 +283,10 @@ describe("Cổng 1", () => {
     const model = buildF1ViewModel(input());
     const byKey = new Map(model.gate1Rows.map((r) => [r.key, r]));
 
-    expect(byKey.get("CỔNG 1 · TRỰC TIẾP")?.value).toBe("CẢNH BÁO");
-    expect(byKey.get("CỔNG 1 · LẦN QUÉT")?.value).toBe("ĐẠT");
-    expect(byKey.get("NGUỒN CHUẨN")?.value).toBe("TRỰC TIẾP (XẤU HƠN)");
-    expect(byKey.get("NGUỒN CHUẨN")?.color).toBe("var(--tm-down)");
+    expect(byKey.get("Cổng 1 · trực tiếp")?.value).toBe("Cảnh báo");
+    expect(byKey.get("Cổng 1 · lần quét")?.value).toBe("Đạt");
+    expect(byKey.get("Nguồn chuẩn")?.value).toBe("Trực tiếp (xấu hơn)");
+    expect(byKey.get("Nguồn chuẩn")?.color).toBe("var(--tm-down)");
   });
 
   it("PHÁN QUYẾT DÙNG luôn theo mức chuẩn của DTO, không theo mức trực tiếp", () => {
@@ -306,8 +306,8 @@ describe("Cổng 1", () => {
       input({ cockpit: dto, liveGate1: { level: "PASS", error: null } })
     );
     const byKey = new Map(model.gate1Rows.map((r) => [r.key, r]));
-    expect(byKey.get("PHÁN QUYẾT DÙNG")?.value).toBe("FAIL");
-    expect(byKey.get("CỔNG 1 · TRỰC TIẾP")?.value).toBe("ĐẠT");
+    expect(byKey.get("Phán quyết dùng")?.value).toBe("FAIL");
+    expect(byKey.get("Cổng 1 · trực tiếp")?.value).toBe("Đạt");
   });
 
   it("chế độ trực tiếp chưa đánh giá được thì hiện gap và nối bằng chứng vào ghi chú", () => {
@@ -317,7 +317,7 @@ describe("Cổng 1", () => {
       })
     );
     const byKey = new Map(model.gate1Rows.map((r) => [r.key, r]));
-    expect(byKey.get("CỔNG 1 · TRỰC TIẾP")?.value).toBe("—");
+    expect(byKey.get("Cổng 1 · trực tiếp")?.value).toBe("—");
     expect(model.gate1Note).toContain("31 bar VNINDEX");
   });
 
@@ -331,7 +331,7 @@ describe("Cổng 1", () => {
       mismatch: false,
     };
     const model = buildF1ViewModel(input({ cockpit: dto }));
-    const scanRow = model.gate1Rows.find((r) => r.key === "CỔNG 1 · LẦN QUÉT");
+    const scanRow = model.gate1Rows.find((r) => r.key === "Cổng 1 · lần quét");
     expect(scanRow?.value).toBe("—");
   });
 });
@@ -350,7 +350,7 @@ describe("bảng thiết lập A/B", () => {
       zoneHigh: 136.5,
       stop: 128.1,
       rs20: 18.6,
-      healthLabel: "TỐT",
+      healthLabel: "Tốt",
       healthScore: 88,
     });
   });
@@ -384,10 +384,10 @@ describe("bảng thiết lập A/B", () => {
     );
   });
 
-  it("màu RS20 theo ngưỡng bộ quét (≥6 đạt)", () => {
+  it("màu RS20: dương xanh, 0 xám", () => {
     const model = buildF1ViewModel(input());
     expect(model.setups.find((r) => r.symbol === "FPT")?.rsColor).toBe("var(--tm-up)");
-    expect(model.setups.find((r) => r.symbol === "VCB")?.rsColor).toBe("var(--tm-ref)");
+    expect(model.setups.find((r) => r.symbol === "VCB")?.rsColor).toBe("var(--tm-up)");
   });
 });
 
@@ -430,7 +430,7 @@ describe("tóm tắt gợi ý lệnh trên bảng A/B (#16)", () => {
       })
     ).setups.find((r) => r.symbol === "FPT");
     expect(fpt?.topRisk).toEqual({
-      label: "CHÚ Ý",
+      label: "Chú ý",
       text: "Cổng 1 đang ở mức cảnh báo.",
       color: "var(--tm-accent)",
     });
@@ -500,11 +500,11 @@ describe("phễu bộ quét", () => {
   it("năm bước theo đúng thứ tự đường ống", () => {
     const keys = buildF1ViewModel(input()).funnel.map((r) => r.key);
     expect(keys).toEqual([
-      "VŨ TRỤ ĐÃ QUÉT",
-      "LỌC TRẠNG THÁI",
-      "KHẢ NĂNG GIAO DỊCH",
-      "SUÝT ĐẠT",
-      "ĐẠT CỔNG 2 · A/B",
+      "Vũ trụ đã quét",
+      "Lọc trạng thái",
+      "Khả năng giao dịch",
+      "Suýt đạt",
+      "Đạt cổng 2 · A/B",
     ]);
   });
 
@@ -560,7 +560,7 @@ describe("danh mục theo dõi", () => {
     expect(
       buildF1ViewModel(input({ latestCloseBySymbolId: new Map([["FPT", 138.2]]) })).watch[0].close
     ).toBeNull();
-    expect(model.watch[0].state).toBe("SẴN SÀNG");
+    expect(model.watch[0].state).toBe("Sẵn sàng");
   });
 });
 

@@ -151,13 +151,13 @@ describe("rủi ro đang mở", () => {
   });
 
   it("ô KPI hiện % NAV khi có vốn, và nói rõ chưa đặt trần", () => {
-    const cell = kpi(buildF4ViewModel(input()), "RỦI RO ĐANG MỞ");
+    const cell = kpi(buildF4ViewModel(input()), "Rủi ro đang mở");
     expect(cell?.value).toBe("1,0%");
     expect(cell?.sub).toBe("chưa đặt trần");
   });
 
   it("chưa đặt vốn thì hiện số tiền tuyệt đối thay vì % bịa", () => {
-    const cell = kpi(buildF4ViewModel(input({ equityVnd: null })), "RỦI RO ĐANG MỞ");
+    const cell = kpi(buildF4ViewModel(input({ equityVnd: null })), "Rủi ro đang mở");
     expect(cell?.value).toContain("tr ₫");
   });
 });
@@ -179,18 +179,18 @@ describe("sụt giảm tối đa", () => {
 
 describe("ô KPI", () => {
   it("chưa đặt vốn tài khoản thì hiện — và chỉ sang F5", () => {
-    const cell = kpi(buildF4ViewModel(input({ equityVnd: null })), "VỐN TÀI KHOẢN");
+    const cell = kpi(buildF4ViewModel(input({ equityVnd: null })), "Vốn tài khoản");
     expect(cell?.value).toBe("—");
     expect(cell?.sub).toContain("F5");
   });
 
   it("chưa có lệnh đóng nào thì lãi/lỗ và tỷ lệ thắng là gap, không phải 0", () => {
     const model = buildF4ViewModel(input({ closedTrades: [] }));
-    expect(kpi(model, "LÃI/LỖ THÁNG")?.value).toBe("—");
-    expect(kpi(model, "LÃI/LỖ NĂM")?.value).toBe("—");
-    expect(kpi(model, "TỶ LỆ THẮNG")?.value).toBe("—");
-    expect(kpi(model, "R BÌNH QUÂN")?.value).toBe("—");
-    expect(kpi(model, "SỤT GIẢM TỐI ĐA")?.value).toBe("—");
+    expect(kpi(model, "Lãi/lỗ tháng")?.value).toBe("—");
+    expect(kpi(model, "Lãi/lỗ năm")?.value).toBe("—");
+    expect(kpi(model, "Tỷ lệ thắng")?.value).toBe("—");
+    expect(kpi(model, "R bình quân")?.value).toBe("—");
+    expect(kpi(model, "Sụt giảm tối đa")?.value).toBe("—");
   });
 
   it("lãi/lỗ tháng chỉ cộng lệnh đóng trong tháng hiện tại", () => {
@@ -206,8 +206,8 @@ describe("ô KPI", () => {
         ],
       })
     );
-    expect(kpi(model, "LÃI/LỖ THÁNG")?.value).toBe("+26,4 tr ₫");
-    expect(kpi(model, "LÃI/LỖ NĂM")?.value).toBe("+35,4 tr ₫");
+    expect(kpi(model, "Lãi/lỗ tháng")?.value).toBe("+26,4 tr ₫");
+    expect(kpi(model, "Lãi/lỗ năm")?.value).toBe("+35,4 tr ₫");
   });
 
   it("tỷ lệ thắng chỉ tính trên lệnh đã có kết quả", () => {
@@ -220,8 +220,8 @@ describe("ô KPI", () => {
         ],
       })
     );
-    expect(kpi(model, "TỶ LỆ THẮNG")?.value).toBe("50,0%");
-    expect(kpi(model, "TỶ LỆ THẮNG")?.sub).toBe("2 lệnh");
+    expect(kpi(model, "Tỷ lệ thắng")?.value).toBe("50,0%");
+    expect(kpi(model, "Tỷ lệ thắng")?.sub).toBe("2 lệnh");
   });
 });
 
@@ -270,7 +270,7 @@ describe("sổ nhật ký rủi ro", () => {
     const rows = buildF4ViewModel(input()).riskLog;
     expect(rows.length).toBeGreaterThanOrEqual(3);
     expect(rows[0].time >= rows[rows.length - 1].time).toBe(true);
-    expect(rows.some((r) => r.message.includes("sức khoẻ TỐT"))).toBe(true);
+    expect(rows.some((r) => r.message.includes("sức khoẻ Tốt"))).toBe(true);
     expect(rows.some((r) => r.message.includes("mở 8.600 cp"))).toBe(true);
     expect(rows.some((r) => r.message.includes("đóng +26,4 tr ₫"))).toBe(true);
   });

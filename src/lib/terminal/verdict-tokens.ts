@@ -90,7 +90,7 @@ export function gate1Color(level: "PASS" | "WARNING" | "FAIL"): string {
 
 /** Nhãn tiếng Việt cho mức Gate 1 dùng ở thanh trạng thái và panel. */
 export function gate1Label(level: "PASS" | "WARNING" | "FAIL"): string {
-  if (level === "PASS") return "ĐẠT";
-  if (level === "WARNING") return "CẢNH BÁO";
+  if (level === "PASS") return "Đạt";
+  if (level === "WARNING") return "Cảnh báo";
   return "FAIL";
 }

@@ -128,7 +128,7 @@ describe("bảng xếp hạng", () => {
   it("gắn lớp tác tử từ bản đồ slug, không đoán từ tên", () => {
     const rows = buildF3ViewModel(input()).agents;
     expect(rows[0]).toMatchObject({ name: "Momentum-A", classLabel: "LLM" });
-    expect(rows[1]).toMatchObject({ name: "Nhã", classLabel: "NGƯỜI" });
+    expect(rows[1]).toMatchObject({ name: "Nhã", classLabel: "Người" });
   });
 
   it("KHÔNG đoán lớp khi tra trượt — hiện gap thay vì gán nhầm thành LLM", () => {
@@ -193,7 +193,7 @@ describe("bảng trận đấu", () => {
       })
     );
     expect(model.battles[0].winner).toBeNull();
-    expect(model.battles[0].status).toBe("ĐANG CHẠY");
+    expect(model.battles[0].status).toBe("Đang chạy");
   });
 
   it("lấy bài học từ tóm tắt trận gần nhất khớp phiên + mã", () => {
@@ -226,20 +226,20 @@ describe("chi tiết trận đấu", () => {
       action: "BUY",
       confidence: 0.82,
       forwardReturn5dPct: 4.2,
-      verdict: "MUA ĐÚNG",
+      verdict: "Mua đúng",
     });
   });
 
   it("quyết định không có kết quả thì verdict là CHỜ và các số là gap", () => {
     const detail = buildF3ViewModel(input({ battles: [battle({ outcomes: [] })] })).battleDetails.b1;
-    expect(detail.rows[0].verdict).toBe("CHỜ");
+    expect(detail.rows[0].verdict).toBe("Chờ");
     expect(detail.rows[0].forwardReturn5dPct).toBeNull();
     expect(detail.rows[0].rMultiple).toBeNull();
   });
 
   it("nhận diện lớp NGƯỜI trong chi tiết trận", () => {
     const detail = buildF3ViewModel(input()).battleDetails.b1;
-    expect(detail.rows[1].classLabel).toBe("NGƯỜI");
+    expect(detail.rows[1].classLabel).toBe("Người");
   });
 });
 
@@ -283,8 +283,8 @@ describe("bảng vàng", () => {
 describe("nhật ký người vs tác tử", () => {
   it("gắn nhãn GHI ĐÈ / ĐỒNG Ý theo phân loại đầu vào", () => {
     const rows = buildF3ViewModel(input()).humanLog;
-    expect(rows[0].tag).toBe("GHI ĐÈ");
-    expect(rows[1].tag).toBe("ĐỒNG Ý");
+    expect(rows[0].tag).toBe("Ghi đè");
+    expect(rows[1].tag).toBe("Đồng ý");
     expect(rows[0].message).toContain("MWG");
   });
 });

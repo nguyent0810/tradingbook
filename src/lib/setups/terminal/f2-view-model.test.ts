@@ -134,11 +134,11 @@ function input(over: Partial<F2ViewModelInput> = {}): F2ViewModelInput {
 describe("phễu F2", () => {
   it("năm bước đúng thứ tự đường ống", () => {
     expect(buildF2ViewModel(input()).funnel.map((c) => c.key)).toEqual([
-      "VŨ TRỤ ĐÃ QUÉT",
-      "LỌC TRẠNG THÁI",
-      "KHẢ NĂNG GIAO DỊCH",
-      "SUÝT ĐẠT",
-      "ĐẠT CỔNG 2",
+      "Vũ trụ đã quét",
+      "Lọc trạng thái",
+      "Khả năng giao dịch",
+      "Suýt đạt",
+      "Đạt cổng 2",
     ]);
   });
 
@@ -170,12 +170,12 @@ describe("hồ sơ thiết lập", () => {
   it("KPI lấy vùng vào, vùng SL, R và mốc 2R từ gợi ý lệnh, cùng RS và sức khoẻ thật", () => {
     const kpis = buildF2ViewModel(input()).details.FPT.kpis;
     const byKey = new Map(kpis.map((k) => [k.key, k.value]));
-    expect(byKey.get("VÙNG VÀO")).toBe("133,50–136,80");
-    expect(byKey.get("VÙNG SL")).toBe("129,40–130,00");
+    expect(byKey.get("Vùng vào")).toBe("133,50–136,80");
+    expect(byKey.get("Vùng SL")).toBe("129,40–130,00");
     expect(byKey.get("R / CP")).toBe("7,40");
-    expect(byKey.get("MỐC 2R")).toBe("152,90");
+    expect(byKey.get("Mốc 2R")).toBe("152,90");
     expect(byKey.get("RS20 vs VNINDEX")).toBe("+18,6");
-    expect(byKey.get("SỨC KHOẺ")).toBe("TỐT 88");
+    expect(byKey.get("Sức khoẻ")).toBe("Tốt 88");
     expect(byKey.get("GTGD 20N")).toBe("184,00 tỷ ₫");
   });
 
@@ -188,7 +188,7 @@ describe("hồ sơ thiết lập", () => {
 describe("gợi ý lệnh trên F2", () => {
   it("không còn tự tính mục tiêu ×1,12 hay R:R riêng", () => {
     const kpis = buildF2ViewModel(input()).details.FPT.kpis;
-    expect(kpis.map((k) => k.key)).not.toContain("MỤC TIÊU 1");
+    expect(kpis.map((k) => k.key)).not.toContain("Mục tiêu 1");
     expect(kpis.map((k) => k.key)).not.toContain("R:R");
     // 136,80 × 1,12 = 153,216 — con số cũ không được xuất hiện ở đâu.
     const all = JSON.stringify(buildF2ViewModel(input()).details.FPT);
@@ -276,7 +276,7 @@ describe("gợi ý lệnh trên F2", () => {
     expect(detail.suggestion.targets).toEqual([]);
     expect(detail.suggestion.evidence.label).toBe("Chưa kiểm chứng (7/100)");
     const byKey = new Map(detail.kpis.map((k) => [k.key, k.value]));
-    for (const key of ["VÙNG VÀO", "VÙNG SL", "R / CP", "MỐC 2R"]) {
+    for (const key of ["Vùng vào", "Vùng SL", "R / CP", "Mốc 2R"]) {
       expect(byKey.get(key), key).toBe("—");
     }
     expect(JSON.stringify(detail.kpis)).not.toMatch(/NaN|"0,00"/);
@@ -305,10 +305,10 @@ describe("gợi ý lệnh trên F2", () => {
     ]);
     expect(s.risks.map((r) => [r.label, r.text])).toEqual([
       ["CAO", "Cổng 1 FAIL …"],
-      ["CHÚ Ý", "Stop sát …"],
-      ["CHÚ Ý", "Sàn giả định …"],
-      ["THÔNG TIN", "T+2,5 …"],
-      ["THÔNG TIN", "Hạng B …"],
+      ["Chú ý", "Stop sát …"],
+      ["Chú ý", "Sàn giả định …"],
+      ["Thông tin", "T+2,5 …"],
+      ["Thông tin", "Hạng B …"],
     ]);
     const colors = new Set(s.risks.map((r) => r.color));
     expect(colors.size).toBe(3);
@@ -497,7 +497,7 @@ describe("tiêu chí Cổng 2", () => {
     expect(rows.filter((r) => r.mark === "✓")).toHaveLength(2);
     const warn = rows.find((r) => r.mark === "!");
     expect(warn?.label).toBe("Khối lượng cạn dần");
-    expect(warn?.value).toBe("CẢNH BÁO");
+    expect(warn?.value).toBe("Cảnh báo");
   });
 
   it("dòng lý do của bộ quét hiện bằng tiếng Việt, theo thứ tự của bộ quét, không còn câu tiếng Anh", () => {
@@ -509,13 +509,13 @@ describe("tiêu chí Cổng 2", () => {
     ];
     const detail = buildF2ViewModel(input({ reasonLinesBySymbol: { FPT: english } })).details.FPT;
     expect(detail.gate2.map((r) => [r.mark, r.label, r.value])).toEqual([
-      ["✓", "Xu hướng thuận: giá đóng cửa trên MA50 và MA20 nằm trên MA50.", "ĐẠT"],
-      ["✓", "Breakout mới: giá vượt kháng cự 200,00 cách đây 10 phiên.", "ĐẠT"],
-      ["✓", "Khối lượng phiên quét gấp 2,00 lần trung vị 20 phiên.", "ĐẠT"],
+      ["✓", "Xu hướng thuận: giá đóng cửa trên MA50 và MA20 nằm trên MA50.", "Đạt"],
+      ["✓", "Breakout mới: giá vượt kháng cự 200,00 cách đây 10 phiên.", "Đạt"],
+      ["✓", "Khối lượng phiên quét gấp 2,00 lần trung vị 20 phiên.", "Đạt"],
       [
         "✓",
         "Hạng A: khối lượng gấp 2,00 lần trung vị (ngưỡng 1,5 lần) và giá đóng cửa không dưới MA20.",
-        "ĐẠT",
+        "Đạt",
       ],
     ]);
     const rendered = JSON.stringify(detail);
@@ -571,8 +571,8 @@ describe("phễu bộ quét không tô màu cho bậc chưa đo được", () =>
       })
     );
     const cell = (k: string) => model.funnel.find((c) => c.key === k);
-    expect(cell("VŨ TRỤ ĐÃ QUÉT")?.color).toBe("var(--tm-floor)");
-    for (const k of ["LỌC TRẠNG THÁI", "KHẢ NĂNG GIAO DỊCH", "ĐẠT CỔNG 2"]) {
+    expect(cell("Vũ trụ đã quét")?.color).toBe("var(--tm-floor)");
+    for (const k of ["Lọc trạng thái", "Khả năng giao dịch", "Đạt cổng 2"]) {
       expect(cell(k)?.value, k).toBeNull();
       expect(cell(k)?.color, k).toBe("var(--tm-text-faint)");
     }

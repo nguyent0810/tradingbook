@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
 import type { F2Detail, F2NearMissRow, F2ViewModel } from "@/lib/setups/terminal/f2-view-model";
-import { GAP, fmtNum, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
 
@@ -34,7 +34,7 @@ function Chevron() {
 
 function Change({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value) }}>
       {fmtPctSigned(value)}
     </span>
   );

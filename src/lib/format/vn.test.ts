@@ -17,6 +17,7 @@ import {
   priceDirection,
   priceToneClass,
   priceToneVar,
+  valueToneVar,
   semanticTone,
 } from "./vn";
 
@@ -192,5 +193,24 @@ describe("semanticTone", () => {
     expect(semanticTone(null, "var(--tm-down-soft)")).toBe("var(--tm-text-faint)");
     expect(semanticTone(undefined, "var(--tm-up-soft)")).toBe("var(--tm-text-faint)");
     expect(semanticTone(Number.NaN, "var(--tm-up)")).toBe("var(--tm-text-faint)");
+  });
+});
+
+describe("valueToneVar — quy tắc màu giao diện sáng", () => {
+  it("dương xanh, âm đỏ", () => {
+    expect(valueToneVar(1250)).toBe("var(--tm-up)");
+    expect(valueToneVar(0.01)).toBe("var(--tm-up)");
+    expect(valueToneVar(-3)).toBe("var(--tm-down)");
+  });
+
+  it("0 là xám trung tính, không phải vàng (+0 đ không được tô vàng)", () => {
+    expect(valueToneVar(0)).toBe("var(--tm-text-faint)");
+    expect(valueToneVar(0)).not.toBe(priceToneVar(0));
+  });
+
+  it("null / không hữu hạn là xám trung tính", () => {
+    expect(valueToneVar(null)).toBe("var(--tm-text-faint)");
+    expect(valueToneVar(undefined)).toBe("var(--tm-text-faint)");
+    expect(valueToneVar(Number.NaN)).toBe("var(--tm-text-faint)");
   });
 });

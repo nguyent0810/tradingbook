@@ -85,7 +85,7 @@ export function buildScanLog(input: ScanLogInput): ScanLogRow[] {
 
   const nearMissCount = input.notes?.closestToValidSymbols?.length ?? 0;
   if (nearMissCount > 0) {
-    push(endStamp, `SUÝT ĐẠT: ${fmtNum(nearMissCount, 0)} mã vào lane chẩn đoán`, "warn");
+    push(endStamp, `Suýt đạt: ${fmtNum(nearMissCount, 0)} mã vào lane chẩn đoán`, "warn");
   }
 
   if (input.surfaced.length > 0) {
@@ -95,12 +95,12 @@ export function buildScanLog(input: ScanLogInput): ScanLogRow[] {
         .map((s) => `${s.symbol} (${tier} · ${fmtNum(s.rankScore, 1)})`);
     for (const tier of ["A", "B"] as const) {
       const list = byTier(tier);
-      if (list.length > 0) push(endStamp, `ĐẠT: ${list.join(" · ")}`, "good");
+      if (list.length > 0) push(endStamp, `Đạt: ${list.join(" · ")}`, "good");
     }
   } else {
     push(
       endStamp,
-      `ĐẠT: 0 mã · Cổng 2 chấm ${fmtNum(input.candidateCountA + input.candidateCountB, 0)} ứng viên, lộ diện ${fmtNum(input.candidateCountSurfaced, 0)}`,
+      `Đạt: 0 mã · Cổng 2 chấm ${fmtNum(input.candidateCountA + input.candidateCountB, 0)} ứng viên, lộ diện ${fmtNum(input.candidateCountSurfaced, 0)}`,
       "warn"
     );
   }

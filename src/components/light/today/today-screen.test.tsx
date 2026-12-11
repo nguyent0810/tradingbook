@@ -14,7 +14,7 @@ const MODEL: F1ViewModel = {
     explanation: "Độ rộng thị trường suy yếu.",
     allocation: "20-40%",
     perTrade: "0,5%",
-    confidenceLabel: "TRUNG BÌNH",
+    confidenceLabel: "Trung bình",
     confidenceBars: 3,
     evidence: { label: "Chưa kiểm chứng (7/100)", href: "/docs/adr/0001" },
     provenance: "derived",
@@ -22,7 +22,7 @@ const MODEL: F1ViewModel = {
   },
   blockers: [
     {
-      tag: "THỊ TRƯỜNG",
+      tag: "Thị trường",
       title: "Độ rộng suy yếu",
       note: "42% mã trên MA20",
       color: "var(--tm-down)",
@@ -30,10 +30,10 @@ const MODEL: F1ViewModel = {
   ],
   blockersEmptyReason: null,
   gate1Rows: [
-    { key: "CỔNG 1 · TRỰC TIẾP", value: "CẢNH BÁO", color: "var(--tm-accent)" },
-    { key: "CỔNG 1 · LẦN QUÉT", value: "ĐẠT", color: "var(--tm-up)" },
-    { key: "NGUỒN CHUẨN", value: "TRỰC TIẾP (XẤU HƠN)", color: "var(--tm-down)" },
-    { key: "PHÁN QUYẾT DÙNG", value: "CẢNH BÁO", color: "var(--tm-accent)" },
+    { key: "Cổng 1 · trực tiếp", value: "Cảnh báo", color: "var(--tm-accent)" },
+    { key: "Cổng 1 · lần quét", value: "Đạt", color: "var(--tm-up)" },
+    { key: "Nguồn chuẩn", value: "Trực tiếp (xấu hơn)", color: "var(--tm-down)" },
+    { key: "Phán quyết dùng", value: "Cảnh báo", color: "var(--tm-accent)" },
   ],
   gate1Note: "Chế độ trực tiếp xấu hơn lần quét.",
   setups: [
@@ -51,7 +51,7 @@ const MODEL: F1ViewModel = {
       suggestionUnavailable: null,
       rs20: 18.6,
       rsColor: "var(--tm-up)",
-      healthLabel: "TỐT",
+      healthLabel: "Tốt",
       healthScore: 88,
       healthColor: "var(--tm-up)",
       actionHint: "Chờ về vùng mua",
@@ -74,8 +74,8 @@ const MODEL: F1ViewModel = {
   ],
   nearMissEmptyReason: null,
   funnel: [
-    { key: "VŨ TRỤ ĐÃ QUÉT", value: 1605, pctOfUniverse: 100, barWidth: 100, color: "var(--tm-floor)" },
-    { key: "ĐẠT CỔNG 2 · A/B", value: 5, pctOfUniverse: 0.31, barWidth: 6, color: "var(--tm-up)" },
+    { key: "Vũ trụ đã quét", value: 1605, pctOfUniverse: 100, barWidth: 100, color: "var(--tm-floor)" },
+    { key: "Đạt cổng 2 · A/B", value: 5, pctOfUniverse: 0.31, barWidth: 6, color: "var(--tm-up)" },
   ],
   index: {
     latestClose: 1284.62,
@@ -89,7 +89,7 @@ const MODEL: F1ViewModel = {
   watch: [
     {
       symbol: "FPT",
-      state: "SẴN SÀNG",
+      state: "Sẵn sàng",
       stateColor: "var(--tm-up)",
       close: 138.2,
       changePct: null,
@@ -115,8 +115,8 @@ describe("TodayScreen — danh mục theo dõi và điều kiện chờ", () => 
     nearMiss: [near],
     plan: [{ n: "1", title: `Theo dõi ${near.symbol}`, note: "Điều kiện chờ từng mã: bấm vào mã ở “Đáng theo dõi”." }],
     watch: [
-      { symbol: "AAA", state: "THEO DÕI", stateColor: "red", close: 10.5, changePct: null },
-      { symbol: "BBB", state: "THEO DÕI", stateColor: "red", close: 20.25, changePct: null },
+      { symbol: "AAA", state: "Theo dõi", stateColor: "red", close: 10.5, changePct: null },
+      { symbol: "BBB", state: "Theo dõi", stateColor: "red", close: 20.25, changePct: null },
     ],
   };
 
@@ -130,9 +130,9 @@ describe("TodayScreen — danh mục theo dõi và điều kiện chờ", () => 
   it("giữ nhãn khi các dòng khác nhau", () => {
     const html = render({
       ...base,
-      watch: [base.watch[0], { ...base.watch[1], state: "SẴN SÀNG" }],
+      watch: [base.watch[0], { ...base.watch[1], state: "Sẵn sàng" }],
     });
-    expect(html).toContain("SẴN SÀNG");
+    expect(html).toContain("Sẵn sàng");
   });
 
   it("câu điều kiện chờ không lặp ở danh sách hay kế hoạch, chỉ nằm trong ngăn mở khi bấm", () => {

@@ -8,7 +8,7 @@ import type {
   F1SetupRow,
   F1ViewModel,
 } from "@/lib/dashboard/terminal/f1-view-model";
-import { GAP, fmtNum, fmtPct, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
@@ -49,7 +49,7 @@ function Price({ value, digits = 2 }: { value: number | null; digits?: number })
 
 function Change({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value) }}>
       {fmtPctSigned(value)}
     </span>
   );
@@ -266,7 +266,13 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
                       </span>
                     ) : null}
                     <span className="lt-item__end lt-watch-row__price">
-                      <Price value={w.close} /> <Change value={w.changePct} />
+                      <Price value={w.close} />
+                      {w.changePct != null ? (
+                        <>
+                          {" "}
+                          <Change value={w.changePct} />
+                        </>
+                      ) : null}
                     </span>
                     <Chevron />
                   </Link>

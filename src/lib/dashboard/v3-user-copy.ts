@@ -110,11 +110,11 @@ export function formatRelativeStrengthSummaryForUser(raw: string): string {
 export { formatScannerReasonShort };
 
 const FUNNEL_SHORT_LABELS: Readonly<Record<string, string>> = {
-  "VŨ TRỤ ĐÃ QUÉT": "Đã quét",
-  "LỌC TRẠNG THÁI": "Qua lọc trạng thái",
-  "KHẢ NĂNG GIAO DỊCH": "Đủ thanh khoản",
-  "SUÝT ĐẠT": "Suýt đạt",
-  "ĐẠT CỔNG 2 · A/B": "Đạt Hạng A/B",
+  "Vũ trụ đã quét": "Đã quét",
+  "Lọc trạng thái": "Qua lọc trạng thái",
+  "Khả năng giao dịch": "Đủ thanh khoản",
+  "Suýt đạt": "Suýt đạt",
+  "Đạt cổng 2 · A/B": "Đạt Hạng A/B",
 };
 
 /** "Đã quét 281 → Qua lọc trạng thái 281 → …": every step named (issue #36). */
@@ -124,7 +124,7 @@ export function formatFunnelSummary(
 ): string {
   return steps
     .map((s) => {
-      const label = FUNNEL_SHORT_LABELS[s.key] ?? s.key.charAt(0) + s.key.slice(1).toLowerCase();
+      const label = FUNNEL_SHORT_LABELS[s.key] ?? s.key;
       return `${label} ${s.value == null ? "—" : fmt(s.value)}`;
     })
     .join(" → ");

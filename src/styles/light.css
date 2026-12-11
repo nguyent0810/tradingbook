@@ -35,9 +35,9 @@
   --tm-up: var(--lt-up);
   --tm-down: var(--lt-down);
   --tm-accent: var(--lt-warn);
-  --tm-ref: #8a6d00;
-  --tm-ceil: #7a3db8;
-  --tm-floor: #1f6fa8;
+  --tm-ref: var(--lt-warn); /* chỉ cảnh báo thật; số 0 / tham chiếu đi qua valueToneVar → muted */
+  --tm-ceil: var(--lt-muted); /* không dùng tím: ý nghĩa nằm ở nhãn chữ */
+  --tm-floor: var(--lt-muted); /* không dùng xanh dương: ý nghĩa nằm ở nhãn chữ */
   --tm-text-faint: var(--lt-muted);
   --tm-text-dim: var(--lt-muted);
   --tm-text-mute: var(--lt-muted);
@@ -168,9 +168,40 @@
   border-radius: 8px;
   font: inherit;
   font-size: 13px;
-  text-transform: uppercase;
   background: var(--lt-sunken);
   color: var(--lt-ink);
+}
+/*
+ * 641–1100px (máy tính bảng): thanh trên giữ MỘT hàng. Siết khoảng cách, thu ô
+ * tìm, ẩn email (Đăng xuất vẫn còn). Dưới 641px dùng bố cục điện thoại bên dưới.
+ */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .lt-top__in {
+    flex-wrap: nowrap;
+    padding: 10px 16px;
+    gap: 8px 12px;
+  }
+  .lt-nav {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .lt-nav a {
+    padding: 8px 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .lt-top__end {
+    gap: 8px;
+  }
+  .lt-top__email {
+    display: none;
+  }
+  .lt-search input {
+    width: 88px;
+  }
+  .lt-brand {
+    white-space: nowrap;
+  }
 }
 /*
  * ≤ 640px: thanh trên một hàng (thương hiệu · nút tìm), email và Đăng xuất ẩn
@@ -634,7 +665,6 @@
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--lt-muted);
 }
 .lt-kv {

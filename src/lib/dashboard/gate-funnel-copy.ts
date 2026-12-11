@@ -109,7 +109,7 @@ export function buildVerdictUxCopy(params: {
 
   if (uxLevel === "TRADE") {
     return {
-      headline: "THỊ TRƯỜNG THUẬN",
+      headline: "Thị trường thuận",
       subtitle:
         "Chế độ rủi ro bình thường — có thiết lập đạt Gate 2 và Gate 1 đang PASS. Tín hiệu chưa kiểm chứng: đây là mô tả trạng thái, không phải chỉ dẫn giao dịch.",
       persistedLevelNote,
@@ -122,7 +122,7 @@ export function buildVerdictUxCopy(params: {
         ? ` Hạng B (${funnel.suppressedCountB}) đã đạt Gate 2 nhưng đang bị ẩn khi Gate 1 là ${gate1}.`
         : "";
     return {
-      headline: "THẬN TRỌNG",
+      headline: "Thận trọng",
       subtitle:
         `Chế độ rủi ro sổ lệnh giảm — chỉ các thiết lập Hạng A được hiển thị khi Gate 1 thận trọng.${bHidden} Không phải ngày giao dịch toàn lực.`,
       persistedLevelNote,
@@ -134,7 +134,7 @@ export function buildVerdictUxCopy(params: {
       ? ` ${funnel.suppressedTotal} thiết lập đã đạt Gate 2 bị chặn bởi Gate 1 (${gate1}).`
       : "";
   return {
-    headline: "GIỚI HẠN 0%",
+    headline: "Giới hạn 0%",
     subtitle: `Giới hạn sổ lệnh 0% theo trạng thái hiện tại — không có thiết lập swing mới nào đủ điều kiện.${suppressedNote}`,
     persistedLevelNote,
   };
