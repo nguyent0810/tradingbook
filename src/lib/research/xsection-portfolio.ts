@@ -232,6 +232,8 @@ export type SimulationResult = {
   excludedSymbolMonths: number;
   /** §3 mandatory flag: excluded > 2% of selected symbol-months. */
   excludedFlag: boolean;
+  /** Drifted weights after the last simulated month (empty after a skipped month). */
+  finalDrift: Map<string, number>;
   /** Raw per-symbol sum over months of w * (r - R_VNI). Only filled when vni is given. */
   contributions: Record<string, number>;
 };
@@ -241,13 +243,15 @@ export function simulatePortfolio(params: {
   book: BarBook;
   /** R_VNI by holding month, for the per-symbol contribution (§7 P4). */
   vni?: ReadonlyMap<string, number>;
+  /** Drifted weights carried in from a previous month (prospective chaining); default cash. */
+  initialDrift?: ReadonlyMap<string, number>;
 }): SimulationResult {
   const months: SimulatedMonth[] = [];
   const skipped: SkippedMonth[] = [];
   const contributions: Record<string, number> = {};
   let selectedSymbolMonths = 0;
   let excludedSymbolMonths = 0;
-  let drift = new Map<string, number>();
+  let drift = new Map<string, number>(params.initialDrift ?? []);
 
   for (const m of params.months) {
     if (!m.counts) {
@@ -322,6 +326,7 @@ export function simulatePortfolio(params: {
     excludedFlag:
       selectedSymbolMonths > 0 && excludedSymbolMonths / selectedSymbolMonths > EXCLUDED_FLAG_SHARE,
     contributions,
+    finalDrift: drift,
   };
 }
 
@@ -595,6 +600,15 @@ function geoMaxDd(rs: readonly number[]): { cum: number; dd: number } {
   return { cum: v - 1, dd };
 }
 
+/** §6: one H-A month - index return when ON, cash when OFF, 0.20% per state switch. */
+export function haMonthReturn(
+  state: "ON" | "OFF",
+  prevState: "ON" | "OFF",
+  rVni: number
+): number {
+  return (state === "ON" ? rVni : 0) - (state !== prevState ? FEE_PER_SIDE : 0);
+}
+
 export function describeHA(
   rows: ReadonlyArray<{ plan: MonthPlan; state: "ON" | "OFF"; available: boolean }>,
   vni: ReadonlyMap<string, number>
@@ -611,7 +625,7 @@ export function describeHA(
       holdingMonth: r.plan.holdingMonth,
       state: r.state,
       available: r.available,
-      R: (r.state === "ON" ? rVni : 0) - (switched ? FEE_PER_SIDE : 0),
+      R: haMonthReturn(r.state, prev, rVni),
       rVni,
     });
     prev = r.state;

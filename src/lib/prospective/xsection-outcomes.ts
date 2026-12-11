@@ -1,29 +1,24 @@
 /**
- * Minimal pure outcome accounting for the xsection prospective record
- * (XSECTION-PREREGISTRATION.md §3, §4, §10).
+ * Prospective outcome accounting for the xsection record (XSECTION-PREREGISTRATION.md
+ * §3, §4, §10).
  *
- * RECONCILE WITH #24: `src/lib/research/xsection-portfolio.ts` did not exist on the
- * integration branch when this was written. This is a small, self-contained reading of
- * the §3 accounting. When #24 lands, the two must produce identical numbers on the same
- * inputs; if they differ, #24 (the frozen historical accounting) wins and this file is
- * the one to change - before any outcome row is counted.
+ * This file contains NO accounting of its own. Every number comes from
+ * `src/lib/research/xsection-portfolio.ts` (#24), the single source of truth for §3:
+ * entry at the e open, exit at the x open, cost on drifted weights, missing-bar cash,
+ * mid-month stop, >16% exclusion with renormalisation, and the VN-Index open-to-open
+ * return. This module only adapts bars and carries state between months.
  *
- * Interpretation choices where §3 is silent (all conservative, all listed):
- *  - Selected symbols that are not excluded form the held set E; target weight 1/|E|
- *    each (the spec's "renormalised over the remaining selected symbols").
- *  - A not-entered symbol stays in E at 0% (its slice stays in cash) and pays no cost.
- *  - Cost = 0.002 * sum |w_target - w_drift_prev| over entered symbols, plus 0.002 * the
- *    previous drifted weight of any previously held symbol that is not entered now.
- *    Without a previous month (`prevDrift` null) every entered weight is a full buy.
- *  - Drift weights = w(1+r) renormalised over E.
- *  - Index endpoint: open; a missing/non-positive open falls back to the previous
- *    session's close (§4).
+ * Prospective-only rule (not in the historical study): drifted weights chain only from a
+ * previous outcome whose x equals this e; otherwise the portfolio restarts from cash.
  * PURE: no clock, database or filesystem.
  */
-export const XSECTION_ROUND_TRIP_FEE_FRAC = 0.004;
-export const XSECTION_FEE_PER_SIDE = XSECTION_ROUND_TRIP_FEE_FRAC / 2;
-/** §3 exclusion bound; same constant as the ranking module's E9. */
-export const XSECTION_OUTCOME_MAX_ONE_DAY_MOVE = 0.16;
+import {
+  buildBarBook,
+  indexReturns,
+  simulatePortfolio,
+  symbolMonth,
+  type MonthPlan,
+} from "../research/xsection-portfolio";
 
 export type OutcomeBar = { date: string; open: number; close: number };
 
@@ -38,112 +33,86 @@ export type SymbolOutcome = {
 
 export type PortfolioOutcome = {
   symbols: SymbolOutcome[];
-  /** Σ w r before cost. */
   gross: number;
   cost: number;
   /** Net: gross - cost. */
   R: number;
-  /** Drifted weights after the month, over the held set. */
+  /** Drifted weights after the month (input to next month's cost). */
   driftWeights: Record<string, number>;
   excludedCount: number;
   notEnteredCount: number;
   stoppedCount: number;
 };
 
-function posFinite(x: number): boolean {
-  return Number.isFinite(x) && x > 0;
-}
+const planOf = (T: string, e: string, x: string): MonthPlan => ({
+  holdingMonth: e.slice(0, 7),
+  T,
+  e,
+  x,
+});
 
-export function symbolOutcome(
-  ticker: string,
-  bars: readonly OutcomeBar[],
-  e: string,
-  x: string
-): SymbolOutcome {
-  const sorted = [...bars].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const barE = sorted.find((b) => b.date === e);
-  if (!barE || !posFinite(barE.open)) return { ticker, exit: "not_entered", r: 0 };
-  // Exclusion: any |close[k]/close[k-1]-1| > 0.16 for bars k dated in [e, x].
-  for (let i = 1; i < sorted.length; i++) {
-    const b = sorted[i]!;
-    if (b.date < e || b.date > x) continue;
-    const prev = sorted[i - 1]!;
-    if (Math.abs(b.close / prev.close - 1) > XSECTION_OUTCOME_MAX_ONE_DAY_MOVE) {
-      return { ticker, exit: "excluded_gap", r: null };
-    }
-  }
-  const barX = sorted.find((b) => b.date === x);
-  if (barX && posFinite(barX.open)) {
-    return { ticker, exit: "held", r: barX.open / barE.open - 1 };
-  }
-  const inHold = sorted.filter((b) => b.date >= e && b.date < x);
-  const last = inHold[inHold.length - 1]!;
-  return { ticker, exit: "stopped_trading", r: last.close / barE.open - 1 };
-}
-
+/** One month of an equal-weight portfolio over `tickers`, via #24's simulatePortfolio. */
 export function portfolioOutcome(params: {
   tickers: readonly string[];
   barsByTicker: Readonly<Record<string, readonly OutcomeBar[]>>;
+  T: string;
   e: string;
   x: string;
   /** Previous month's drifted weights if that month ended at this e; else null (cash). */
   prevDrift: Readonly<Record<string, number>> | null;
 }): PortfolioOutcome {
-  const symbols = params.tickers.map((t) =>
-    symbolOutcome(t, params.barsByTicker[t] ?? [], params.e, params.x)
+  const plan = planOf(params.T, params.e, params.x);
+  // The portfolio module reads open/close/date only; high and volume are inert here.
+  const book = buildBarBook(
+    params.tickers.map((ticker) => ({
+      ticker,
+      bars: (params.barsByTicker[ticker] ?? []).map((b) => ({
+        date: b.date, open: b.open, close: b.close, high: b.close, volume: 0,
+      })),
+    }))
   );
-  const held = symbols.filter((s) => s.exit !== "excluded_gap");
-  const n = held.length;
-  const w = n > 0 ? 1 / n : 0;
-  let gross = 0;
-  for (const s of held) gross += w * (s.r ?? 0);
-
-  const prev = params.prevDrift ?? {};
-  const entered = held.filter((s) => s.exit !== "not_entered");
-  const enteredSet = new Set(entered.map((s) => s.ticker));
-  let traded = 0;
-  for (const s of entered) traded += Math.abs(w - (prev[s.ticker] ?? 0));
-  for (const [t, pw] of Object.entries(prev)) if (!enteredSet.has(t)) traded += pw;
-  const cost = XSECTION_FEE_PER_SIDE * traded;
-
-  const v = held.map((s) => ({ ticker: s.ticker, v: w * (1 + (s.r ?? 0)) }));
-  const total = v.reduce((a, b) => a + b.v, 0);
-  const driftWeights: Record<string, number> = {};
-  if (total > 0) for (const it of v) driftWeights[it.ticker] = it.v / total;
-
+  const sim = simulatePortfolio({
+    months: [{ plan, nElig: params.tickers.length, counts: true, targets: params.tickers }],
+    book,
+    initialDrift: new Map(Object.entries(params.prevDrift ?? {})),
+  });
+  const m = sim.months[0]!;
+  const symbols = params.tickers.map((ticker): SymbolOutcome => {
+    const o = symbolMonth(book.get(ticker), params.e, params.x);
+    switch (o.kind) {
+      case "not_entered": return { ticker, exit: "not_entered", r: 0 };
+      case "excluded": return { ticker, exit: "excluded_gap", r: null };
+      case "stopped": return { ticker, exit: "stopped_trading", r: o.r };
+      default: return { ticker, exit: "held", r: o.r };
+    }
+  });
   return {
     symbols,
-    gross,
-    cost,
-    R: gross - cost,
-    driftWeights,
-    excludedCount: symbols.filter((s) => s.exit === "excluded_gap").length,
-    notEnteredCount: symbols.filter((s) => s.exit === "not_entered").length,
-    stoppedCount: symbols.filter((s) => s.exit === "stopped_trading").length,
+    gross: m.Rgross,
+    cost: m.cost,
+    R: m.R,
+    driftWeights: Object.fromEntries(sim.finalDrift),
+    excludedCount: m.excluded,
+    notEnteredCount: m.notEntered,
+    stoppedCount: m.stopped,
   };
 }
 
-/** §4 primary benchmark: open[e] -> open[x]; bad opens fall back to the previous close. */
+/** §4 primary benchmark via #24's indexReturns. Null when an endpoint is unusable. */
 export function indexReturn(
-  indexBars: readonly (OutcomeBar & { close: number })[],
+  indexBars: readonly { date: string; open: number | null; close: number }[],
+  T: string,
   e: string,
   x: string
 ): number | null {
-  const sorted = [...indexBars].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const px = (d: string): number | null => {
-    const i = sorted.findIndex((b) => b.date === d);
-    if (i < 0) return null;
-    if (posFinite(sorted[i]!.open)) return sorted[i]!.open;
-    return i > 0 && posFinite(sorted[i - 1]!.close) ? sorted[i - 1]!.close : null;
-  };
-  const a = px(e);
-  const b = px(x);
-  return a === null || b === null ? null : b / a - 1;
+  const plan = planOf(T, e, x);
+  return indexReturns(indexBars, [plan]).get(plan.holdingMonth) ?? null;
 }
 
 /**
  * e = first index session after T; x = first index session of the calendar month after
  * e's month (the next month's execution session, §1). Null when x is not yet known.
+ * Same definition as #24's buildMonthCalendar.
  */
 export function deriveExecutionSessions(
   indexDates: readonly string[],
