@@ -90,6 +90,7 @@ One rule for every screen under `src/app/(light)`:
 
 - Signed values (P&L, % change, R, RS) take their tone from `valueToneVar()` in `src/lib/format/vn.ts` (RS from `rsTone()`). Zero is **neutral**, never amber. `priceToneVar()` keeps the VN price-board convention (0 = reference yellow) and is not used in the light UI.
 - `.lt-root` maps the old terminal-only hues (`--tm-ceil` purple, `--tm-floor` blue) to muted, and `--tm-ref` to the warn amber. No purple or blue statuses.
+- **Deliberate exception — VN price board:** the reference, ceiling and floor *price levels* keep the market convention (reference amber, ceiling purple, floor blue) via `--tm-px-ref/-ceil/-floor`, always next to their text label. Use these only for those three price levels, never for statuses.
 - Every status carries a text label next to its colour (see §6). A coloured dot or bar alone is not a status.
 - No all-caps labels: no `text-transform: uppercase` in `src/styles/light*.css`, and view-model/label strings are sentence case. Build hierarchy with weight and colour. Acronyms stay (`SL`, `NAV`, `GTGD`, `RS20`, `A/B`). The `/login` and landing terminal screens are exempt.
 

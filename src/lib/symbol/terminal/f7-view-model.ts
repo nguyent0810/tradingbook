@@ -333,16 +333,16 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     },
     { key: "Cao nhất", value: fmtNum(last?.high, 2), color: semanticTone(last?.high, "var(--tm-up)") },
     { key: "Thấp nhất", value: fmtNum(last?.low, 2), color: semanticTone(last?.low, "var(--tm-down)") },
-    { key: "Tham chiếu", value: fmtNum(ref, 2), color: semanticTone(ref, "var(--tm-text-value)") },
+    { key: "Tham chiếu", value: fmtNum(ref, 2), color: semanticTone(ref, "var(--tm-px-ref)") },
     {
       key: "Trần",
       value: fmtNum(ceiling, 2),
-      color: semanticTone(ceiling, "var(--tm-ceil)"),
+      color: semanticTone(ceiling, "var(--tm-px-ceil)"),
     },
     {
       key: "Sàn",
       value: fmtNum(floor, 2),
-      color: semanticTone(floor, "var(--tm-floor)"),
+      color: semanticTone(floor, "var(--tm-px-floor)"),
     },
     {
       key: "KL khớp",

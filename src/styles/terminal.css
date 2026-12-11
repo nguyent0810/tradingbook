@@ -48,6 +48,10 @@
   --tm-down-soft: #ff8d7a;
   --tm-ref: #f5d90a; /* giá tham chiếu, cảnh báo nhẹ */
   --tm-ceil: #b95cff; /* giá trần, nhóm chẩn đoán */
+  /* Mức giá bảng giá VN (tham chiếu/trần/sàn) — chỉ cho đúng ba mức giá đó. */
+  --tm-px-ref: #f5d90a;
+  --tm-px-ceil: #b95cff;
+  --tm-px-floor: #4cc2ff;
   --tm-floor: #4cc2ff; /* giá sàn, thông tin, liên kết */
 
   /* Nền tiêu đề panel phán quyết theo mức */

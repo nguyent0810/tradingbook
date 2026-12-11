@@ -38,6 +38,10 @@
   --tm-ref: var(--lt-warn); /* chỉ cảnh báo thật; số 0 / tham chiếu đi qua valueToneVar → muted */
   --tm-ceil: var(--lt-muted); /* không dùng tím: ý nghĩa nằm ở nhãn chữ */
   --tm-floor: var(--lt-muted); /* không dùng xanh dương: ý nghĩa nằm ở nhãn chữ */
+  /* Ngoại lệ có chủ ý: quy ước bảng giá VN, chỉ cho mức giá tham chiếu/trần/sàn, luôn kèm nhãn. PLAYBOOK §9b. */
+  --tm-px-ref: #8a6d00;
+  --tm-px-ceil: #7a3db8;
+  --tm-px-floor: #1f6fa8;
   --tm-text-faint: var(--lt-muted);
   --tm-text-dim: var(--lt-muted);
   --tm-text-mute: var(--lt-muted);
