@@ -118,7 +118,6 @@
 }
 
 .lt-sy-planline {
-  align-self: flex-start;
   padding: 14px 20px;
 }
 .lt-sy-planline__row {
@@ -211,4 +210,17 @@
   .lt-stats .lt-sy-stat-sm {
     font-size: 15px;
   }
+}
+
+/* Cột phải gộp Bảng giá + Lịch sử quét khi thẻ Gợi ý thu gọn một dòng. */
+.lt-sy-sidestack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lt-sy-planline__row {
+  width: 100%;
+}
+.lt-sy-planline__row .lt-more {
+  margin-left: auto;
 }

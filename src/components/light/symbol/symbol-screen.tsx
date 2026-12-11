@@ -373,8 +373,8 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
       </section>
 
       {/* ── Gợi ý · Bảng giá ───────────────────────────────────────────── */}
-      <div className="lt-row">
-        {planEmpty ? (
+      {planEmpty ? (
+        // Mã chưa là thiết lập: một dòng toàn chiều rộng; Bảng giá chuyển sang cột phải bên dưới.
           // Mã chưa là thiết lập: không có gì để tham khảo — một dòng, không chiếm cả khối.
           <section className="lt-card lt-grow lt-sy-planline" aria-labelledby="lt-sy-plan">
             <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
@@ -387,7 +387,8 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
               </div>
             </button>
           </section>
-        ) : (
+      ) : (
+      <div className="lt-row">
         <section className="lt-card lt-grow" aria-labelledby="lt-sy-plan">
           <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
             <div className="lt-card__head">
@@ -433,7 +434,6 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             </div>
           ) : null}
         </section>
-        )}
 
         <section className="lt-card lt-side" aria-labelledby="lt-sy-quote">
           <button type="button" className="lt-tap" onClick={() => setOpen("quote")}>
@@ -456,6 +456,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </button>
         </section>
       </div>
+      )}
 
       {/* ── Chỉ báo · Lịch sử quét ─────────────────────────────────────── */}
       <div className="lt-row">
@@ -481,7 +482,30 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </ul>
         </section>
 
-        <section className="lt-card lt-card--flush lt-side" aria-labelledby="lt-sy-history">
+        <div className="lt-side lt-sy-sidestack">
+          {planEmpty ? (
+        <section className="lt-card" aria-labelledby="lt-sy-quote">
+          <button type="button" className="lt-tap" onClick={() => setOpen("quote")}>
+            <div className="lt-card__head">
+              <h2 id="lt-sy-quote" className="lt-card__title">
+                Bảng giá phiên
+              </h2>
+              <span className="lt-more">Đủ →</span>
+            </div>
+            <div className="lt-kv" style={{ width: "100%" }}>
+              {quoteSummary.map((q) => (
+                <div key={q.key}>
+                  <span>{label(q.key)}</span>
+                  <span className="lt-num" style={{ color: q.color }}>
+                    {q.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </button>
+        </section>
+          ) : null}
+        <section className="lt-card lt-card--flush" aria-labelledby="lt-sy-history">
           <div className="lt-card__head">
             <h2 id="lt-sy-history" className="lt-card__title">
               Lịch sử bộ quét
@@ -508,6 +532,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             </ul>
           )}
         </section>
+        </div>
       </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
