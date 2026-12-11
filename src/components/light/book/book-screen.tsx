@@ -17,12 +17,16 @@ import type {
 } from "@/lib/trades/terminal/f4-view-model";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
+import type { RiskLockView } from "@/lib/risk-locks/view";
+import { RiskLockPanel } from "./risk-lock-panel";
 
 export type BookScreenProps = {
   model: F4ViewModel;
   loadError: string | null;
   /** Ghi chú sau lệnh theo id, để form ghi chú điền sẵn. */
   exitNotesById: Record<string, string>;
+  /** Khoá tạo lệnh tiền thật (ADR 0005). */
+  riskLock: RiskLockView;
 };
 
 type Open =
@@ -82,7 +86,7 @@ function Tone({ value, children }: { value: number | null; children: React.React
  * đầu; kết quả, lệnh đã đóng và nhật ký rủi ro bên dưới. Bấm một dòng để mở
  * ngăn chi tiết; thao tác (dời stop, đóng vị thế, ghi chú) mở form có sẵn.
  */
-export function BookScreen({ model, loadError, exitNotesById }: BookScreenProps) {
+export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const [modal, setModal] = useState<Modal>(null);
   const close = () => setOpen(null);
@@ -134,6 +138,8 @@ export function BookScreen({ model, loadError, exitNotesById }: BookScreenProps)
           <code>{loadError}</code>
         </div>
       ) : null}
+
+      <RiskLockPanel view={riskLock} />
 
       <div className="lt-row">
         <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-bk-open">

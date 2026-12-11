@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { loadSymbolAdvVnd } from "@/lib/trades/symbol-adv";
 import { getSession } from "@/lib/session";
+import { guardRealMoneyTradeCreation } from "@/lib/risk-locks/load-lock-state";
 import { loadSetupTradeSuggestion } from "@/lib/trades/load-screen-trade-suggestions";
 import { buildOrderTicketPrefill, type OrderTicketPrefillResult } from "@/lib/trades/order-ticket-prefill";
 import { DEFAULT_TARGET_R, findTargetByR } from "@/lib/trades/trade-suggestion";
@@ -169,6 +170,9 @@ export async function createTradeFromSetup(
   if (!session) {
     return { message: "Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại." };
   }
+  // Khoá rủi ro (ADR 0005, #29): soft halt, trần cứng, kill switch — chặn trước mọi bước khác.
+  const lock = await guardRealMoneyTradeCreation(session.userId);
+  if (!lock.ok) return { message: lock.message };
 
   const parsed = ConfirmEntrySchema.safeParse({
     setupId: formData.get("setupId"),
@@ -589,6 +593,9 @@ export async function createManualTrade(
   if (!session) {
     return { message: "Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại." };
   }
+  // Khoá rủi ro (ADR 0005, #29): soft halt, trần cứng, kill switch — chặn trước mọi bước khác.
+  const lock = await guardRealMoneyTradeCreation(session.userId);
+  if (!lock.ok) return { message: lock.message };
 
   const parsed = ManualTradeSchema.safeParse({
     symbol: formData.get("symbol"),

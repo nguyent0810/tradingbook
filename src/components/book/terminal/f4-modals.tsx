@@ -18,6 +18,7 @@ import {
   priceToneVar,
 } from "@/lib/format/vn";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
+import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
 /** Khung lớp phủ dùng chung: ESC đóng, click nền đóng, focus vào nút đóng. */
 function ModalFrame({
@@ -124,6 +125,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="GHI LỆNH TAY" tone="var(--tm-floor)" width={560} onClose={onClose}>
       <form action={formAction} id="manual-trade-form">
+        <RiskLockNotice />
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="manual-symbol">

@@ -35,6 +35,8 @@ vi.mock("@/lib/prisma", () => {
 });
 
 vi.mock("@/lib/trades/symbol-adv", () => ({ loadSymbolAdvVnd: vi.fn() }));
+// Khoá rủi ro (#29) có test riêng ở `trades-risk-lock.test.ts`; ở đây tài khoản luôn mở.
+vi.mock("@/lib/risk-locks/load-lock-state", () => ({ guardRealMoneyTradeCreation: async () => ({ ok: true }) }));
 vi.mock("@/lib/terminal/load-terminal-verdict", () => ({
   loadTerminalVerdict: vi.fn(),
 }));
