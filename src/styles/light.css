@@ -49,6 +49,9 @@
   --tm-head-no-trade: var(--lt-down-soft);
 
   min-height: 100vh;
+  /* viewport-fit=cover (layout (light)): chừa tai thỏ khi xoay ngang; 0 trên máy tính. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   background: var(--lt-bg);
   color: var(--lt-ink);
   font-family: var(--font-be-vietnam), system-ui, sans-serif;
@@ -147,6 +150,17 @@
   font-size: 13px;
   color: var(--lt-muted);
 }
+.lt-top__email {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Biểu tượng mục và nút kính lúp chỉ dùng ≤ 640px (thanh đáy, thanh trên một hàng). */
+.lt-nav__icon,
+.lt-search__toggle {
+  display: none;
+}
 .lt-search input {
   width: 120px;
   padding: 7px 10px;
@@ -158,6 +172,112 @@
   background: var(--lt-sunken);
   color: var(--lt-ink);
 }
+/*
+ * ≤ 640px: thanh trên một hàng (thương hiệu · nút tìm), email và Đăng xuất ẩn
+ * (Đăng xuất nằm trong Cài đặt), 4 mục thành thanh đáy cố định. Mọi vùng chạm
+ * ≥ 44px; thanh đáy chừa vùng an toàn của máy có thanh cử chỉ.
+ */
+@media (max-width: 640px) {
+  :root:has(.lt-root) {
+    /* Tab tới phần tử bị che bởi thanh trên / thanh đáy thì cuộn cho lộ ra. */
+    scroll-padding-top: 64px;
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  .lt-top__in {
+    flex-wrap: nowrap;
+    min-height: 56px;
+    padding: 6px 8px 6px 16px;
+    gap: 12px;
+  }
+  .lt-top__end {
+    gap: 0;
+  }
+  .lt-top__email,
+  .lt-top__signout {
+    display: none;
+  }
+
+  .lt-search__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--lt-ink-2);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .lt-search--open .lt-search__toggle {
+    background: var(--lt-sunken);
+  }
+  .lt-search__form {
+    display: none;
+  }
+  /* Ô tìm mở thành một hàng ngay dưới thanh trên; thanh trên không cao thêm. */
+  .lt-search--open .lt-search__form {
+    display: block;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 8px 16px 10px;
+    background: var(--lt-surface);
+    border-bottom: 1px solid var(--lt-line);
+  }
+  .lt-search--open .lt-search__form input {
+    width: 100%;
+    min-height: 44px;
+    font-size: 16px; /* < 16px thì iOS tự phóng to khi focus. */
+  }
+
+  .lt-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    background: var(--lt-surface);
+    border-top: 1px solid var(--lt-line);
+  }
+  .lt-nav a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 2px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+    touch-action: manipulation;
+  }
+  .lt-nav a:hover {
+    text-decoration: none;
+  }
+  .lt-nav a[aria-current="page"] {
+    font-weight: 600;
+  }
+  .lt-nav__icon {
+    display: block;
+    flex: none;
+  }
+}
+@media (max-width: 640px) and (hover: none) {
+  .lt-nav a:hover:not([aria-current="page"]) {
+    background: transparent;
+  }
+}
+
 /* Focus được đặt vào <main> khi đổi trang (cho trình đọc màn hình); không vẽ viền. */
 .lt-main:focus {
   outline: none;
@@ -537,7 +657,8 @@
 
 @media (max-width: 640px) {
   .lt-main {
-    padding: 20px 16px 48px;
+    /* 48px đệm cũ + chiều cao thanh đáy (≈ 61px) + vùng an toàn. */
+    padding: 20px 16px calc(48px + 64px + env(safe-area-inset-bottom));
   }
   .lt-head__title {
     font-size: 23px;

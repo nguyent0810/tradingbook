@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
@@ -7,6 +8,16 @@ import { FocusMainOnRouteChange } from "@/components/focus-main-on-route-change"
 import "@/styles/terminal.css";
 import "@/styles/light.css";
 import "@/styles/light-skin.css";
+
+/**
+ * `viewport-fit=cover` để `env(safe-area-inset-bottom)` có giá trị: thanh đáy
+ * di động (≤ 640px) chừa chỗ cho thanh cử chỉ của máy.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 /**
  * Nhóm route giao diện nhẹ. Mọi màn đăng nhập nằm ở đây (trước là `(dashboard)` terminal)
