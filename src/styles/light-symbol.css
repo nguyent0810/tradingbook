@@ -33,6 +33,42 @@
   display: block;
   width: 100%;
 }
+.lt-sy-chartrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.lt-sy-chartrow .lt-sy-chart {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.lt-sy-yaxis {
+  position: relative;
+  flex: 0 0 44px;
+  font-size: 11px;
+  color: var(--lt-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lt-sy-yaxis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.lt-sy-xaxis {
+  position: relative;
+  height: 18px;
+  margin-top: 4px;
+  margin-right: 50px;
+  font-size: 11px;
+  color: var(--lt-muted);
+}
+.lt-sy-xaxis span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
 .lt-sy-legend {
   display: flex;
   flex-wrap: wrap;
