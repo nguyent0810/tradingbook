@@ -234,7 +234,7 @@ async function loadSuggestionInputs(
  * `Trade.symbol` là chuỗi, không có quan hệ tới `StockSymbol`, nên sàn đến từ
  * MỘT truy vấn gộp theo danh sách mã (không N+1).
  */
-async function loadOpenTrades(
+export async function loadOpenTrades(
   userId: string
 ): Promise<{ value: OpenTradeRisk[] | null; error: string | null }> {
   try {
@@ -253,6 +253,7 @@ async function loadOpenTrades(
     const exchangeBySymbol = new Map(symbols.map((s) => [s.symbol.toUpperCase(), s.exchange]));
     return {
       value: open.map((t) => ({
+        symbol: t.symbol,
         entryKvnd: t.entryPrice,
         stopKvnd: t.stopLoss,
         quantity: t.quantity,

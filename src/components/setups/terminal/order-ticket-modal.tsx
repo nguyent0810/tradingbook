@@ -12,6 +12,7 @@ import { verdictTokens } from "@/lib/terminal/verdict-tokens";
 import { evidenceStatus } from "@/lib/terminal/trade-suggestion-display";
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import { ticketShareCeiling } from "@/lib/trades/order-ticket-prefill";
+import { bindingCapName, evaluateLogCaps } from "@/lib/trades/risk-caps";
 import { DEFAULT_TARGET_R, findTargetByR, type TargetR } from "@/lib/trades/trade-suggestion";
 import { ticketWorstCaseLossVnd } from "@/lib/trades/worst-case-risk";
 import { SuggestionEvidence } from "@/components/terminal/suggestion-evidence";
@@ -116,6 +117,32 @@ export function OrderTicketModal({
   const overCeiling =
     ceiling != null && ceiling.ok && Number.isFinite(qtyShares) && qtyShares > ceiling.shares;
   const ceilingBlocks = ceiling != null && !ceiling.ok;
+
+  // Trần cứng ADR 0005 (tổng rủi ro mở, ngành) tại khối lượng đang nhập — cùng
+  // hàm server dùng khi ghi. Nêu tên trần đang ràng buộc.
+  const caps =
+    ticket?.ceiling &&
+    target.equityVnd != null &&
+    target.equityVnd > 0 &&
+    Number.isFinite(entryKvnd) &&
+    Number.isFinite(stopKvnd) &&
+    Number.isFinite(qtyShares) &&
+    qtyShares > 0
+      ? evaluateLogCaps({
+          equityVnd: target.equityVnd,
+          openTrades: ticket.ceiling.openTrades,
+          newTrade: {
+            symbol: target.symbol,
+            exchange: ticket.exchange,
+            entryKvnd,
+            stopKvnd,
+            quantity: qtyShares,
+          },
+          asOf: new Date(),
+        })
+      : null;
+  const capsBlock = caps != null && caps.blocks.length > 0;
+  const bindingName = ceiling?.ok ? bindingCapName(ceiling.bindingCap, caps) : null;
 
   const removedShares =
     ticket?.sharesBeforeVerdict != null && ticket.shares != null
@@ -311,6 +338,23 @@ export function OrderTicketModal({
                   </div>
                 ) : null}
 
+                {bindingName || caps ? (
+                  <div
+                    className="tm-note"
+                    id="ticket-caps-note"
+                    role={capsBlock ? "alert" : undefined}
+                    style={{
+                      margin: "0 11px 9px",
+                      display: "block",
+                      color: capsBlock ? "var(--tm-down)" : undefined,
+                    }}
+                  >
+                    {bindingName ? <div>Trần đang ràng buộc: {bindingName}.</div> : null}
+                    {caps?.blocks.map((b) => <div key={b.cap}>{b.message}</div>)}
+                    {caps?.warnings.map((w) => <div key={w}>{w}</div>)}
+                  </div>
+                ) : null}
+
                 <div className="tm-kpis" style={{ gridTemplateColumns: "repeat(3, 1fr)", margin: 11 }}>
                   <div className="tm-kpi">
                     <div className="tm-kpi__k">GIÁ TRỊ</div>
@@ -380,7 +424,8 @@ export function OrderTicketModal({
                 !Number.isFinite(qtyShares) ||
                 qtyShares <= 0 ||
                 overCeiling ||
-                ceilingBlocks
+                ceilingBlocks ||
+                capsBlock
               }
             >
               {pending ? "ĐANG GHI…" : "GHI VÀO SỔ LỆNH"}
