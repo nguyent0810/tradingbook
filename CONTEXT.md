@@ -47,6 +47,17 @@ _Avoid_: kill switch (dùng riêng cho thao tác khoá thủ công)
 **Kill switch**:
 Thao tác khoá thủ công ngăn mở lệnh tiền thật mới; chỉ mở lại bằng thao tác có ghi lý do.
 
+**Đỉnh vốn** (Equity peak):
+Vốn thực hiện lớn nhất từng đạt của tài khoản học phí, ghi nhận khi mỗi lệnh đóng; drawdown của soft halt và trần lỗ cứng đều đo từ đây. Không dùng giá trị đánh dấu thị trường của vị thế đang mở.
+_Avoid_: đỉnh tài sản, vốn mark-to-market
+
+**Review** (Halt review):
+Bản ghi nhật ký tạo sau thời điểm soft halt, có nguyên nhân và điều chỉnh bằng chữ, và mọi lệnh đóng kể từ lần khoá đã được gán nhãn Tuân thủ; chỉ khi đủ điều kiện đó khoá mới mở.
+_Avoid_: "xem lại cho xong", checkpoint kiểm định
+
+**Trần ngành** (Sector cap):
+Tối đa 2 vị thế tiền thật mở trong cùng một ngành, vì ở VN các ngành tương quan cùng nằm sàn khi giải chấp. Mã chưa có ngành chỉ bị cảnh báo, không bị chặn.
+
 ### Kỷ luật
 
 **Plan trước phiên** (Pre-session plan):
