@@ -168,19 +168,19 @@ export type F1ViewModel = {
 const CONFIDENCE_LABEL: Record<string, string> = {
   // "Điều kiện đầu vào" (dữ liệu tươi, độ phủ, Gate 1): KHÔNG phải xác suất
   // thắng hay độ tin cậy của tín hiệu, vốn chưa được kiểm chứng (ADR 0001).
-  high: "ĐỦ",
-  medium: "MỘT PHẦN",
-  low: "YẾU",
+  high: "Đủ",
+  medium: "Một phần",
+  low: "Yếu",
 };
 
 const CONFIDENCE_BARS: Record<string, number> = { high: 5, medium: 3, low: 2 };
 
 const BLOCKER_TAG: Record<string, string> = {
-  market_off: "THỊ TRƯỜNG",
-  structure_broken: "CẤU TRÚC",
-  extension: "MỞ RỘNG",
-  timing: "THỜI ĐIỂM",
-  info: "DỮ LIỆU",
+  market_off: "Thị trường",
+  structure_broken: "Cấu trúc",
+  extension: "Mở rộng",
+  timing: "Thời điểm",
+  info: "Dữ liệu",
 };
 
 const BLOCKER_COLOR: Record<string, string> = {
@@ -199,7 +199,7 @@ const BLOCKER_COLOR: Record<string, string> = {
 const NEAR_MISS_COLOR: Record<string, string> = {
   READY: "var(--tm-floor)",
   WAIT: "var(--tm-accent)",
-  INVALID: "var(--tm-ceil)",
+  INVALID: "var(--tm-down)",
 };
 
 function tierOf(quality: string): "A" | "B" {
@@ -332,29 +332,29 @@ function buildGate1Rows(
 
   const rows: F1Gate1Row[] = [
     {
-      key: "CỔNG 1 · TRỰC TIẾP",
+      key: "Cổng 1 · trực tiếp",
       // Chưa đánh giá được thì để gap — `regime.level` lúc đó là WARNING mặc
       // định của hàm nạp, không phải một phép đo thật.
       value: liveEvaluated ? gate1Label(res.liveRegimeGate1) : "—",
       color: liveEvaluated ? gate1Color(res.liveRegimeGate1) : "var(--tm-text-faint)",
     },
     {
-      key: "CỔNG 1 · LẦN QUÉT",
+      key: "Cổng 1 · lần quét",
       value: res.scanGate1 ? gate1Label(res.scanGate1) : "—",
       color: res.scanGate1 ? gate1Color(res.scanGate1) : "var(--tm-text-faint)",
     },
     {
-      key: "NGUỒN CHUẨN",
+      key: "Nguồn chuẩn",
       // Khi live xấu hơn bản đã lưu, UI phải nói rõ nguồn chuẩn là live (QA §5).
       value: res.liveOverrideApplied
-        ? "TRỰC TIẾP (XẤU HƠN)"
+        ? "Trực tiếp (xấu hơn)"
         : res.source === "scan_run"
-          ? "LẦN QUÉT"
-          : "TRỰC TIẾP",
+          ? "Lần quét"
+          : "Trực tiếp",
       color: res.liveOverrideApplied ? "var(--tm-down)" : "var(--tm-text-mute)",
     },
     {
-      key: "PHÁN QUYẾT DÙNG",
+      key: "Phán quyết dùng",
       value: gate1Label(canonical),
       color: gate1Color(canonical),
     },
@@ -470,11 +470,11 @@ function buildFunnel(input: F1ViewModelInput): F1FunnelRow[] {
   const universe = finite(universeScanned);
 
   const stages: { key: string; value: number | null; color: string }[] = [
-    { key: "VŨ TRỤ ĐÃ QUÉT", value: universe, color: "var(--tm-floor)" },
-    { key: "LỌC TRẠNG THÁI", value: finite(statusFilterPassed), color: "var(--tm-floor)" },
-    { key: "KHẢ NĂNG GIAO DỊCH", value: finite(tradabilityPassed), color: "var(--tm-ceil)" },
-    { key: "SUÝT ĐẠT", value: nearMissCount, color: "var(--tm-accent)" },
-    { key: "ĐẠT CỔNG 2 · A/B", value: funnel ? funnel.qualifiedTotal : null, color: "var(--tm-up)" },
+    { key: "Vũ trụ đã quét", value: universe, color: "var(--tm-floor)" },
+    { key: "Lọc trạng thái", value: finite(statusFilterPassed), color: "var(--tm-floor)" },
+    { key: "Khả năng giao dịch", value: finite(tradabilityPassed), color: "var(--tm-ceil)" },
+    { key: "Suýt đạt", value: nearMissCount, color: "var(--tm-accent)" },
+    { key: "Đạt cổng 2 · A/B", value: funnel ? funnel.qualifiedTotal : null, color: "var(--tm-up)" },
   ];
 
   return stages.map((stage) => ({
@@ -510,13 +510,15 @@ function buildPlan(cockpit: DecisionCockpitDto): F1PlanRow[] {
   const rows: F1PlanRow[] = [];
 
   const symbols = t.watchSymbols.value;
-  symbols.forEach((symbol, i) => {
+  // Điều kiện chờ của từng mã đã nằm ở "Đáng theo dõi" (mở khi bấm) — kế hoạch
+  // chỉ liệt kê mã, không nhắc lại nguyên văn câu điều kiện.
+  if (symbols.length > 0) {
     rows.push({
-      n: String(i + 1),
-      title: `Theo dõi ${symbol}`,
-      note: t.watchReasons[symbol] ?? "Chờ điều kiện vào lệnh.",
+      n: "1",
+      title: `Theo dõi ${symbols.join(", ")}`,
+      note: "Điều kiện chờ từng mã: bấm vào mã ở “Đáng theo dõi”.",
     });
-  });
+  }
 
   if (symbols.length === 0 && t.watchNote.value) {
     rows.push({ n: "1", title: "Không có mã nào để theo dõi", note: t.watchNote.value });

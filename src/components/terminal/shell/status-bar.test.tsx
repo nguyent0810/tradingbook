@@ -44,10 +44,10 @@ describe("StatusBar", () => {
   });
 
   it("Cổng 1 hiện nhãn tiếng Việt đúng mức", () => {
-    expect(renderToStaticMarkup(<StatusBar status={BASE} />)).toContain("CẢNH BÁO");
+    expect(renderToStaticMarkup(<StatusBar status={BASE} />)).toContain("Cảnh báo");
     expect(
       renderToStaticMarkup(<StatusBar status={{ ...BASE, gate1: "PASS" }} />)
-    ).toContain("ĐẠT");
+    ).toContain("Đạt");
     expect(
       renderToStaticMarkup(<StatusBar status={{ ...BASE, gate1: "FAIL" }} />)
     ).toContain("FAIL");

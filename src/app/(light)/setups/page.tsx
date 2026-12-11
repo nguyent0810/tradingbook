@@ -146,7 +146,7 @@ async function SetupsContent() {
     scanId: base.latest?.id ?? null,
     scanLog,
     candidatesEmptyReason: base.latest
-      ? `Lần quét ${base.latest.id.slice(0, 12)}… hoàn tất với ${base.latest.symbolCountAfterTradability} mã đạt điều kiện giao dịch — không mã nào đạt đủ tiêu chí Hạng A/B.`
+      ? `Lần quét ${fmtSessionStamp(base.latest.runAt)} hoàn tất với ${base.latest.symbolCountAfterTradability} mã đạt điều kiện giao dịch — không mã nào đạt đủ tiêu chí Hạng A/B.`
       : "Bộ quét hằng ngày chưa chạy lần nào.",
     verdictLevel: verdict.level,
     verdictAllocation: verdict.allocation,

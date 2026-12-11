@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import {
   engageKillSwitch,
@@ -8,6 +9,7 @@ import {
   releaseKillSwitch,
   type RiskLockActionState,
 } from "@/app/actions/risk-locks";
+import { MISSING_CAPITAL_REASON } from "@/lib/risk-locks/compute-lock-state";
 import type { RiskLockView } from "@/lib/risk-locks/view";
 
 const DISCIPLINE_OPTIONS = [
@@ -29,6 +31,54 @@ function Feedback({ state }: { state: RiskLockActionState }) {
   );
 }
 
+const CHIP: Record<
+  RiskLockView["status"],
+  { text: string; glyph: string; tone: "up" | "warn" | "down" }
+> = {
+  OPEN: { text: "Mở", glyph: "●", tone: "up" },
+  SOFT_HALT: { text: "Tạm dừng", glyph: "❚❚", tone: "warn" },
+  KILL_SWITCH: { text: "Tạm dừng", glyph: "❚❚", tone: "warn" },
+  HARD_CAP: { text: "Đã khoá", glyph: "■", tone: "down" },
+  UNAVAILABLE: { text: "Không xác định", glyph: "?", tone: "warn" },
+};
+
+/** Lý do UNAVAILABLE do thiếu vốn nạp (compute-lock-state): chỉ khi đó mới có đường tới Cài đặt. */
+function isMissingCapital(view: RiskLockView): boolean {
+  return view.status === "UNAVAILABLE" && view.reasons.some((r) => r.includes(MISSING_CAPITAL_REASON));
+}
+
+/** Một việc tiếp theo cho mỗi trạng thái. */
+function NextAction({ view }: { view: RiskLockView }) {
+  if (isMissingCapital(view)) {
+    return (
+      <Link href="/settings" className="lt-bk-lock__action">
+        Đặt vốn ở Cài đặt →
+      </Link>
+    );
+  }
+  let text: string;
+  switch (view.status) {
+    case "UNAVAILABLE":
+      text = "Kiểm tra dữ liệu lệnh rồi tải lại trang. Tạo lệnh mới vẫn khoá cho tới khi tính lại được.";
+      break;
+    case "SOFT_HALT":
+      text =
+        view.softHalt && view.softHalt.unlabeledTrades.length > 0
+          ? "Gán nhãn Tuân thủ cho các lệnh còn thiếu, rồi ghi review bên dưới để mở lại."
+          : "Ghi review bên dưới để mở lại.";
+      break;
+    case "KILL_SWITCH":
+      text = "Nhập lý do và bấm “Mở lại kill switch” bên dưới.";
+      break;
+    case "HARD_CAP":
+      text = "Không mở lại được từ đây: tài khoản học phí đã đóng.";
+      break;
+    default:
+      text = "Không cần làm gì. Có thể bật kill switch bên dưới để tự dừng.";
+  }
+  return <p className="lt-bk-lock__action">{text}</p>;
+}
+
 /**
  * Khoá tạo lệnh tiền thật (ADR 0005) trên màn Sổ lệnh: trạng thái, lý do, số liệu
  * so với ngưỡng, và các thao tác ghi lại được — kill switch, gán nhãn Tuân thủ
@@ -40,6 +90,8 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const [reviewState, reviewAction, reviewing] = useActionState(recordHaltReview, undefined);
   const [labelState, labelAction, labelling] = useActionState(labelClosedTradeDiscipline, undefined);
 
+  const chip = CHIP[view.status];
+
   return (
     <section className="lt-card" aria-labelledby="lt-bk-lock" data-testid="risk-lock-panel">
       <div className="lt-card__head">
@@ -47,20 +99,30 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
           <h2 id="lt-bk-lock" className="lt-card__title">
             Khoá rủi ro
           </h2>
-          <div className="lt-card__sub">{view.summary ?? "Số liệu khoá chưa tính được."}</div>
+          {view.status === "UNAVAILABLE" ? null : (
+            <div className="lt-card__sub">{view.summary ?? "Số liệu khoá chưa tính được."}</div>
+          )}
         </div>
-        <span className={`lt-pill ${view.locked ? "lt-pill--down" : "lt-pill--up"}`}>{view.label}</span>
+        <span className={`lt-pill lt-pill--${chip.tone}`}>
+          <span aria-hidden="true">{chip.glyph}</span>
+          {chip.text}
+        </span>
       </div>
 
-      {view.reasons.length > 0 ? (
-        <div className={`lt-banner${view.hardCap || view.status === "UNAVAILABLE" ? " lt-banner--error" : ""}`} role="status">
-          {view.reasons.map((r) => (
-            <p key={r} style={{ margin: "0 0 4px" }}>
-              {r}
-            </p>
-          ))}
-        </div>
-      ) : null}
+      {/* Lời giải thích xuất hiện đúng một lần; trạng thái luôn có chữ, không chỉ màu. */}
+      <div
+        className={`lt-banner lt-bk-lock__msg${view.hardCap ? " lt-banner--error" : ""}`}
+        role="status"
+        data-status={view.status}
+      >
+        {view.locked ? <p className="lt-bk-lock__lead">Tạo lệnh mới đang khoá.</p> : null}
+        {view.reasons.map((r) => (
+          <p key={r} style={{ margin: "0 0 4px" }}>
+            {r}
+          </p>
+        ))}
+        <NextAction view={view} />
+      </div>
 
       {view.softHalt && !view.hardCap ? (
         <div>

@@ -15,7 +15,7 @@ describe("verdictTokens", () => {
   });
 
   it("rơi về PROBE khi mức không hợp lệ", () => {
-    expect(verdictTokens("KHÔNG_TỒN_TẠI" as never).level).toBe("PROBE");
+    expect(verdictTokens("Không_tồn_tại" as never).level).toBe("PROBE");
   });
 });
 
@@ -55,8 +55,8 @@ describe("applyVerdictToShares", () => {
 
 describe("Gate 1", () => {
   it("ĐẠT xanh · CẢNH BÁO amber · FAIL đỏ", () => {
-    expect(gate1Label("PASS")).toBe("ĐẠT");
-    expect(gate1Label("WARNING")).toBe("CẢNH BÁO");
+    expect(gate1Label("PASS")).toBe("Đạt");
+    expect(gate1Label("WARNING")).toBe("Cảnh báo");
     expect(gate1Label("FAIL")).toBe("FAIL");
     expect(gate1Color("PASS")).toBe("var(--tm-up)");
     expect(gate1Color("WARNING")).toBe("var(--tm-accent)");

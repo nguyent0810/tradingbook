@@ -4,7 +4,7 @@ import {
   fmtPct,
   fmtSigned,
   fmtVndCompact,
-  priceToneVar,
+  valueToneVar,
   semanticTone,
 } from "@/lib/format/vn";
 import { bandPct, resolveExchange, sessionBand, type SessionBand } from "@/lib/market/exchange-rules";
@@ -62,6 +62,11 @@ export type F7ViewModel = {
   /** Đáy Vùng SL — nơi R xấu nhất kết thúc; `null` khi không có gợi ý. */
   stop: number | null;
   candles: F7Candle[];
+  /** Min/max giá (kVND) của khung vẽ; `null` khi không vẽ nến. */
+  priceMin: number | null;
+  priceMax: number | null;
+  /** Ngày `YYYY-MM-DD` của từng nến, cùng thứ tự `candles`. */
+  candleDates: string[];
   /** Đường MA20 theo cùng hệ toạ độ 0..1; điểm chưa đủ dữ liệu là `null`. */
   ma20: (number | null)[];
   /** Dải vùng vào, lấy từ gợi ý. */
@@ -322,25 +327,25 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
 
   const quote: F7QuoteCell[] = [
     {
-      key: "MỞ CỬA",
+      key: "Mở cửa",
       value: fmtNum(last?.open, 2),
       color: semanticTone(last?.open, "var(--tm-text-value)"),
     },
-    { key: "CAO NHẤT", value: fmtNum(last?.high, 2), color: semanticTone(last?.high, "var(--tm-up)") },
-    { key: "THẤP NHẤT", value: fmtNum(last?.low, 2), color: semanticTone(last?.low, "var(--tm-down)") },
-    { key: "THAM CHIẾU", value: fmtNum(ref, 2), color: semanticTone(ref, "var(--tm-ref)") },
+    { key: "Cao nhất", value: fmtNum(last?.high, 2), color: semanticTone(last?.high, "var(--tm-up)") },
+    { key: "Thấp nhất", value: fmtNum(last?.low, 2), color: semanticTone(last?.low, "var(--tm-down)") },
+    { key: "Tham chiếu", value: fmtNum(ref, 2), color: semanticTone(ref, "var(--tm-px-ref)") },
     {
-      key: "TRẦN",
+      key: "Trần",
       value: fmtNum(ceiling, 2),
-      color: semanticTone(ceiling, "var(--tm-ceil)"),
+      color: semanticTone(ceiling, "var(--tm-px-ceil)"),
     },
     {
-      key: "SÀN",
+      key: "Sàn",
       value: fmtNum(floor, 2),
-      color: semanticTone(floor, "var(--tm-floor)"),
+      color: semanticTone(floor, "var(--tm-px-floor)"),
     },
     {
-      key: "KL KHỚP",
+      key: "KL khớp",
       value: last ? fmtNum(last.volume, 0) : GAP,
       color: semanticTone(last?.volume, "var(--tm-text-value)"),
     },
@@ -355,19 +360,19 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       color: input.avgValue20Vnd != null ? "var(--tm-text-value)" : "var(--tm-text-faint)",
     },
     {
-      key: "KHỐI NGOẠI",
+      key: "Khối ngoại",
       value: input.foreignNetVnd != null ? fmtVndCompact(input.foreignNetVnd) : GAP,
       // Ròng bằng 0 là CÂN BẰNG, không phải mua ròng ⇒ vàng tham chiếu.
-      color: priceToneVar(input.foreignNetVnd),
+      color: valueToneVar(input.foreignNetVnd),
     },
     {
       // Ngày của bar đang hiển thị — người đọc phải biết bảng giá này là phiên nào.
-      key: "PHIÊN",
+      key: "Phiên",
       value: last ? last.date.toISOString().slice(0, 10) : GAP,
       color: last ? "var(--tm-text-value)" : "var(--tm-text-faint)",
     },
     {
-      key: "SỨC KHOẺ",
+      key: "Sức khoẻ",
       value: candidate
         ? `${healthShortLabel(candidate.healthLevel)}${
             candidate.healthScore != null ? ` ${fmtNum(candidate.healthScore, 0)}` : ""
@@ -389,7 +394,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     return {
       key: label,
       value: fmtNum(value, 2),
-      status: above == null ? GAP : above ? "TRÊN" : "DƯỚI",
+      status: above == null ? GAP : above ? "Trên" : "Dưới",
       color:
         above == null ? "var(--tm-text-faint)" : above ? "var(--tm-up)" : "var(--tm-down)",
     };
@@ -406,7 +411,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       key: "RSI14",
       value: fmtNum(rsiValue, 1),
       status:
-        rsiValue == null ? GAP : rsiValue >= 70 ? "QUÁ MUA" : rsiValue <= 30 ? "QUÁ BÁN" : "TRUNG TÍNH",
+        rsiValue == null ? GAP : rsiValue >= 70 ? "Quá mua" : rsiValue <= 30 ? "Quá bán" : "Trung tính",
       color:
         rsiValue == null
           ? "var(--tm-text-faint)"
@@ -417,7 +422,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     {
       key: "ATR14",
       value: atr != null ? fmtPct(atr, 1) : GAP,
-      status: atr == null ? GAP : atr <= 4.5 ? "TRONG NGƯỠNG" : "CAO",
+      status: atr == null ? GAP : atr <= 4.5 ? "Trong ngưỡng" : "Cao",
       color:
         atr == null ? "var(--tm-text-faint)" : atr <= 4.5 ? "var(--tm-up)" : "var(--tm-down)",
     },
@@ -428,8 +433,8 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
         input.rs20SpreadPct == null
           ? GAP
           : input.rs20SpreadPct >= 6
-            ? "ĐẠT NGƯỠNG"
-            : "DƯỚI NGƯỠNG",
+            ? "Đạt ngưỡng"
+            : "Dưới ngưỡng",
       color: rsTone(input.rs20SpreadPct),
     },
     {
@@ -437,7 +442,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       value:
         input.volumeRatioMa20 != null ? fmtPct((input.volumeRatioMa20 - 1) * 100, 0) : GAP,
       status:
-        input.volumeRatioMa20 == null ? GAP : input.volumeRatioMa20 < 1 ? "NÉN" : "BUNG",
+        input.volumeRatioMa20 == null ? GAP : input.volumeRatioMa20 < 1 ? "Nén" : "Bung",
       color:
         input.volumeRatioMa20 == null
           ? "var(--tm-text-faint)"
@@ -446,9 +451,9 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
             : "var(--tm-accent)",
     },
     {
-      key: "SỐ PHIÊN NỀN",
+      key: "Số phiên nền",
       value: candidate?.baseSessions != null ? fmtNum(candidate.baseSessions, 0) : GAP,
-      status: candidate?.baseSessions == null ? GAP : candidate.baseSessions >= 8 ? "ĐỦ" : "CHƯA ĐỦ",
+      status: candidate?.baseSessions == null ? GAP : candidate.baseSessions >= 8 ? "Đủ" : "Chưa đủ",
       color:
         candidate?.baseSessions == null
           ? "var(--tm-text-faint)"
@@ -475,6 +480,9 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     zone,
     stop,
     candles: chart?.candles ?? [],
+    priceMin: chart?.priceMin ?? null,
+    priceMax: chart?.priceMax ?? null,
+    candleDates: chart ? bars.map((b) => b.date.toISOString().slice(0, 10)) : [],
     ma20: chart?.ma20 ?? [],
     zoneBand: band,
     stopZoneBand,

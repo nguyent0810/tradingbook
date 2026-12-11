@@ -224,11 +224,15 @@ export function computeRiskLockState(input: RiskLockInput): RiskLockState {
   }
 }
 
+/** Reason when no account capital is set; the Book panel links to Settings on it. */
+export const MISSING_CAPITAL_REASON =
+  "chưa có vốn tài khoản học phí trong Cài đặt (F5) — thiếu vốn nạp để đo drawdown và lỗ tuần.";
+
 function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitch"]): RiskLockState {
   const deposits = input.netDepositsVnd;
   if (deposits == null || !Number.isFinite(deposits) || deposits <= 0) {
     return unavailableState(
-      "chưa có vốn tài khoản học phí trong Cài đặt (F5) — thiếu vốn nạp để đo drawdown và lỗ tuần.",
+      MISSING_CAPITAL_REASON,
       killSwitch,
       input.hardCapRecordedAt
     );

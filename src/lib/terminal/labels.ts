@@ -1,15 +1,15 @@
 import type { SetupHealthLevelValue } from "@/lib/setup-health/types";
 
 /**
- * Nhãn ngắn viết hoa cho giao diện terminal — mật độ cao, ô bảng chỉ đủ chỗ cho
+ * Nhãn ngắn cho giao diện (viết hoa chỉ chữ cái đầu) — mật độ cao, ô bảng chỉ đủ chỗ cho
  * một hai từ. Khác với `trading-display-labels.ts` (nhãn dài, dùng ở prose).
  */
 
 const HEALTH_SHORT: Record<string, string> = {
-  HEALTHY: "TỐT",
-  WARNING: "CẢNH BÁO",
-  AT_RISK: "RỦI RO",
-  DEAD: "HỎNG",
+  HEALTHY: "Tốt",
+  WARNING: "Cảnh báo",
+  AT_RISK: "Rủi ro",
+  DEAD: "Hỏng",
   NO_DATA: "—",
 };
 
@@ -24,7 +24,7 @@ export function healthTone(level: SetupHealthLevelValue | string | null): string
     case "HEALTHY":
       return "var(--tm-up)";
     case "WARNING":
-      return "var(--tm-ref)";
+      return "var(--tm-accent)";
     case "AT_RISK":
       return "var(--tm-accent)";
     case "DEAD":
@@ -34,21 +34,21 @@ export function healthTone(level: SetupHealthLevelValue | string | null): string
   }
 }
 
-/** Màu token theo RS20 so với VNINDEX (ngưỡng đạt của bộ quét là 6). */
+/** Màu token theo RS20 so với VNINDEX: dương xanh, âm đỏ, 0/thiếu xám (cùng `valueToneVar`). */
 export function rsTone(rs20: number | null | undefined): string {
   if (rs20 == null || !Number.isFinite(rs20)) return "var(--tm-text-faint)";
-  if (rs20 >= 6) return "var(--tm-up)";
-  if (rs20 > 0) return "var(--tm-ref)";
-  return "var(--tm-down)";
+  if (rs20 > 0) return "var(--tm-up)";
+  if (rs20 < 0) return "var(--tm-down)";
+  return "var(--tm-text-faint)";
 }
 
 const LIFECYCLE_SHORT: Record<string, string> = {
-  NEW: "MỚI",
-  WATCHING: "THEO DÕI",
-  READY: "SẴN SÀNG",
-  TRIGGERED: "ĐÃ KÍCH HOẠT",
-  INVALIDATED: "MẤT HIỆU LỰC",
-  EXPIRED: "HẾT HẠN",
+  NEW: "Mới",
+  WATCHING: "Theo dõi",
+  READY: "Sẵn sàng",
+  TRIGGERED: "Đã kích hoạt",
+  INVALIDATED: "Mất hiệu lực",
+  EXPIRED: "Hết hạn",
 };
 
 export function lifecycleShortLabel(status: string | null): string {
@@ -82,10 +82,10 @@ export function dataFreshness(live: boolean | null): {
   led: boolean;
   title?: string;
 } {
-  if (live === true) return { label: "TRỰC TIẾP", color: "var(--tm-up)", led: true };
-  if (live === false) return { label: "DỮ LIỆU CŨ", color: "var(--tm-accent)", led: false };
+  if (live === true) return { label: "Trực tiếp", color: "var(--tm-up)", led: true };
+  if (live === false) return { label: "Dữ liệu cũ", color: "var(--tm-accent)", led: false };
   return {
-    label: "ĐỘ TƯƠI —",
+    label: "Độ tươi —",
     color: "var(--tm-text-faint)",
     led: false,
     title: "Thiếu mốc phiên để so — không kết luận được độ tươi.",

@@ -88,7 +88,7 @@ function tech(model: ReturnType<typeof buildF7ViewModel>, key: string) {
 }
 
 describe("biên độ theo sàn", () => {
-  it("HOSE 7% · HNX 10% · UPCOM 15%", () => {
+  it("Hose 7% · hnx 10% · upcom 15%", () => {
     const beforeTransfer = new Date("2026-08-03T03:00:00.000Z");
     expect(priceBandPct("HOSE", beforeTransfer)).toBe(7);
     expect(priceBandPct("hnx", beforeTransfer)).toBe(10);
@@ -140,37 +140,37 @@ describe("bảng giá", () => {
   it("tham chiếu là giá đóng phiên liền trước, trần/sàn theo biên độ sàn", () => {
     const model = buildF7ViewModel(input());
     // Phiên cuối là 25 + 29×0,1 = 27,9; phiên trước là 27,8.
-    expect(quote(model, "THAM CHIẾU")?.value).toBe("27,80");
+    expect(quote(model, "Tham chiếu")?.value).toBe("27,80");
     // Đổi ở #16 (việc còn lại từ #14): trần/sàn nay đi qua `sessionBand`, nên là
     // giá đặt được trên bước giá HOSE (0,05 từ 10.000 tới 50.000 đ). Trần
     // 27,8 × 1,07 = 29,746 làm tròn XUỐNG thành 29,70 (trước là 29,75 chưa làm
     // tròn); sàn 27,8 × 0,93 = 25,854 làm tròn LÊN thành 25,90 (trước là 25,85,
     // một giá nằm dưới sàn thật).
-    expect(quote(model, "TRẦN")?.value).toBe("29,70");
-    expect(quote(model, "SÀN")?.value).toBe("25,90");
+    expect(quote(model, "Trần")?.value).toBe("29,70");
+    expect(quote(model, "Sàn")?.value).toBe("25,90");
   });
 
   it("không biết sàn thì trần/sàn là gap, không tính bừa 7%", () => {
     const model = buildF7ViewModel(input({ exchange: null }));
-    expect(quote(model, "TRẦN")?.value).toBe("—");
-    expect(quote(model, "SÀN")?.value).toBe("—");
+    expect(quote(model, "Trần")?.value).toBe("—");
+    expect(quote(model, "Sàn")?.value).toBe("—");
   });
 
   it("thiếu GTGD 20N và khối ngoại thì hiện — chứ không hiện 0", () => {
     const model = buildF7ViewModel(input({ avgValue20Vnd: null, foreignNetVnd: null }));
     expect(quote(model, "GTGD 20N")?.value).toBe("—");
-    expect(quote(model, "KHỐI NGOẠI")?.value).toBe("—");
+    expect(quote(model, "Khối ngoại")?.value).toBe("—");
   });
 
   it("nêu rõ phiên của bảng giá", () => {
-    expect(quote(buildF7ViewModel(input()), "PHIÊN")?.value).toBe("2026-08-30");
+    expect(quote(buildF7ViewModel(input()), "Phiên")?.value).toBe("2026-08-30");
   });
 });
 
 describe("chỉ báo kỹ thuật", () => {
   it("so giá đóng với từng đường MA và ghi TRÊN / DƯỚI", () => {
     const model = buildF7ViewModel(input());
-    expect(tech(model, "MA20")?.status).toBe("TRÊN");
+    expect(tech(model, "MA20")?.status).toBe("Trên");
   });
 
   it("chưa đủ dữ liệu cho MA200 thì để gap, không rơi về MA ngắn hơn", () => {
@@ -181,7 +181,7 @@ describe("chỉ báo kỹ thuật", () => {
 
   it("RS20 dưới ngưỡng 6 được đánh dấu đúng", () => {
     const model = buildF7ViewModel(input({ rs20SpreadPct: 2.1 }));
-    expect(tech(model, "RS20 vs VNINDEX")?.status).toBe("DƯỚI NGƯỠNG");
+    expect(tech(model, "RS20 vs VNINDEX")?.status).toBe("Dưới ngưỡng");
     expect(tech(model, "RS20 vs VNINDEX")?.value).toBe("+2,1");
   });
 
@@ -191,9 +191,9 @@ describe("chỉ báo kỹ thuật", () => {
   });
 
   it("khối lượng dưới bình quân 20 phiên là NÉN", () => {
-    expect(tech(buildF7ViewModel(input()), "KL vs B/Q 20N")?.status).toBe("NÉN");
+    expect(tech(buildF7ViewModel(input()), "KL vs B/Q 20N")?.status).toBe("Nén");
     expect(tech(buildF7ViewModel(input({ volumeRatioMa20: 1.8 })), "KL vs B/Q 20N")?.status).toBe(
-      "BUNG"
+      "Bung"
     );
   });
 });
@@ -383,21 +383,21 @@ describe("màu bảng giá không nói thay dữ liệu", () => {
     // `SymbolPage` dựng được model với `bars: []` — khi đó ô "—" mà vẫn tô xanh
     // (CAO NHẤT) hay vàng (THAM CHIẾU) là gán ý nghĩa cho chỗ không có dữ liệu.
     const model = buildF7ViewModel(input({ bars: [] }));
-    for (const key of ["MỞ CỬA", "CAO NHẤT", "THẤP NHẤT", "THAM CHIẾU", "KL KHỚP", "GTGD"]) {
+    for (const key of ["Mở cửa", "Cao nhất", "Thấp nhất", "Tham chiếu", "KL khớp", "GTGD"]) {
       const cell = quote(model, key);
       expect(cell?.value, key).toBe("—");
       expect(cell?.color, key).toBe("var(--tm-text-faint)");
     }
   });
 
-  it("khối ngoại ròng bằng 0 là cân bằng (vàng), không phải mua ròng (xanh)", () => {
-    expect(quote(buildF7ViewModel(input({ foreignNetVnd: 0 })), "KHỐI NGOẠI")?.color).toBe(
-      "var(--tm-ref)"
+  it("khối ngoại ròng bằng 0 là cân bằng (trung tính), không phải mua ròng (xanh)", () => {
+    expect(quote(buildF7ViewModel(input({ foreignNetVnd: 0 })), "Khối ngoại")?.color).toBe(
+      "var(--tm-text-faint)"
     );
-    expect(quote(buildF7ViewModel(input({ foreignNetVnd: 5 })), "KHỐI NGOẠI")?.color).toBe(
+    expect(quote(buildF7ViewModel(input({ foreignNetVnd: 5 })), "Khối ngoại")?.color).toBe(
       "var(--tm-up)"
     );
-    expect(quote(buildF7ViewModel(input({ foreignNetVnd: -5 })), "KHỐI NGOẠI")?.color).toBe(
+    expect(quote(buildF7ViewModel(input({ foreignNetVnd: -5 })), "Khối ngoại")?.color).toBe(
       "var(--tm-down)"
     );
   });

@@ -6,7 +6,8 @@ import { SymbolSearch } from "./symbol-search";
 
 /**
  * Khung của giao diện nhẹ: một thanh trên cùng (thương hiệu · 4 mục · tìm mã ·
- * đăng xuất) và vùng nội dung căn giữa. Không băng giá, không dòng lệnh, không
+ * đăng xuất) và vùng nội dung căn giữa. ≤ 640px thanh trên còn một hàng
+ * (thương hiệu · nút tìm), 4 mục thành thanh đáy cố định. Không băng giá, không dòng lệnh, không
  * thanh trạng thái — những thứ đó là của giao diện terminal, các màn chưa
  * chuyển mặc skin sáng qua `light-skin.css`.
  */
@@ -40,10 +41,11 @@ export function LightShell({
           </Suspense>
           <div className="lt-top__end">
             <SymbolSearch />
-            <span title={email} style={{ maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {/* ≤ 640px: email ẩn, Đăng xuất chuyển vào màn Cài đặt (SignOutCard). */}
+            <span className="lt-top__email" title={email}>
               {email}
             </span>
-            <form action={logout}>
+            <form action={logout} className="lt-top__signout">
               <button type="submit" className="lt-btn lt-btn--ghost" data-testid="nav-signout">
                 Đăng xuất
               </button>

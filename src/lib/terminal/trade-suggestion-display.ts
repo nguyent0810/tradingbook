@@ -15,8 +15,8 @@ export type EvidenceStatus = { label: string; href: string };
 
 export const RISK_SEVERITY_TOKENS: Record<RiskSeverity, { rank: number; label: string; color: string }> = {
   high: { rank: 0, label: "CAO", color: "var(--tm-down)" },
-  warn: { rank: 1, label: "CHÚ Ý", color: "var(--tm-accent)" },
-  info: { rank: 2, label: "THÔNG TIN", color: "var(--tm-text-dim)" },
+  warn: { rank: 1, label: "Chú ý", color: "var(--tm-accent)" },
+  info: { rank: 2, label: "Thông tin", color: "var(--tm-text-dim)" },
 };
 
 /** "Chưa kiểm chứng (N/100)"; "N không rõ" when the registry could not be read. */

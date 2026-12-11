@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
+import { logout } from "@/app/actions/auth";
 import { prisma } from "@/lib/prisma";
 import { loadSystemStatus } from "@/lib/terminal/system-status";
 import { GAP, fmtSessionStamp } from "@/lib/format/vn";
@@ -113,6 +114,20 @@ async function SettingsContent() {
                 { k: "Tạo tài khoản", v: user?.createdAt ? fmtSessionStamp(user.createdAt) : GAP },
               ]}
             />
+          </section>
+
+          {/* Chỉ hiện ≤ 640px: thanh trên di động không còn chỗ cho nút Đăng xuất.
+              Máy tính giữ nút ở thanh trên nên thẻ này ẩn. */}
+          <section className="lt-card lt-st-signout" aria-labelledby="lt-st-signout">
+            <h2 id="lt-st-signout" className="lt-card__title">
+              Đăng xuất
+            </h2>
+            <p className="lt-note">Kết thúc phiên trên thiết bị này.</p>
+            <form action={logout}>
+              <button type="submit" className="lt-btn" data-testid="settings-signout">
+                Đăng xuất
+              </button>
+            </form>
           </section>
         </div>
       </div>

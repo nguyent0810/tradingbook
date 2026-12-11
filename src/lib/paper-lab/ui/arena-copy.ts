@@ -23,7 +23,7 @@ export type CioPresentation = {
 const SIGNAL_LABELS: Record<string, string> = {
   gate2_quality_A: "Chất lượng thiết lập hạng A (mẫu hình breakout-pullback mạnh)",
   gate2_quality_B: "Chất lượng thiết lập hạng B (mẫu hình chấp nhận được)",
-  weak_regime: "Chế độ thị trường chung vẫn còn yếu (Gate 1 CẢNH BÁO)",
+  weak_regime: "Chế độ thị trường chung vẫn còn yếu (Gate 1 cảnh báo)",
   llm_unavailable: "LLM không khả dụng — đã áp dụng quy tắc dự phòng",
 };
 
@@ -339,7 +339,7 @@ export function buildRegimeExplanation(input: {
     input.level === "PASS"
       ? "Gate 1 quét thị trường ủng hộ việc chọn lọc chấp nhận rủi ro."
       : input.level === "WARNING"
-        ? "Gate 1 đang ở mức CẢNH BÁO — các agent áp dụng bộ lọc chặt chẽ hơn trước khi giải ngân vốn."
+        ? "Gate 1 đang ở mức cảnh báo — các agent áp dụng bộ lọc chặt chẽ hơn trước khi giải ngân vốn."
         : "Gate 1 ở mức KHÔNG ĐẠT — hầu hết agent trì hoãn vào lệnh mới cho đến khi điều kiện cải thiện.";
 
   return `${input.label} (${conf}). ${trend}, ${vol} và ${breadth} định hình hội đồng hôm nay. ${gate}`;

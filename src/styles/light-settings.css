@@ -156,3 +156,17 @@
   font-weight: 500;
   text-align: right;
 }
+
+/* Đăng xuất trên di động: thanh trên ≤ 640px không còn nút này (xem light.css). */
+.lt-card.lt-st-signout {
+  display: none;
+}
+@media (max-width: 640px) {
+  .lt-card.lt-st-signout {
+    display: flex;
+  }
+  .lt-st-signout .lt-btn {
+    min-height: 44px;
+    align-self: flex-start;
+  }
+}

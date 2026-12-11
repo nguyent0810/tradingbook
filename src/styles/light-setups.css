@@ -68,3 +68,9 @@
     display: none;
   }
 }
+.lt-su-reason {
+  color: var(--lt-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

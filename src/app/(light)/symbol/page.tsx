@@ -12,7 +12,7 @@ export default function SymbolIndexPage() {
       </div>
       <section className="lt-card">
         <p className="lt-lead">
-          Gõ mã 3–4 chữ cái vào ô “Tìm mã…” trên thanh đầu trang rồi Enter, hoặc bấm vào một mã ở màn Hôm nay hay Thiết lập.
+          Gõ mã 3–4 chữ cái vào ô “Tìm mã…” trên thanh đầu trang (trên điện thoại: bấm biểu tượng kính lúp) rồi Enter, hoặc bấm vào một mã ở màn Hôm nay hay Thiết lập.
         </p>
       </section>
     </div>

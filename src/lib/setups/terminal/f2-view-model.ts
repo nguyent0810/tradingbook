@@ -4,6 +4,7 @@ import type { Gate2ClosestSymbolRow } from "@/lib/scanner/gate2-scan-diagnostics
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import { computeClosestExecutionStatus } from "@/lib/scanner/closest-execution-metrics";
 import { displayNearMissDiagnosticStatus } from "@/lib/trading-display-labels";
+import { formatScannerReasonShort } from "@/lib/dashboard/v3-user-copy";
 import { verdictTokens } from "@/lib/terminal/verdict-tokens";
 import { fmtSessionDate, semanticTone } from "@/lib/format/vn";
 import { healthShortLabel, healthTone, rsTone } from "@/lib/terminal/labels";
@@ -161,7 +162,7 @@ export type F2ViewModel = {
 const NEAR_MISS_COLOR: Record<string, string> = {
   READY: "var(--tm-floor)",
   WAIT: "var(--tm-accent)",
-  INVALID: "var(--tm-ceil)",
+  INVALID: "var(--tm-down)",
 };
 
 function finite(value: number | null | undefined): number | null {
@@ -269,17 +270,17 @@ function buildKpis(
 
   return [
     {
-      key: "VÙNG VÀO",
+      key: "Vùng vào",
       value: s ? `${num(s.entryZone.low, 2)}–${num(s.entryZone.high, 2)}` : "—",
       color: s ? "var(--tm-up)" : FAINT,
     },
     {
-      key: "VÙNG SL",
+      key: "Vùng SL",
       value: s ? `${num(s.stopZone.low, 2)}–${num(s.stopZone.high, 2)}` : "—",
       color: s ? "var(--tm-down-soft)" : FAINT,
     },
     {
-      key: "MỐC 2R",
+      key: "Mốc 2R",
       value: twoR ? num(twoR.price, 2) : "—",
       color: twoR ? (twoR.resistanceBelow ? "var(--tm-accent)" : "var(--tm-up-soft)") : FAINT,
     },
@@ -294,7 +295,7 @@ function buildKpis(
       color: rsTone(rs20),
     },
     {
-      key: "SỨC KHOẺ",
+      key: "Sức khoẻ",
       value: `${healthShortLabel(candidate.healthLevel)} ${num(candidate.healthScore, 0)}`,
       color: healthTone(candidate.healthLevel),
     },
@@ -304,7 +305,7 @@ function buildKpis(
       color: advVnd != null ? "var(--tm-text-value)" : FAINT,
     },
     {
-      key: "GIÁ ĐÓNG",
+      key: "Giá đóng",
       value: num(candidate.close, 2),
       color: semanticTone(candidate.close, "var(--tm-text-value)"),
     },
@@ -377,7 +378,7 @@ function buildSizing(
       // Sau hệ số hạng (B = một nửa): đúng mức rủi ro mà size được tính trên đó.
       key: "Rủi ro mỗi lệnh",
       value: `${pct(size.riskPerTradePct * 100, 2)} · ${fmtVndShort(size.riskBudgetVnd)}`,
-      color: "var(--tm-accent)",
+      color: "var(--tm-text-value)",
     },
     {
       key: "Rủi ro / cp",
@@ -409,7 +410,7 @@ function buildSizing(
       color: size.bindingCap ? "var(--tm-ref)" : "var(--tm-text-value)",
     },
     { key: "Lỗ xấu nhất", value: fmtVndShort(size.worstCaseLossVnd), color: "var(--tm-down-soft)" },
-    { key: "Rủi ro lệnh", value: `${pct(size.tradeRiskPct, 2)} vốn`, color: "var(--tm-accent)" },
+    { key: "Rủi ro lệnh", value: `${pct(size.tradeRiskPct, 2)} vốn`, color: "var(--tm-text-value)" },
     {
       key: "Tổng rủi ro mở",
       // Một lệnh mở chưa có stop: tổng chỉ là phần đã biết, con số thật từ đó trở lên.
@@ -466,7 +467,7 @@ function buildGate2Rows(
   const rows: F2Gate2Row[] = describeSetupReasons(reasonLines).map((reason) => ({
     mark: "✓" as const,
     label: reason.text,
-    value: "ĐẠT",
+    value: "Đạt",
     color: "var(--tm-up)",
   }));
 
@@ -474,7 +475,7 @@ function buildGate2Rows(
     rows.push({
       mark: "!",
       label: line,
-      value: "CẢNH BÁO",
+      value: "Cảnh báo",
       color: "var(--tm-accent)",
     });
   }
@@ -526,16 +527,16 @@ export function buildF2ViewModel(input: F2ViewModelInput): F2ViewModel {
   });
 
   const funnel: F2FunnelCell[] = [
-    funnelStage("VŨ TRỤ ĐÃ QUÉT", input.funnel.universeScanned, "mã / phiên", "var(--tm-floor)"),
-    funnelStage("LỌC TRẠNG THÁI", input.funnel.statusFilterPassed, "còn lại", "var(--tm-floor)"),
+    funnelStage("Vũ trụ đã quét", input.funnel.universeScanned, "mã / phiên", "var(--tm-floor)"),
+    funnelStage("Lọc trạng thái", input.funnel.statusFilterPassed, "còn lại", "var(--tm-floor)"),
     funnelStage(
-      "KHẢ NĂNG GIAO DỊCH",
+      "Khả năng giao dịch",
       input.funnel.tradabilityPassed,
       "sau thanh khoản",
       "var(--tm-ceil)"
     ),
-    funnelStage("SUÝT ĐẠT", nearMissCount, "chờ điều kiện", "var(--tm-accent)"),
-    funnelStage("ĐẠT CỔNG 2", input.funnel.qualifiedTotal, "hạng A/B", "var(--tm-up)"),
+    funnelStage("Suýt đạt", nearMissCount, "chờ điều kiện", "var(--tm-accent)"),
+    funnelStage("Đạt cổng 2", input.funnel.qualifiedTotal, "hạng A/B", "var(--tm-up)"),
   ];
 
   const details: Record<string, F2Detail> = {};
@@ -597,7 +598,7 @@ export function buildF2ViewModel(input: F2ViewModelInput): F2ViewModel {
 
   const rsWatch: F2NearMissRow[] = input.rsWatchRows.map((row) => ({
     symbol: row.symbol,
-    status: row.topRejectionReason,
+    status: formatScannerReasonShort(row.topRejectionReason),
     statusColor: "var(--tm-ceil)",
     rs20: finite(row.rs20SpreadPct),
     rsColor: rsTone(row.rs20SpreadPct),

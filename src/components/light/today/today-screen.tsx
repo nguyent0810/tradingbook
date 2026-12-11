@@ -8,7 +8,8 @@ import type {
   F1SetupRow,
   F1ViewModel,
 } from "@/lib/dashboard/terminal/f1-view-model";
-import { GAP, fmtNum, fmtPct, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
+import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
 
@@ -48,7 +49,7 @@ function Price({ value, digits = 2 }: { value: number | null; digits?: number })
 
 function Change({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value) }}>
       {fmtPctSigned(value)}
     </span>
   );
@@ -72,6 +73,9 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
   const { verdict, index } = model;
   const pillClass = verdict.untrusted ? "lt-pill" : (LEVEL_PILL[verdict.level] ?? "lt-pill");
   const universe = model.funnel[0]?.value ?? null;
+  // Nhãn trạng thái chỉ có nghĩa khi các dòng khác nhau; giống nhau ở mọi dòng
+  // thì là nhiễu và chiếm chỗ của giá trên điện thoại.
+  const showWatchState = new Set(model.watch.map((w) => w.state)).size > 1;
   const lastFunnel = model.funnel[model.funnel.length - 1] ?? null;
 
   return (
@@ -228,7 +232,6 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
                   <span className="lt-item__sym">{row.symbol}</span>
                   <span className="lt-item__main">
                     <span style={{ color: row.statusColor }}>{row.status}</span>
-                    <div className="lt-item__note">Chờ: {row.waitFor}</div>
                   </span>
                   <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
                     {row.distancePct == null ? GAP : `cách vùng ${fmtPct(row.distancePct)}`}
@@ -255,13 +258,21 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
             <ul className="lt-list">
               {model.watch.map((w) => (
                 <li key={w.symbol} className="lt-item">
-                  <Link href={symbolHref(w.symbol)} style={{ display: "grid", gridTemplateColumns: "72px minmax(0,1fr) auto 18px", gap: 12, alignItems: "center", padding: "12px 24px", color: "inherit", textDecoration: "none" }}>
+                  <Link href={symbolHref(w.symbol)} className={`lt-watch-row${showWatchState ? " lt-watch-row--state" : ""}`}>
                     <span className="lt-item__sym">{w.symbol}</span>
-                    <span className="lt-item__main" style={{ color: w.stateColor }}>
-                      {w.state}
-                    </span>
-                    <span className="lt-item__end">
-                      <Price value={w.close} /> <Change value={w.changePct} />
+                    {showWatchState ? (
+                      <span className="lt-item__main" style={{ color: w.stateColor }}>
+                        {w.state}
+                      </span>
+                    ) : null}
+                    <span className="lt-item__end lt-watch-row__price">
+                      <Price value={w.close} />
+                      {w.changePct != null ? (
+                        <>
+                          {" "}
+                          <Change value={w.changePct} />
+                        </>
+                      ) : null}
                     </span>
                     <Chevron />
                   </Link>
@@ -297,7 +308,7 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
               Chi tiết bộ quét
             </h2>
             <span className="lt-more lt-num">
-              {model.funnel.map((f) => fmtNum(f.value, 0)).join(" → ") || GAP} · xem →
+              {formatFunnelSummary(model.funnel, (n) => fmtNum(n, 0)) || GAP} · xem →
             </span>
           </div>
         </button>
@@ -359,7 +370,7 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
         {index.error ? <div className="lt-banner lt-banner--error"><code>{index.error}</code></div> : null}
       </Drawer>
 
-      <Drawer open={open?.kind === "scan"} title="Chi tiết bộ quét" subtitle={model.scanRunId ? `Lần quét ${model.scanRunId}` : "Chưa có lần quét"} onClose={close}>
+      <Drawer open={open?.kind === "scan"} title="Chi tiết bộ quét" subtitle={model.scanRunId ? "Lần quét gần nhất" : "Chưa có lần quét"} onClose={close}>
         <div>
           <h3 className="lt-section-title">Phễu</h3>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
