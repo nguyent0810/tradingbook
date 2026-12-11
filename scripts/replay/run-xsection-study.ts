@@ -112,6 +112,14 @@ function gitSha(): string | null {
   }
 }
 
+function treeClean(): boolean | null {
+  try {
+    return execSync("git status --porcelain --untracked-files=no", { encoding: "utf8" }).trim() === "";
+  } catch {
+    return null;
+  }
+}
+
 function analyse(): void {
   const { symbols, indexBars, meta } = readCache();
   const t0 = Date.now();
@@ -128,7 +136,7 @@ function analyse(): void {
       {
         preregistration: "docs/trading/replay/XSECTION-PREREGISTRATION.md",
         units: "fractions (0.01 = 1%); excess = net portfolio return minus benchmark return, per holding month",
-        run: { commit: gitSha(), computedAt: new Date().toISOString(), sources: SOURCES, ...meta },
+        run: { commit: gitSha(), workingTreeClean: treeClean(), indexMaxDate: indexBars.length ? indexBars[indexBars.length - 1]!.date : null, computedAt: new Date().toISOString(), sources: SOURCES, ...meta },
         bootstrap: {
           resamples: BOOTSTRAP_RESAMPLES,
           seed: BOOTSTRAP_SEED,

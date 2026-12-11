@@ -36,6 +36,9 @@
  *    still evaluate true arithmetically, but the verdict is NO EDGE through P1/P2/P3.
  *  - [§6] H-A: starts in cash; a first ON month pays 0.20%; 0.20% per switch; state at T,
  *    unavailable index data => OFF (as in the ranking module). Description only.
+ *  - [§3] A not-entered or [e, x]-excluded symbol never enters the drifted weights (it was
+ *    never bought), so re-selecting it next month pays a full buy and dropping it pays no sell.
+ *    The literal "drifts at 0%" reading would differ by at most 0.002/k per event.
  *  - [§7] The poison-test and constants-import integrity checks are test-level; here only
  *    duplicate (symbol, date) bars are counted and force DATA NO-GO.
  */
@@ -46,9 +49,10 @@ import {
   type XSectionIndexBar,
   type XSectionRankingResult,
 } from "./xsection-ranking";
+import { ROUND_TRIP_FEE_FRAC } from "../scanner/stop-feasibility";
 
-/** §3: 0.40% round trip, i.e. 0.20% per side. */
-export const ROUND_TRIP_FEE_FRAC = 0.004;
+/** §3: 0.40% round trip, i.e. 0.20% per side — the repo-wide constant, imported not copied. */
+export { ROUND_TRIP_FEE_FRAC };
 export const FEE_PER_SIDE = ROUND_TRIP_FEE_FRAC / 2;
 /** §5 */
 export const BOOTSTRAP_RESAMPLES = 20_000;

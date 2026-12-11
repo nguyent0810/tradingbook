@@ -343,3 +343,26 @@ describe("xsection ranking: look-ahead poison", () => {
     expect(r.exclusions.find((e) => e.ticker === "LAT")?.reason).toBe("no_bar_at_T");
   });
 });
+
+// §7 integrity check: the §2 floors come from tradability-constants.ts and are never copied.
+describe("§7 constants are imported, not redefined", () => {
+  it("ranking and portfolio modules import the shared constants and redefine none of them", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ranking = readFileSync("src/lib/research/xsection-ranking.ts", "utf8");
+    const portfolio = readFileSync("src/lib/research/xsection-portfolio.ts", "utf8");
+    expect(ranking).toMatch(/from "\.\.\/scanner\/tradability-constants"/);
+    for (const name of [
+      "TRADABILITY_MAX_CALENDAR_GAP_DAYS",
+      "TRADABILITY_MIN_AVG_VALUE_VND_20",
+      "TRADABILITY_MIN_AVG_VOLUME_20",
+      "TRADABILITY_MIN_CLOSE_VND",
+      "TRADABILITY_ROLLING_DAYS",
+    ]) {
+      for (const src of [ranking, portfolio]) {
+        expect(src).not.toMatch(new RegExp(`(const|let|var)\\s+${name}\\b`));
+      }
+    }
+    expect(portfolio).toMatch(/import \{ ROUND_TRIP_FEE_FRAC \} from "\.\.\/scanner\/stop-feasibility"/);
+    expect(portfolio).not.toMatch(/const\s+ROUND_TRIP_FEE_FRAC\b/);
+  });
+});
