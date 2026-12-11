@@ -114,7 +114,7 @@ describe("suggestionSizingInput", () => {
         riskPerTradePct: 0.01,
         maxPerTradeExposurePct: 0.2,
         maxPortfolioExposurePct: 0.7,
-        liquidityCapPct: 0.1,
+        liquidityCapPct: 0.02,
         currentExposureVnd: 31_500_000,
         openTrades: trades,
         verdictLevel: "PROBE",

@@ -99,3 +99,6 @@ local.env
 # `scripts/replay/run-early-leadership-study.ts`, chạy lại là có, nên không cần
 # version. Đã gỡ khỏi lịch sử ngày 2026-08-26.
 /docs/trading/replay/leadership/observations.ndjson
+
+# --- Cache bar thô của nghiên cứu xsection (sinh lại được, hàng chục MB, không đưa vào git) ---
+/docs/trading/replay/xsection/cache/

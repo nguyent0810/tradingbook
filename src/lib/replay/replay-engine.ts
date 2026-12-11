@@ -99,6 +99,12 @@ export type ReplayOptions = {
    * which is how a "sensitivity check" quietly becomes a fit.
    */
   stopFloorAtrMultiple?: number;
+  /**
+   * Surface every valid Gate 2 candidate (Tier A and B) whatever Gate 1 says.
+   * For studies that apply an alternative market filter afterwards to the same
+   * population. `gate1Level` is still recorded on each signal. Off by default.
+   */
+  surfaceAllCandidates?: boolean;
 };
 
 export type ReplayRunResult = {
@@ -372,8 +378,13 @@ export function runReplay(params: {
 
     // ---- Gate 1 surfacing rule, from production's single source of truth ----
     const rule = deriveGate1SurfacingRule(gate1Level);
-    const kept =
-      rule === "none" ? [] : rule === "tier-a-only" ? candidates.filter((c) => c.quality === "A") : candidates;
+    const kept = opts.surfaceAllCandidates
+      ? candidates
+      : rule === "none"
+        ? []
+        : rule === "tier-a-only"
+          ? candidates.filter((c) => c.quality === "A")
+          : candidates;
 
     if (kept.length === 0) {
       guardViolations += guard.violations.length;

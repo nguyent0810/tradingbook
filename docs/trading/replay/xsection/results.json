@@ -1,0 +1,8243 @@
+{
+ "preregistration": "docs/trading/replay/XSECTION-PREREGISTRATION.md",
+ "units": "fractions (0.01 = 1%); excess = net portfolio return minus benchmark return, per holding month",
+ "run": {
+  "commit": "f5e783fbc4dd2ce6080edc2a827dbc7ee7311ec5",
+  "workingTreeClean": true,
+  "indexMaxDate": "2026-12-11",
+  "computedAt": "2026-12-11T03:45:03.854Z",
+  "sources": [
+   "vnstock:VCI",
+   "vndirect:dchart",
+   "dnse:entrade"
+  ],
+  "maxBarDate": "2026-12-11",
+  "stockBarRows": 732699,
+  "indexBarRows": 4158,
+  "loadedAt": "2026-12-11T03:44:05.744Z"
+ },
+ "bootstrap": {
+  "resamples": 20000,
+  "seed": 20261211,
+  "ci": "97.5% two-sided percentile, quarter-cluster"
+ },
+ "calendar": [
+  {
+   "holdingMonth": "2015-01",
+   "T": "2014-12-31",
+   "e": "2015-01-05",
+   "x": "2015-02-02"
+  },
+  {
+   "holdingMonth": "2015-02",
+   "T": "2015-01-30",
+   "e": "2015-02-02",
+   "x": "2015-03-02"
+  },
+  {
+   "holdingMonth": "2015-03",
+   "T": "2015-02-27",
+   "e": "2015-03-02",
+   "x": "2015-04-01"
+  },
+  {
+   "holdingMonth": "2015-04",
+   "T": "2015-03-31",
+   "e": "2015-04-01",
+   "x": "2015-05-04"
+  },
+  {
+   "holdingMonth": "2015-05",
+   "T": "2015-04-27",
+   "e": "2015-05-04",
+   "x": "2015-06-01"
+  },
+  {
+   "holdingMonth": "2015-06",
+   "T": "2015-05-29",
+   "e": "2015-06-01",
+   "x": "2015-07-01"
+  },
+  {
+   "holdingMonth": "2015-07",
+   "T": "2015-06-30",
+   "e": "2015-07-01",
+   "x": "2015-08-03"
+  },
+  {
+   "holdingMonth": "2015-08",
+   "T": "2015-07-31",
+   "e": "2015-08-03",
+   "x": "2015-09-01"
+  },
+  {
+   "holdingMonth": "2015-09",
+   "T": "2015-08-31",
+   "e": "2015-09-01",
+   "x": "2015-10-01"
+  },
+  {
+   "holdingMonth": "2015-10",
+   "T": "2015-09-30",
+   "e": "2015-10-01",
+   "x": "2015-11-02"
+  },
+  {
+   "holdingMonth": "2015-11",
+   "T": "2015-10-30",
+   "e": "2015-11-02",
+   "x": "2015-12-01"
+  },
+  {
+   "holdingMonth": "2015-12",
+   "T": "2015-11-30",
+   "e": "2015-12-01",
+   "x": "2016-01-04"
+  },
+  {
+   "holdingMonth": "2016-01",
+   "T": "2015-12-31",
+   "e": "2016-01-04",
+   "x": "2016-02-01"
+  },
+  {
+   "holdingMonth": "2016-02",
+   "T": "2016-01-29",
+   "e": "2016-02-01",
+   "x": "2016-03-01"
+  },
+  {
+   "holdingMonth": "2016-03",
+   "T": "2016-02-29",
+   "e": "2016-03-01",
+   "x": "2016-04-01"
+  },
+  {
+   "holdingMonth": "2016-04",
+   "T": "2016-03-31",
+   "e": "2016-04-01",
+   "x": "2016-05-04"
+  },
+  {
+   "holdingMonth": "2016-05",
+   "T": "2016-04-29",
+   "e": "2016-05-04",
+   "x": "2016-06-01"
+  },
+  {
+   "holdingMonth": "2016-06",
+   "T": "2016-05-31",
+   "e": "2016-06-01",
+   "x": "2016-07-01"
+  },
+  {
+   "holdingMonth": "2016-07",
+   "T": "2016-06-30",
+   "e": "2016-07-01",
+   "x": "2016-08-01"
+  },
+  {
+   "holdingMonth": "2016-08",
+   "T": "2016-07-29",
+   "e": "2016-08-01",
+   "x": "2016-09-01"
+  },
+  {
+   "holdingMonth": "2016-09",
+   "T": "2016-08-31",
+   "e": "2016-09-01",
+   "x": "2016-10-03"
+  },
+  {
+   "holdingMonth": "2016-10",
+   "T": "2016-09-30",
+   "e": "2016-10-03",
+   "x": "2016-11-01"
+  },
+  {
+   "holdingMonth": "2016-11",
+   "T": "2016-10-31",
+   "e": "2016-11-01",
+   "x": "2016-12-01"
+  },
+  {
+   "holdingMonth": "2016-12",
+   "T": "2016-11-30",
+   "e": "2016-12-01",
+   "x": "2017-01-03"
+  },
+  {
+   "holdingMonth": "2017-01",
+   "T": "2016-12-30",
+   "e": "2017-01-03",
+   "x": "2017-02-02"
+  },
+  {
+   "holdingMonth": "2017-02",
+   "T": "2017-01-25",
+   "e": "2017-02-02",
+   "x": "2017-03-01"
+  },
+  {
+   "holdingMonth": "2017-03",
+   "T": "2017-02-28",
+   "e": "2017-03-01",
+   "x": "2017-04-03"
+  },
+  {
+   "holdingMonth": "2017-04",
+   "T": "2017-03-31",
+   "e": "2017-04-03",
+   "x": "2017-05-03"
+  },
+  {
+   "holdingMonth": "2017-05",
+   "T": "2017-04-28",
+   "e": "2017-05-03",
+   "x": "2017-06-01"
+  },
+  {
+   "holdingMonth": "2017-06",
+   "T": "2017-05-31",
+   "e": "2017-06-01",
+   "x": "2017-07-03"
+  },
+  {
+   "holdingMonth": "2017-07",
+   "T": "2017-06-30",
+   "e": "2017-07-03",
+   "x": "2017-08-01"
+  },
+  {
+   "holdingMonth": "2017-08",
+   "T": "2017-07-31",
+   "e": "2017-08-01",
+   "x": "2017-09-01"
+  },
+  {
+   "holdingMonth": "2017-09",
+   "T": "2017-08-31",
+   "e": "2017-09-01",
+   "x": "2017-10-02"
+  },
+  {
+   "holdingMonth": "2017-10",
+   "T": "2017-09-29",
+   "e": "2017-10-02",
+   "x": "2017-11-01"
+  },
+  {
+   "holdingMonth": "2017-11",
+   "T": "2017-10-31",
+   "e": "2017-11-01",
+   "x": "2017-12-01"
+  },
+  {
+   "holdingMonth": "2017-12",
+   "T": "2017-11-30",
+   "e": "2017-12-01",
+   "x": "2018-01-02"
+  },
+  {
+   "holdingMonth": "2018-01",
+   "T": "2017-12-29",
+   "e": "2018-01-02",
+   "x": "2018-02-01"
+  },
+  {
+   "holdingMonth": "2018-02",
+   "T": "2018-01-31",
+   "e": "2018-02-01",
+   "x": "2018-03-01"
+  },
+  {
+   "holdingMonth": "2018-03",
+   "T": "2018-02-28",
+   "e": "2018-03-01",
+   "x": "2018-04-02"
+  },
+  {
+   "holdingMonth": "2018-04",
+   "T": "2018-03-30",
+   "e": "2018-04-02",
+   "x": "2018-05-02"
+  },
+  {
+   "holdingMonth": "2018-05",
+   "T": "2018-04-27",
+   "e": "2018-05-02",
+   "x": "2018-06-01"
+  },
+  {
+   "holdingMonth": "2018-06",
+   "T": "2018-05-31",
+   "e": "2018-06-01",
+   "x": "2018-07-02"
+  },
+  {
+   "holdingMonth": "2018-07",
+   "T": "2018-06-29",
+   "e": "2018-07-02",
+   "x": "2018-08-01"
+  },
+  {
+   "holdingMonth": "2018-08",
+   "T": "2018-07-31",
+   "e": "2018-08-01",
+   "x": "2018-09-04"
+  },
+  {
+   "holdingMonth": "2018-09",
+   "T": "2018-08-31",
+   "e": "2018-09-04",
+   "x": "2018-10-01"
+  },
+  {
+   "holdingMonth": "2018-10",
+   "T": "2018-09-28",
+   "e": "2018-10-01",
+   "x": "2018-11-01"
+  },
+  {
+   "holdingMonth": "2018-11",
+   "T": "2018-10-31",
+   "e": "2018-11-01",
+   "x": "2018-12-03"
+  },
+  {
+   "holdingMonth": "2018-12",
+   "T": "2018-11-30",
+   "e": "2018-12-03",
+   "x": "2019-01-02"
+  },
+  {
+   "holdingMonth": "2019-01",
+   "T": "2018-12-28",
+   "e": "2019-01-02",
+   "x": "2019-02-01"
+  },
+  {
+   "holdingMonth": "2019-02",
+   "T": "2019-01-31",
+   "e": "2019-02-01",
+   "x": "2019-03-01"
+  },
+  {
+   "holdingMonth": "2019-03",
+   "T": "2019-02-28",
+   "e": "2019-03-01",
+   "x": "2019-04-01"
+  },
+  {
+   "holdingMonth": "2019-04",
+   "T": "2019-03-29",
+   "e": "2019-04-01",
+   "x": "2019-05-02"
+  },
+  {
+   "holdingMonth": "2019-05",
+   "T": "2019-04-26",
+   "e": "2019-05-02",
+   "x": "2019-06-03"
+  },
+  {
+   "holdingMonth": "2019-06",
+   "T": "2019-05-31",
+   "e": "2019-06-03",
+   "x": "2019-07-01"
+  },
+  {
+   "holdingMonth": "2019-07",
+   "T": "2019-06-28",
+   "e": "2019-07-01",
+   "x": "2019-08-01"
+  },
+  {
+   "holdingMonth": "2019-08",
+   "T": "2019-07-31",
+   "e": "2019-08-01",
+   "x": "2019-09-03"
+  },
+  {
+   "holdingMonth": "2019-09",
+   "T": "2019-08-30",
+   "e": "2019-09-03",
+   "x": "2019-10-01"
+  },
+  {
+   "holdingMonth": "2019-10",
+   "T": "2019-09-30",
+   "e": "2019-10-01",
+   "x": "2019-11-01"
+  },
+  {
+   "holdingMonth": "2019-11",
+   "T": "2019-10-31",
+   "e": "2019-11-01",
+   "x": "2019-12-02"
+  },
+  {
+   "holdingMonth": "2019-12",
+   "T": "2019-11-29",
+   "e": "2019-12-02",
+   "x": "2020-01-02"
+  },
+  {
+   "holdingMonth": "2020-01",
+   "T": "2019-12-31",
+   "e": "2020-01-02",
+   "x": "2020-02-03"
+  },
+  {
+   "holdingMonth": "2020-02",
+   "T": "2020-01-31",
+   "e": "2020-02-03",
+   "x": "2020-03-02"
+  },
+  {
+   "holdingMonth": "2020-03",
+   "T": "2020-02-28",
+   "e": "2020-03-02",
+   "x": "2020-04-01"
+  },
+  {
+   "holdingMonth": "2020-04",
+   "T": "2020-03-31",
+   "e": "2020-04-01",
+   "x": "2020-05-04"
+  },
+  {
+   "holdingMonth": "2020-05",
+   "T": "2020-04-29",
+   "e": "2020-05-04",
+   "x": "2020-06-01"
+  },
+  {
+   "holdingMonth": "2020-06",
+   "T": "2020-05-29",
+   "e": "2020-06-01",
+   "x": "2020-07-01"
+  },
+  {
+   "holdingMonth": "2020-07",
+   "T": "2020-06-30",
+   "e": "2020-07-01",
+   "x": "2020-08-03"
+  },
+  {
+   "holdingMonth": "2020-08",
+   "T": "2020-07-31",
+   "e": "2020-08-03",
+   "x": "2020-09-01"
+  },
+  {
+   "holdingMonth": "2020-09",
+   "T": "2020-08-31",
+   "e": "2020-09-01",
+   "x": "2020-10-01"
+  },
+  {
+   "holdingMonth": "2020-10",
+   "T": "2020-09-30",
+   "e": "2020-10-01",
+   "x": "2020-11-02"
+  },
+  {
+   "holdingMonth": "2020-11",
+   "T": "2020-10-30",
+   "e": "2020-11-02",
+   "x": "2020-12-01"
+  },
+  {
+   "holdingMonth": "2020-12",
+   "T": "2020-11-30",
+   "e": "2020-12-01",
+   "x": "2021-01-04"
+  },
+  {
+   "holdingMonth": "2021-01",
+   "T": "2020-12-31",
+   "e": "2021-01-04",
+   "x": "2021-02-01"
+  },
+  {
+   "holdingMonth": "2021-02",
+   "T": "2021-01-29",
+   "e": "2021-02-01",
+   "x": "2021-03-01"
+  },
+  {
+   "holdingMonth": "2021-03",
+   "T": "2021-02-26",
+   "e": "2021-03-01",
+   "x": "2021-04-01"
+  },
+  {
+   "holdingMonth": "2021-04",
+   "T": "2021-03-31",
+   "e": "2021-04-01",
+   "x": "2021-05-04"
+  },
+  {
+   "holdingMonth": "2021-05",
+   "T": "2021-04-29",
+   "e": "2021-05-04",
+   "x": "2021-06-01"
+  },
+  {
+   "holdingMonth": "2021-06",
+   "T": "2021-05-31",
+   "e": "2021-06-01",
+   "x": "2021-07-01"
+  },
+  {
+   "holdingMonth": "2021-07",
+   "T": "2021-06-30",
+   "e": "2021-07-01",
+   "x": "2021-08-02"
+  },
+  {
+   "holdingMonth": "2021-08",
+   "T": "2021-07-30",
+   "e": "2021-08-02",
+   "x": "2021-09-01"
+  },
+  {
+   "holdingMonth": "2021-09",
+   "T": "2021-08-31",
+   "e": "2021-09-01",
+   "x": "2021-10-01"
+  },
+  {
+   "holdingMonth": "2021-10",
+   "T": "2021-09-30",
+   "e": "2021-10-01",
+   "x": "2021-11-01"
+  },
+  {
+   "holdingMonth": "2021-11",
+   "T": "2021-10-29",
+   "e": "2021-11-01",
+   "x": "2021-12-01"
+  },
+  {
+   "holdingMonth": "2021-12",
+   "T": "2021-11-30",
+   "e": "2021-12-01",
+   "x": "2022-01-04"
+  },
+  {
+   "holdingMonth": "2022-01",
+   "T": "2021-12-31",
+   "e": "2022-01-04",
+   "x": "2022-02-07"
+  },
+  {
+   "holdingMonth": "2022-02",
+   "T": "2022-01-28",
+   "e": "2022-02-07",
+   "x": "2022-03-01"
+  },
+  {
+   "holdingMonth": "2022-03",
+   "T": "2022-02-28",
+   "e": "2022-03-01",
+   "x": "2022-04-01"
+  },
+  {
+   "holdingMonth": "2022-04",
+   "T": "2022-03-31",
+   "e": "2022-04-01",
+   "x": "2022-05-04"
+  },
+  {
+   "holdingMonth": "2022-05",
+   "T": "2022-04-29",
+   "e": "2022-05-04",
+   "x": "2022-06-01"
+  },
+  {
+   "holdingMonth": "2022-06",
+   "T": "2022-05-31",
+   "e": "2022-06-01",
+   "x": "2022-07-01"
+  },
+  {
+   "holdingMonth": "2022-07",
+   "T": "2022-06-30",
+   "e": "2022-07-01",
+   "x": "2022-08-01"
+  },
+  {
+   "holdingMonth": "2022-08",
+   "T": "2022-07-29",
+   "e": "2022-08-01",
+   "x": "2022-09-05"
+  },
+  {
+   "holdingMonth": "2022-09",
+   "T": "2022-08-31",
+   "e": "2022-09-05",
+   "x": "2022-10-03"
+  },
+  {
+   "holdingMonth": "2022-10",
+   "T": "2022-09-30",
+   "e": "2022-10-03",
+   "x": "2022-11-01"
+  },
+  {
+   "holdingMonth": "2022-11",
+   "T": "2022-10-31",
+   "e": "2022-11-01",
+   "x": "2022-12-01"
+  },
+  {
+   "holdingMonth": "2022-12",
+   "T": "2022-11-30",
+   "e": "2022-12-01",
+   "x": "2023-01-03"
+  },
+  {
+   "holdingMonth": "2023-01",
+   "T": "2022-12-30",
+   "e": "2023-01-03",
+   "x": "2023-02-01"
+  },
+  {
+   "holdingMonth": "2023-02",
+   "T": "2023-01-31",
+   "e": "2023-02-01",
+   "x": "2023-03-01"
+  },
+  {
+   "holdingMonth": "2023-03",
+   "T": "2023-02-28",
+   "e": "2023-03-01",
+   "x": "2023-04-03"
+  },
+  {
+   "holdingMonth": "2023-04",
+   "T": "2023-03-31",
+   "e": "2023-04-03",
+   "x": "2023-05-04"
+  },
+  {
+   "holdingMonth": "2023-05",
+   "T": "2023-04-28",
+   "e": "2023-05-04",
+   "x": "2023-06-01"
+  },
+  {
+   "holdingMonth": "2023-06",
+   "T": "2023-05-31",
+   "e": "2023-06-01",
+   "x": "2023-07-03"
+  },
+  {
+   "holdingMonth": "2023-07",
+   "T": "2023-06-30",
+   "e": "2023-07-03",
+   "x": "2023-08-01"
+  },
+  {
+   "holdingMonth": "2023-08",
+   "T": "2023-07-31",
+   "e": "2023-08-01",
+   "x": "2023-09-05"
+  },
+  {
+   "holdingMonth": "2023-09",
+   "T": "2023-08-31",
+   "e": "2023-09-05",
+   "x": "2023-10-02"
+  },
+  {
+   "holdingMonth": "2023-10",
+   "T": "2023-09-29",
+   "e": "2023-10-02",
+   "x": "2023-11-01"
+  },
+  {
+   "holdingMonth": "2023-11",
+   "T": "2023-10-31",
+   "e": "2023-11-01",
+   "x": "2023-12-01"
+  },
+  {
+   "holdingMonth": "2023-12",
+   "T": "2023-11-30",
+   "e": "2023-12-01",
+   "x": "2024-01-02"
+  },
+  {
+   "holdingMonth": "2024-01",
+   "T": "2023-12-29",
+   "e": "2024-01-02",
+   "x": "2024-02-01"
+  },
+  {
+   "holdingMonth": "2024-02",
+   "T": "2024-01-31",
+   "e": "2024-02-01",
+   "x": "2024-03-01"
+  },
+  {
+   "holdingMonth": "2024-03",
+   "T": "2024-02-29",
+   "e": "2024-03-01",
+   "x": "2024-04-01"
+  },
+  {
+   "holdingMonth": "2024-04",
+   "T": "2024-03-29",
+   "e": "2024-04-01",
+   "x": "2024-05-02"
+  },
+  {
+   "holdingMonth": "2024-05",
+   "T": "2024-04-26",
+   "e": "2024-05-02",
+   "x": "2024-06-03"
+  },
+  {
+   "holdingMonth": "2024-06",
+   "T": "2024-05-31",
+   "e": "2024-06-03",
+   "x": "2024-07-01"
+  },
+  {
+   "holdingMonth": "2024-07",
+   "T": "2024-06-28",
+   "e": "2024-07-01",
+   "x": "2024-08-01"
+  },
+  {
+   "holdingMonth": "2024-08",
+   "T": "2024-07-31",
+   "e": "2024-08-01",
+   "x": "2024-09-04"
+  },
+  {
+   "holdingMonth": "2024-09",
+   "T": "2024-08-30",
+   "e": "2024-09-04",
+   "x": "2024-10-01"
+  },
+  {
+   "holdingMonth": "2024-10",
+   "T": "2024-09-30",
+   "e": "2024-10-01",
+   "x": "2024-11-01"
+  },
+  {
+   "holdingMonth": "2024-11",
+   "T": "2024-10-31",
+   "e": "2024-11-01",
+   "x": "2024-12-02"
+  },
+  {
+   "holdingMonth": "2024-12",
+   "T": "2024-11-29",
+   "e": "2024-12-02",
+   "x": "2025-01-02"
+  },
+  {
+   "holdingMonth": "2025-01",
+   "T": "2024-12-31",
+   "e": "2025-01-02",
+   "x": "2025-02-03"
+  },
+  {
+   "holdingMonth": "2025-02",
+   "T": "2025-01-24",
+   "e": "2025-02-03",
+   "x": "2025-03-03"
+  },
+  {
+   "holdingMonth": "2025-03",
+   "T": "2025-02-28",
+   "e": "2025-03-03",
+   "x": "2025-04-01"
+  },
+  {
+   "holdingMonth": "2025-04",
+   "T": "2025-03-31",
+   "e": "2025-04-01",
+   "x": "2025-05-05"
+  },
+  {
+   "holdingMonth": "2025-05",
+   "T": "2025-04-29",
+   "e": "2025-05-05",
+   "x": "2025-06-02"
+  },
+  {
+   "holdingMonth": "2025-06",
+   "T": "2025-05-30",
+   "e": "2025-06-02",
+   "x": "2025-07-01"
+  },
+  {
+   "holdingMonth": "2025-07",
+   "T": "2025-06-30",
+   "e": "2025-07-01",
+   "x": "2025-08-01"
+  },
+  {
+   "holdingMonth": "2025-08",
+   "T": "2025-07-31",
+   "e": "2025-08-01",
+   "x": "2025-09-03"
+  },
+  {
+   "holdingMonth": "2025-09",
+   "T": "2025-08-29",
+   "e": "2025-09-03",
+   "x": "2025-10-01"
+  },
+  {
+   "holdingMonth": "2025-10",
+   "T": "2025-09-30",
+   "e": "2025-10-01",
+   "x": "2025-11-03"
+  },
+  {
+   "holdingMonth": "2025-11",
+   "T": "2025-10-31",
+   "e": "2025-11-03",
+   "x": "2025-12-01"
+  },
+  {
+   "holdingMonth": "2025-12",
+   "T": "2025-11-28",
+   "e": "2025-12-01",
+   "x": "2026-01-05"
+  },
+  {
+   "holdingMonth": "2026-01",
+   "T": "2025-12-31",
+   "e": "2026-01-05",
+   "x": "2026-02-02"
+  },
+  {
+   "holdingMonth": "2026-02",
+   "T": "2026-01-30",
+   "e": "2026-02-02",
+   "x": "2026-03-02"
+  },
+  {
+   "holdingMonth": "2026-03",
+   "T": "2026-02-27",
+   "e": "2026-03-02",
+   "x": "2026-04-01"
+  },
+  {
+   "holdingMonth": "2026-04",
+   "T": "2026-03-31",
+   "e": "2026-04-01",
+   "x": "2026-05-04"
+  },
+  {
+   "holdingMonth": "2026-05",
+   "T": "2026-04-29",
+   "e": "2026-05-04",
+   "x": "2026-06-01"
+  },
+  {
+   "holdingMonth": "2026-06",
+   "T": "2026-05-29",
+   "e": "2026-06-01",
+   "x": "2026-07-01"
+  },
+  {
+   "holdingMonth": "2026-07",
+   "T": "2026-06-30",
+   "e": "2026-07-01",
+   "x": "2026-08-03"
+  },
+  {
+   "holdingMonth": "2026-08",
+   "T": "2026-07-31",
+   "e": "2026-08-03",
+   "x": "2026-09-03"
+  },
+  {
+   "holdingMonth": "2026-09",
+   "T": "2026-08-28",
+   "e": "2026-09-03",
+   "x": "2026-10-01"
+  },
+  {
+   "holdingMonth": "2026-10",
+   "T": "2026-09-30",
+   "e": "2026-10-01",
+   "x": "2026-11-02"
+  },
+  {
+   "holdingMonth": "2026-11",
+   "T": "2026-10-30",
+   "e": "2026-11-02",
+   "x": "2026-12-01"
+  }
+ ],
+ "rankingsByMonth": [
+  {
+   "holdingMonth": "2015-01",
+   "T": "2014-12-31",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-02",
+   "T": "2015-01-30",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-03",
+   "T": "2015-02-27",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-04",
+   "T": "2015-03-31",
+   "nElig": 1,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-05",
+   "T": "2015-04-27",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-06",
+   "T": "2015-05-29",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-07",
+   "T": "2015-06-30",
+   "nElig": 0,
+   "k": 0,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-08",
+   "T": "2015-07-31",
+   "nElig": 12,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-09",
+   "T": "2015-08-31",
+   "nElig": 11,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-10",
+   "T": "2015-09-30",
+   "nElig": 9,
+   "k": 1,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-11",
+   "T": "2015-10-30",
+   "nElig": 13,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2015-12",
+   "T": "2015-11-30",
+   "nElig": 12,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-01",
+   "T": "2015-12-31",
+   "nElig": 11,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-02",
+   "T": "2016-01-29",
+   "nElig": 10,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-03",
+   "T": "2016-02-29",
+   "nElig": 11,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-04",
+   "T": "2016-03-31",
+   "nElig": 14,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-05",
+   "T": "2016-04-29",
+   "nElig": 14,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-06",
+   "T": "2016-05-31",
+   "nElig": 14,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-07",
+   "T": "2016-06-30",
+   "nElig": 19,
+   "k": 3,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-08",
+   "T": "2016-07-29",
+   "nElig": 23,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-09",
+   "T": "2016-08-31",
+   "nElig": 21,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-10",
+   "T": "2016-09-30",
+   "nElig": 25,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-11",
+   "T": "2016-10-31",
+   "nElig": 20,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2016-12",
+   "T": "2016-11-30",
+   "nElig": 17,
+   "k": 3,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-01",
+   "T": "2016-12-30",
+   "nElig": 14,
+   "k": 2,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-02",
+   "T": "2017-01-25",
+   "nElig": 16,
+   "k": 3,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-03",
+   "T": "2017-02-28",
+   "nElig": 19,
+   "k": 3,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-04",
+   "T": "2017-03-31",
+   "nElig": 21,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-05",
+   "T": "2017-04-28",
+   "nElig": 20,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-06",
+   "T": "2017-05-31",
+   "nElig": 24,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-07",
+   "T": "2017-06-30",
+   "nElig": 24,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-08",
+   "T": "2017-07-31",
+   "nElig": 23,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-09",
+   "T": "2017-08-31",
+   "nElig": 23,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-10",
+   "T": "2017-09-29",
+   "nElig": 22,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-11",
+   "T": "2017-10-31",
+   "nElig": 23,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2017-12",
+   "T": "2017-11-30",
+   "nElig": 27,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-01",
+   "T": "2017-12-29",
+   "nElig": 30,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2018-02",
+   "T": "2018-01-31",
+   "nElig": 33,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2018-03",
+   "T": "2018-02-28",
+   "nElig": 32,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.16666666666666666
+  },
+  {
+   "holdingMonth": "2018-04",
+   "T": "2018-03-30",
+   "nElig": 33,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2018-05",
+   "T": "2018-04-27",
+   "nElig": 29,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-06",
+   "T": "2018-05-31",
+   "nElig": 26,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-07",
+   "T": "2018-06-29",
+   "nElig": 26,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-08",
+   "T": "2018-07-31",
+   "nElig": 26,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-09",
+   "T": "2018-08-31",
+   "nElig": 26,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-10",
+   "T": "2018-09-28",
+   "nElig": 30,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.6666666666666666
+  },
+  {
+   "holdingMonth": "2018-11",
+   "T": "2018-10-31",
+   "nElig": 27,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2018-12",
+   "T": "2018-11-30",
+   "nElig": 24,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-01",
+   "T": "2018-12-28",
+   "nElig": 29,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-02",
+   "T": "2019-01-31",
+   "nElig": 23,
+   "k": 4,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-03",
+   "T": "2019-02-28",
+   "nElig": 27,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-04",
+   "T": "2019-03-29",
+   "nElig": 31,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.6666666666666666
+  },
+  {
+   "holdingMonth": "2019-05",
+   "T": "2019-04-26",
+   "nElig": 28,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-06",
+   "T": "2019-05-31",
+   "nElig": 28,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-07",
+   "T": "2019-06-28",
+   "nElig": 29,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2019-08",
+   "T": "2019-07-31",
+   "nElig": 34,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2019-09",
+   "T": "2019-08-30",
+   "nElig": 35,
+   "k": 7,
+   "counts": true,
+   "overlapShare": 0.2857142857142857
+  },
+  {
+   "holdingMonth": "2019-10",
+   "T": "2019-09-30",
+   "nElig": 35,
+   "k": 7,
+   "counts": true,
+   "overlapShare": 0.5714285714285714
+  },
+  {
+   "holdingMonth": "2019-11",
+   "T": "2019-10-31",
+   "nElig": 33,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2019-12",
+   "T": "2019-11-29",
+   "nElig": 34,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2020-01",
+   "T": "2019-12-31",
+   "nElig": 28,
+   "k": 5,
+   "counts": false,
+   "overlapShare": null
+  },
+  {
+   "holdingMonth": "2020-02",
+   "T": "2020-01-31",
+   "nElig": 30,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.16666666666666666
+  },
+  {
+   "holdingMonth": "2020-03",
+   "T": "2020-02-28",
+   "nElig": 33,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.16666666666666666
+  },
+  {
+   "holdingMonth": "2020-04",
+   "T": "2020-03-31",
+   "nElig": 30,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2020-05",
+   "T": "2020-04-29",
+   "nElig": 33,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2020-06",
+   "T": "2020-05-29",
+   "nElig": 37,
+   "k": 7,
+   "counts": true,
+   "overlapShare": 0.42857142857142855
+  },
+  {
+   "holdingMonth": "2020-07",
+   "T": "2020-06-30",
+   "nElig": 37,
+   "k": 7,
+   "counts": true,
+   "overlapShare": 0.14285714285714285
+  },
+  {
+   "holdingMonth": "2020-08",
+   "T": "2020-07-31",
+   "nElig": 32,
+   "k": 6,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2020-09",
+   "T": "2020-08-31",
+   "nElig": 40,
+   "k": 8,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2020-10",
+   "T": "2020-09-30",
+   "nElig": 44,
+   "k": 8,
+   "counts": true,
+   "overlapShare": 0.375
+  },
+  {
+   "holdingMonth": "2020-11",
+   "T": "2020-10-30",
+   "nElig": 40,
+   "k": 8,
+   "counts": true,
+   "overlapShare": 0.375
+  },
+  {
+   "holdingMonth": "2020-12",
+   "T": "2020-11-30",
+   "nElig": 45,
+   "k": 9,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2021-01",
+   "T": "2020-12-31",
+   "nElig": 54,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.1
+  },
+  {
+   "holdingMonth": "2021-02",
+   "T": "2021-01-29",
+   "nElig": 51,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.2
+  },
+  {
+   "holdingMonth": "2021-03",
+   "T": "2021-02-26",
+   "nElig": 54,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.2
+  },
+  {
+   "holdingMonth": "2021-04",
+   "T": "2021-03-31",
+   "nElig": 62,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2021-05",
+   "T": "2021-04-29",
+   "nElig": 60,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2021-06",
+   "T": "2021-05-31",
+   "nElig": 66,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.38461538461538464
+  },
+  {
+   "holdingMonth": "2021-07",
+   "T": "2021-06-30",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.14285714285714285
+  },
+  {
+   "holdingMonth": "2021-08",
+   "T": "2021-07-30",
+   "nElig": 68,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.3076923076923077
+  },
+  {
+   "holdingMonth": "2021-09",
+   "T": "2021-08-31",
+   "nElig": 88,
+   "k": 17,
+   "counts": true,
+   "overlapShare": 0.23529411764705882
+  },
+  {
+   "holdingMonth": "2021-10",
+   "T": "2021-09-30",
+   "nElig": 90,
+   "k": 18,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2021-11",
+   "T": "2021-10-29",
+   "nElig": 93,
+   "k": 18,
+   "counts": true,
+   "overlapShare": 0.16666666666666666
+  },
+  {
+   "holdingMonth": "2021-12",
+   "T": "2021-11-30",
+   "nElig": 101,
+   "k": 20,
+   "counts": true,
+   "overlapShare": 0.25
+  },
+  {
+   "holdingMonth": "2022-01",
+   "T": "2021-12-31",
+   "nElig": 94,
+   "k": 18,
+   "counts": true,
+   "overlapShare": 0.1111111111111111
+  },
+  {
+   "holdingMonth": "2022-02",
+   "T": "2022-01-28",
+   "nElig": 89,
+   "k": 17,
+   "counts": true,
+   "overlapShare": 0
+  },
+  {
+   "holdingMonth": "2022-03",
+   "T": "2022-02-28",
+   "nElig": 94,
+   "k": 18,
+   "counts": true,
+   "overlapShare": 0.16666666666666666
+  },
+  {
+   "holdingMonth": "2022-04",
+   "T": "2022-03-31",
+   "nElig": 101,
+   "k": 20,
+   "counts": true,
+   "overlapShare": 0.2
+  },
+  {
+   "holdingMonth": "2022-05",
+   "T": "2022-04-29",
+   "nElig": 92,
+   "k": 18,
+   "counts": true,
+   "overlapShare": 0.2222222222222222
+  },
+  {
+   "holdingMonth": "2022-06",
+   "T": "2022-05-31",
+   "nElig": 77,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.5333333333333333
+  },
+  {
+   "holdingMonth": "2022-07",
+   "T": "2022-06-30",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.6428571428571429
+  },
+  {
+   "holdingMonth": "2022-08",
+   "T": "2022-07-29",
+   "nElig": 73,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.35714285714285715
+  },
+  {
+   "holdingMonth": "2022-09",
+   "T": "2022-08-31",
+   "nElig": 81,
+   "k": 16,
+   "counts": true,
+   "overlapShare": 0.625
+  },
+  {
+   "holdingMonth": "2022-10",
+   "T": "2022-09-30",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.5714285714285714
+  },
+  {
+   "holdingMonth": "2022-11",
+   "T": "2022-10-31",
+   "nElig": 53,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.6
+  },
+  {
+   "holdingMonth": "2022-12",
+   "T": "2022-11-30",
+   "nElig": 55,
+   "k": 11,
+   "counts": true,
+   "overlapShare": 0.6363636363636364
+  },
+  {
+   "holdingMonth": "2023-01",
+   "T": "2022-12-30",
+   "nElig": 52,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.6
+  },
+  {
+   "holdingMonth": "2023-02",
+   "T": "2023-01-31",
+   "nElig": 58,
+   "k": 11,
+   "counts": true,
+   "overlapShare": 0.6363636363636364
+  },
+  {
+   "holdingMonth": "2023-03",
+   "T": "2023-02-28",
+   "nElig": 50,
+   "k": 10,
+   "counts": true,
+   "overlapShare": 0.7
+  },
+  {
+   "holdingMonth": "2023-04",
+   "T": "2023-03-31",
+   "nElig": 55,
+   "k": 11,
+   "counts": true,
+   "overlapShare": 0.7272727272727273
+  },
+  {
+   "holdingMonth": "2023-05",
+   "T": "2023-04-28",
+   "nElig": 56,
+   "k": 11,
+   "counts": true,
+   "overlapShare": 0.2727272727272727
+  },
+  {
+   "holdingMonth": "2023-06",
+   "T": "2023-05-31",
+   "nElig": 64,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.25
+  },
+  {
+   "holdingMonth": "2023-07",
+   "T": "2023-06-30",
+   "nElig": 66,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.15384615384615385
+  },
+  {
+   "holdingMonth": "2023-08",
+   "T": "2023-07-31",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.2857142857142857
+  },
+  {
+   "holdingMonth": "2023-09",
+   "T": "2023-08-31",
+   "nElig": 75,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.4
+  },
+  {
+   "holdingMonth": "2023-10",
+   "T": "2023-09-29",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.07142857142857142
+  },
+  {
+   "holdingMonth": "2023-11",
+   "T": "2023-10-31",
+   "nElig": 63,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0
+  },
+  {
+   "holdingMonth": "2023-12",
+   "T": "2023-11-30",
+   "nElig": 63,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.5
+  },
+  {
+   "holdingMonth": "2024-01",
+   "T": "2023-12-29",
+   "nElig": 65,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.46153846153846156
+  },
+  {
+   "holdingMonth": "2024-02",
+   "T": "2024-01-31",
+   "nElig": 65,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.38461538461538464
+  },
+  {
+   "holdingMonth": "2024-03",
+   "T": "2024-02-29",
+   "nElig": 71,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.42857142857142855
+  },
+  {
+   "holdingMonth": "2024-04",
+   "T": "2024-03-29",
+   "nElig": 75,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.4
+  },
+  {
+   "holdingMonth": "2024-05",
+   "T": "2024-04-26",
+   "nElig": 68,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.07692307692307693
+  },
+  {
+   "holdingMonth": "2024-06",
+   "T": "2024-05-31",
+   "nElig": 81,
+   "k": 16,
+   "counts": true,
+   "overlapShare": 0.375
+  },
+  {
+   "holdingMonth": "2024-07",
+   "T": "2024-06-28",
+   "nElig": 82,
+   "k": 16,
+   "counts": true,
+   "overlapShare": 0.25
+  },
+  {
+   "holdingMonth": "2024-08",
+   "T": "2024-07-31",
+   "nElig": 75,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2024-09",
+   "T": "2024-08-30",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.35714285714285715
+  },
+  {
+   "holdingMonth": "2024-10",
+   "T": "2024-09-30",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.2857142857142857
+  },
+  {
+   "holdingMonth": "2024-11",
+   "T": "2024-10-31",
+   "nElig": 69,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.23076923076923078
+  },
+  {
+   "holdingMonth": "2024-12",
+   "T": "2024-11-29",
+   "nElig": 68,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.46153846153846156
+  },
+  {
+   "holdingMonth": "2025-01",
+   "T": "2024-12-31",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.42857142857142855
+  },
+  {
+   "holdingMonth": "2025-02",
+   "T": "2025-01-24",
+   "nElig": 71,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.42857142857142855
+  },
+  {
+   "holdingMonth": "2025-03",
+   "T": "2025-02-28",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.42857142857142855
+  },
+  {
+   "holdingMonth": "2025-04",
+   "T": "2025-03-31",
+   "nElig": 73,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.21428571428571427
+  },
+  {
+   "holdingMonth": "2025-05",
+   "T": "2025-04-29",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.21428571428571427
+  },
+  {
+   "holdingMonth": "2025-06",
+   "T": "2025-05-30",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.6428571428571429
+  },
+  {
+   "holdingMonth": "2025-07",
+   "T": "2025-06-30",
+   "nElig": 71,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.5714285714285714
+  },
+  {
+   "holdingMonth": "2025-08",
+   "T": "2025-07-31",
+   "nElig": 79,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.3333333333333333
+  },
+  {
+   "holdingMonth": "2025-09",
+   "T": "2025-08-29",
+   "nElig": 82,
+   "k": 16,
+   "counts": true,
+   "overlapShare": 0.25
+  },
+  {
+   "holdingMonth": "2025-10",
+   "T": "2025-09-30",
+   "nElig": 76,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.4
+  },
+  {
+   "holdingMonth": "2025-11",
+   "T": "2025-10-31",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.14285714285714285
+  },
+  {
+   "holdingMonth": "2025-12",
+   "T": "2025-11-28",
+   "nElig": 76,
+   "k": 15,
+   "counts": true,
+   "overlapShare": 0.4666666666666667
+  },
+  {
+   "holdingMonth": "2026-01",
+   "T": "2025-12-31",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.5714285714285714
+  },
+  {
+   "holdingMonth": "2026-02",
+   "T": "2026-01-30",
+   "nElig": 74,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.35714285714285715
+  },
+  {
+   "holdingMonth": "2026-03",
+   "T": "2026-02-27",
+   "nElig": 72,
+   "k": 14,
+   "counts": true,
+   "overlapShare": 0.2857142857142857
+  },
+  {
+   "holdingMonth": "2026-04",
+   "T": "2026-03-31",
+   "nElig": 68,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.38461538461538464
+  },
+  {
+   "holdingMonth": "2026-05",
+   "T": "2026-04-29",
+   "nElig": 66,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.23076923076923078
+  },
+  {
+   "holdingMonth": "2026-06",
+   "T": "2026-05-29",
+   "nElig": 65,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.38461538461538464
+  },
+  {
+   "holdingMonth": "2026-07",
+   "T": "2026-06-30",
+   "nElig": 62,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.4166666666666667
+  },
+  {
+   "holdingMonth": "2026-08",
+   "T": "2026-07-31",
+   "nElig": 66,
+   "k": 13,
+   "counts": true,
+   "overlapShare": 0.46153846153846156
+  },
+  {
+   "holdingMonth": "2026-09",
+   "T": "2026-08-28",
+   "nElig": 64,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.6666666666666666
+  },
+  {
+   "holdingMonth": "2026-10",
+   "T": "2026-09-30",
+   "nElig": 61,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.6666666666666666
+  },
+  {
+   "holdingMonth": "2026-11",
+   "T": "2026-10-30",
+   "nElig": 60,
+   "k": 12,
+   "counts": true,
+   "overlapShare": 0.4166666666666667
+  }
+ ],
+ "skippedMonths": [
+  {
+   "holdingMonth": "2015-01",
+   "T": "2014-12-31",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-02",
+   "T": "2015-01-30",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-03",
+   "T": "2015-02-27",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-04",
+   "T": "2015-03-31",
+   "nElig": 1
+  },
+  {
+   "holdingMonth": "2015-05",
+   "T": "2015-04-27",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-06",
+   "T": "2015-05-29",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-07",
+   "T": "2015-06-30",
+   "nElig": 0
+  },
+  {
+   "holdingMonth": "2015-08",
+   "T": "2015-07-31",
+   "nElig": 12
+  },
+  {
+   "holdingMonth": "2015-09",
+   "T": "2015-08-31",
+   "nElig": 11
+  },
+  {
+   "holdingMonth": "2015-10",
+   "T": "2015-09-30",
+   "nElig": 9
+  },
+  {
+   "holdingMonth": "2015-11",
+   "T": "2015-10-30",
+   "nElig": 13
+  },
+  {
+   "holdingMonth": "2015-12",
+   "T": "2015-11-30",
+   "nElig": 12
+  },
+  {
+   "holdingMonth": "2016-01",
+   "T": "2015-12-31",
+   "nElig": 11
+  },
+  {
+   "holdingMonth": "2016-02",
+   "T": "2016-01-29",
+   "nElig": 10
+  },
+  {
+   "holdingMonth": "2016-03",
+   "T": "2016-02-29",
+   "nElig": 11
+  },
+  {
+   "holdingMonth": "2016-04",
+   "T": "2016-03-31",
+   "nElig": 14
+  },
+  {
+   "holdingMonth": "2016-05",
+   "T": "2016-04-29",
+   "nElig": 14
+  },
+  {
+   "holdingMonth": "2016-06",
+   "T": "2016-05-31",
+   "nElig": 14
+  },
+  {
+   "holdingMonth": "2016-07",
+   "T": "2016-06-30",
+   "nElig": 19
+  },
+  {
+   "holdingMonth": "2016-08",
+   "T": "2016-07-29",
+   "nElig": 23
+  },
+  {
+   "holdingMonth": "2016-09",
+   "T": "2016-08-31",
+   "nElig": 21
+  },
+  {
+   "holdingMonth": "2016-10",
+   "T": "2016-09-30",
+   "nElig": 25
+  },
+  {
+   "holdingMonth": "2016-11",
+   "T": "2016-10-31",
+   "nElig": 20
+  },
+  {
+   "holdingMonth": "2016-12",
+   "T": "2016-11-30",
+   "nElig": 17
+  },
+  {
+   "holdingMonth": "2017-01",
+   "T": "2016-12-30",
+   "nElig": 14
+  },
+  {
+   "holdingMonth": "2017-02",
+   "T": "2017-01-25",
+   "nElig": 16
+  },
+  {
+   "holdingMonth": "2017-03",
+   "T": "2017-02-28",
+   "nElig": 19
+  },
+  {
+   "holdingMonth": "2017-04",
+   "T": "2017-03-31",
+   "nElig": 21
+  },
+  {
+   "holdingMonth": "2017-05",
+   "T": "2017-04-28",
+   "nElig": 20
+  },
+  {
+   "holdingMonth": "2017-06",
+   "T": "2017-05-31",
+   "nElig": 24
+  },
+  {
+   "holdingMonth": "2017-07",
+   "T": "2017-06-30",
+   "nElig": 24
+  },
+  {
+   "holdingMonth": "2017-08",
+   "T": "2017-07-31",
+   "nElig": 23
+  },
+  {
+   "holdingMonth": "2017-09",
+   "T": "2017-08-31",
+   "nElig": 23
+  },
+  {
+   "holdingMonth": "2017-10",
+   "T": "2017-09-29",
+   "nElig": 22
+  },
+  {
+   "holdingMonth": "2017-11",
+   "T": "2017-10-31",
+   "nElig": 23
+  },
+  {
+   "holdingMonth": "2017-12",
+   "T": "2017-11-30",
+   "nElig": 27
+  },
+  {
+   "holdingMonth": "2018-05",
+   "T": "2018-04-27",
+   "nElig": 29
+  },
+  {
+   "holdingMonth": "2018-06",
+   "T": "2018-05-31",
+   "nElig": 26
+  },
+  {
+   "holdingMonth": "2018-07",
+   "T": "2018-06-29",
+   "nElig": 26
+  },
+  {
+   "holdingMonth": "2018-08",
+   "T": "2018-07-31",
+   "nElig": 26
+  },
+  {
+   "holdingMonth": "2018-09",
+   "T": "2018-08-31",
+   "nElig": 26
+  },
+  {
+   "holdingMonth": "2018-11",
+   "T": "2018-10-31",
+   "nElig": 27
+  },
+  {
+   "holdingMonth": "2018-12",
+   "T": "2018-11-30",
+   "nElig": 24
+  },
+  {
+   "holdingMonth": "2019-01",
+   "T": "2018-12-28",
+   "nElig": 29
+  },
+  {
+   "holdingMonth": "2019-02",
+   "T": "2019-01-31",
+   "nElig": 23
+  },
+  {
+   "holdingMonth": "2019-03",
+   "T": "2019-02-28",
+   "nElig": 27
+  },
+  {
+   "holdingMonth": "2019-05",
+   "T": "2019-04-26",
+   "nElig": 28
+  },
+  {
+   "holdingMonth": "2019-06",
+   "T": "2019-05-31",
+   "nElig": 28
+  },
+  {
+   "holdingMonth": "2019-07",
+   "T": "2019-06-28",
+   "nElig": 29
+  },
+  {
+   "holdingMonth": "2020-01",
+   "T": "2019-12-31",
+   "nElig": 28
+  }
+ ],
+ "duplicateBars": 0,
+ "vniByMonth": {
+  "2015-01": 0.057280769371948814,
+  "2015-02": 0.027218914368045466,
+  "2015-03": -0.06920152091254761,
+  "2015-04": 0.017828612926652276,
+  "2015-05": 0.018782776212050933,
+  "2015-06": 0.04091744725553714,
+  "2015-07": 0.03801385992060835,
+  "2015-08": -0.08324150894477578,
+  "2015-09": -0.0041714538223597275,
+  "2015-10": 0.07905713626439947,
+  "2015-11": -0.05681575181353116,
+  "2015-12": 0.009836237116098934,
+  "2016-01": -0.0583044056439217,
+  "2016-02": 0.027069158398591586,
+  "2016-03": 0.0010892273628198001,
+  "2016-04": 0.06298159246575352,
+  "2016-05": 0.03733534692507767,
+  "2016-06": 0.022743448722096327,
+  "2016-07": 0.0365672349982602,
+  "2016-08": 0.028700906344411026,
+  "2016-09": 0.020009196220649894,
+  "2016-10": -0.018249767333643474,
+  "2016-11": -0.00657651119043734,
+  "2016-12": -0.007112078605615246,
+  "2017-01": 0.05104216722729449,
+  "2017-02": 0.01650212170136167,
+  "2017-03": 0.0162482781885136,
+  "2017-04": -0.0059749384526015525,
+  "2017-05": 0.02887157367469051,
+  "2017-06": 0.05105145716410853,
+  "2017-07": 0.009315491507977391,
+  "2017-08": -0.00002549589516098738,
+  "2017-09": 0.026605644935111306,
+  "2017-10": 0.0415502489786288,
+  "2017-11": 0.13592846497764532,
+  "2017-12": 0.0349405936437297,
+  "2018-01": 0.12746818112671776,
+  "2018-02": 0.008815010703941528,
+  "2018-03": 0.052356581129518354,
+  "2018-04": -0.10760340941826374,
+  "2018-05": -0.07556538746368424,
+  "2018-06": -0.018990006881181465,
+  "2018-07": 0.0022718231118743493,
+  "2018-08": 0.03492975400846077,
+  "2018-09": 0.029592547361196653,
+  "2018-10": -0.10252815872798038,
+  "2018-11": 0.024226668996854217,
+  "2018-12": -0.036162951903593976,
+  "2019-01": 0.00906183958662976,
+  "2019-02": 0.06477115726222049,
+  "2019-03": 0.009999485093455496,
+  "2019-04": -0.001988254007096568,
+  "2019-05": -0.025776197627731534,
+  "2019-06": 0.005599949663373627,
+  "2019-07": 0.03580069244566819,
+  "2019-08": -0.008517493078278426,
+  "2019-09": 0.013282019516851262,
+  "2019-10": 0.0009520278192549636,
+  "2019-11": -0.027432370196832312,
+  "2019-12": -0.011488336661794052,
+  "2020-01": -0.045466852727386264,
+  "2020-02": -0.041643028583897124,
+  "2020-03": -0.25002561387930744,
+  "2020-04": 0.16293260473588345,
+  "2020-05": 0.13421828908554567,
+  "2020-06": -0.04752753259606213,
+  "2020-07": -0.03722498097067661,
+  "2020-08": 0.10703260296664396,
+  "2020-09": 0.03171796179788022,
+  "2020-10": 0.017535956401832697,
+  "2020-11": 0.06761761815806233,
+  "2020-12": 0.12648805008546482,
+  "2021-01": -0.05132118839616806,
+  "2021-02": 0.11387361467334234,
+  "2021-03": 0.015005140492637459,
+  "2021-04": 0.023012079458224255,
+  "2021-05": 0.08787477088243012,
+  "2021-06": 0.062190196093180106,
+  "2021-07": -0.07230110115780908,
+  "2021-08": 0.01635052097248213,
+  "2021-09": 0.00795361517721016,
+  "2021-10": 0.07615903908916155,
+  "2021-11": 0.023659011126728524,
+  "2021-12": 0.02036606152430931,
+  "2022-01": -0.006463159988068012,
+  "2022-02": -0.003249266079530244,
+  "2022-03": -0.0011914882223397205,
+  "2022-04": -0.08446871963274483,
+  "2022-05": -0.0560350191419432,
+  "2022-06": -0.07484723471571697,
+  "2022-07": 0.013419499765305432,
+  "2022-08": 0.05889748149373486,
+  "2022-09": -0.12169403089997344,
+  "2022-10": -0.07976273055511096,
+  "2022-11": 0.022420441257477552,
+  "2022-12": -0.04402771345123213,
+  "2023-01": 0.10212677602111953,
+  "2023-02": -0.08198765565005217,
+  "2023-03": 0.05023014003850346,
+  "2023-04": -0.026649545450315948,
+  "2023-05": 0.028889632426748246,
+  "2023-06": 0.04578776701013676,
+  "2023-07": 0.09308338145795392,
+  "2023-08": 0.0009022043045712191,
+  "2023-09": -0.06200920880602234,
+  "2023-10": -0.10914490030907209,
+  "2023-11": 0.06820213799805641,
+  "2023-12": 0.03385250823341046,
+  "2024-01": 0.0232226612342592,
+  "2024-02": 0.08078914326011799,
+  "2024-03": 0.020410274365013636,
+  "2024-04": -0.054773583287194616,
+  "2024-05": 0.049103643998581026,
+  "2024-06": -0.0199111390712855,
+  "2024-07": 0.006627458217326021,
+  "2024-08": 0.013390828876366223,
+  "2024-09": 0.015172370397753543,
+  "2024-10": -0.02191867852604823,
+  "2024-11": -0.005275707190329548,
+  "2024-12": 0.010535704331345208,
+  "2025-01": -0.0077780229479259555,
+  "2025-02": 0.03802746427975778,
+  "2025-03": 0.0046366787301928,
+  "2025-04": -0.06021187634707503,
+  "2025-05": 0.07839736784524742,
+  "2025-06": 0.035642626868363614,
+  "2025-07": 0.0934157632751389,
+  "2025-08": 0.11628663198131228,
+  "2025-09": -0.010201473149793916,
+  "2025-10": -0.012246614012432877,
+  "2025-11": 0.03309091793549657,
+  "2025-12": 0.051884071619442196,
+  "2026-01": 0.020686799505352127,
+  "2026-02": 0.02845786963434027,
+  "2026-03": -0.08640145841440072,
+  "2026-04": 0.09145117625093357,
+  "2026-05": -0.0017213176098275218,
+  "2026-06": -0.004005483442573787,
+  "2026-07": -0.06177552205423775,
+  "2026-08": 0.04398702623405493,
+  "2026-09": -0.03079887145821203,
+  "2026-10": -0.019148104728409554,
+  "2026-11": -0.046642415843870966
+ },
+ "hB1": {
+  "countedMonths": 93,
+  "sufficiency": {
+   "counted": 93,
+   "eraA": 34,
+   "eraB": 59,
+   "duplicateBars": 0,
+   "ok": false
+  },
+  "meanExcessVsVni": -0.000948996383047857,
+  "meanExcessVsEw": 0.0005374900398395575,
+  "ciVsVni": {
+   "lower": -0.011086151317722321,
+   "upper": 0.009625436272383003
+  },
+  "ciVsEw": {
+   "lower": -0.008736639749348955,
+   "upper": 0.009802058411140053
+  },
+  "eraMeans": {
+   "A": 0.009803886550871152,
+   "B": -0.007145572989035079
+  },
+  "dropBestYear": {
+   "year": "2021",
+   "meanWithout": -0.007679067159027066
+  },
+  "perYearMeanExcess": {
+   "2018": -0.008707505614769457,
+   "2019": -0.004377283777082919,
+   "2020": -0.011874036617434348,
+   "2021": 0.044478981354811827,
+   "2022": -0.01985192800956429,
+   "2023": 0.00045783921898822955,
+   "2024": 0.010684670098964023,
+   "2025": -0.0031011533000375167,
+   "2026": -0.02544199476847956
+  },
+  "maxSymbolContribution": {
+   "ticker": "VIC",
+   "value": 0.22171109702529698,
+   "shareOfTotalExcess": -2.512117362279102
+  },
+  "contributionShares": [
+   {
+    "ticker": "VIC",
+    "contribution": 0.22171109702529698,
+    "share": -2.512117362279102
+   },
+   {
+    "ticker": "PDR",
+    "contribution": 0.0790095641844697,
+    "share": -0.8952249149318176
+   },
+   {
+    "ticker": "SSI",
+    "contribution": 0.0701227660595838,
+    "share": -0.7945322560431738
+   },
+   {
+    "ticker": "DGW",
+    "contribution": 0.06919264271509797,
+    "share": -0.7839934105181012
+   },
+   {
+    "ticker": "CTS",
+    "contribution": 0.06207254416914529,
+    "share": -0.7033184988045704
+   },
+   {
+    "ticker": "DGC",
+    "contribution": 0.06198660156381267,
+    "share": -0.7023447184484571
+   },
+   {
+    "ticker": "VND",
+    "contribution": 0.06028830411539864,
+    "share": -0.68310200771491
+   },
+   {
+    "ticker": "FPT",
+    "contribution": 0.05181425414620917,
+    "share": -0.5870860286230171
+   },
+   {
+    "ticker": "CSV",
+    "contribution": 0.045978614781841065,
+    "share": -0.5209647962448478
+   },
+   {
+    "ticker": "CTR",
+    "contribution": 0.04558142070989448,
+    "share": -0.5164643533815052
+   },
+   {
+    "ticker": "MSN",
+    "contribution": 0.04528634306097144,
+    "share": -0.5131209497583862
+   },
+   {
+    "ticker": "BSI",
+    "contribution": 0.04065384565719238,
+    "share": -0.4606320246892976
+   },
+   {
+    "ticker": "STB",
+    "contribution": 0.0392613241222948,
+    "share": -0.44485393522016914
+   },
+   {
+    "ticker": "AAS",
+    "contribution": 0.03794443658328308,
+    "share": -0.4299328234882522
+   },
+   {
+    "ticker": "CTP",
+    "contribution": 0.03562087736608922,
+    "share": -0.4036055285079277
+   },
+   {
+    "ticker": "CSC",
+    "contribution": 0.03433471742329025,
+    "share": -0.38903257854591233
+   },
+   {
+    "ticker": "CTF",
+    "contribution": 0.034324965500151704,
+    "share": -0.3889220835108841
+   },
+   {
+    "ticker": "VCB",
+    "contribution": 0.03418607747261592,
+    "share": -0.38734840032557416
+   },
+   {
+    "ticker": "HPG",
+    "contribution": 0.03307337053443486,
+    "share": -0.37474077510501913
+   },
+   {
+    "ticker": "BCM",
+    "contribution": 0.03300448736166187,
+    "share": -0.3739602881712859
+   }
+  ],
+  "totalExcess": -0.0882566636234507,
+  "maxDrawdownOfCumulativeExcess": 0.4828514501452269,
+  "turnover": {
+   "meanTraded": 0.8252644436046684,
+   "meanCost": 0.0016505288872093364
+  },
+  "excludedSymbolMonths": 2,
+  "selectedSymbolMonths": 1126,
+  "excludedShare": 0.0017761989342806395,
+  "excludedFlag": false,
+  "notEnteredSymbolMonths": 1,
+  "stoppedSymbolMonths": 2,
+  "verdict": {
+   "verdict": "DATA NO-GO",
+   "p1": false,
+   "p2": false,
+   "p3": false,
+   "p4": false
+  },
+  "monthly": [
+   {
+    "holdingMonth": "2018-01",
+    "T": "2017-12-29",
+    "e": "2018-01-02",
+    "x": "2018-02-01",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": 0.05010430600321692,
+    "Rgross": 0.05210430600321692,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-02",
+    "T": "2018-01-31",
+    "e": "2018-02-01",
+    "x": "2018-03-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.05795167995473577,
+    "Rgross": -0.057172286321808596,
+    "cost": 0.0007793936329271705,
+    "traded": 0.3896968164635852,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-03",
+    "T": "2018-02-28",
+    "e": "2018-03-01",
+    "x": "2018-04-02",
+    "nElig": 32,
+    "nSelected": 6,
+    "R": 0.12709275585998592,
+    "Rgross": 0.12909275585998592,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-04",
+    "T": "2018-03-30",
+    "e": "2018-04-02",
+    "x": "2018-05-02",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.11298922401605119,
+    "Rgross": -0.11086284288471565,
+    "cost": 0.002126381131335541,
+    "traded": 1.0631905656677705,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-10",
+    "T": "2018-09-28",
+    "e": "2018-10-01",
+    "x": "2018-11-01",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": -0.07128548115232963,
+    "Rgross": -0.06928548115232963,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-04",
+    "T": "2019-03-29",
+    "e": "2019-04-01",
+    "x": "2019-05-02",
+    "nElig": 31,
+    "nSelected": 6,
+    "R": -0.042881415388302715,
+    "Rgross": -0.040881415388302714,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-08",
+    "T": "2019-07-31",
+    "e": "2019-08-01",
+    "x": "2019-09-03",
+    "nElig": 34,
+    "nSelected": 6,
+    "R": -0.02494696817317988,
+    "Rgross": -0.022946968173179882,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-09",
+    "T": "2019-08-30",
+    "e": "2019-09-03",
+    "x": "2019-10-01",
+    "nElig": 35,
+    "nSelected": 7,
+    "R": 0.012607404004023479,
+    "Rgross": 0.01437620621987171,
+    "cost": 0.0017688022158482317,
+    "traded": 0.8844011079241159,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-10",
+    "T": "2019-09-30",
+    "e": "2019-10-01",
+    "x": "2019-11-01",
+    "nElig": 35,
+    "nSelected": 7,
+    "R": 0.019312503674737226,
+    "Rgross": 0.020522647511095463,
+    "cost": 0.0012101438363582352,
+    "traded": 0.6050719181791175,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-11",
+    "T": "2019-10-31",
+    "e": "2019-11-01",
+    "x": "2019-12-02",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.034823323002754945,
+    "Rgross": -0.03365271914119463,
+    "cost": 0.0011706038615603132,
+    "traded": 0.5853019307801566,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-12",
+    "T": "2019-11-29",
+    "e": "2019-12-02",
+    "x": "2020-01-02",
+    "nElig": 34,
+    "nSelected": 6,
+    "R": 0.00927568961508419,
+    "Rgross": 0.010706374918538597,
+    "cost": 0.0014306853034544065,
+    "traded": 0.7153426517272032,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-02",
+    "T": "2020-01-31",
+    "e": "2020-02-03",
+    "x": "2020-03-02",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": -0.04905321878886908,
+    "Rgross": -0.047053218788869075,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-03",
+    "T": "2020-02-28",
+    "e": "2020-03-02",
+    "x": "2020-04-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.2698729660073698,
+    "Rgross": -0.26765256491775263,
+    "cost": 0.0022204010896172007,
+    "traded": 1.1102005448086003,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-04",
+    "T": "2020-03-31",
+    "e": "2020-04-01",
+    "x": "2020-05-04",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": 0.145594484190068,
+    "Rgross": 0.14764835014772035,
+    "cost": 0.002053865957652332,
+    "traded": 1.026932978826166,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-05",
+    "T": "2020-04-29",
+    "e": "2020-05-04",
+    "x": "2020-06-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": 0.03862634871630776,
+    "Rgross": 0.040005933812650274,
+    "cost": 0.0013795850963425151,
+    "traded": 0.6897925481712576,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-06",
+    "T": "2020-05-29",
+    "e": "2020-06-01",
+    "x": "2020-07-01",
+    "nElig": 37,
+    "nSelected": 7,
+    "R": 0.01893488240497665,
+    "Rgross": 0.021792025262119506,
+    "cost": 0.0028571428571428567,
+    "traded": 1.4285714285714284,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-07",
+    "T": "2020-06-30",
+    "e": "2020-07-01",
+    "x": "2020-08-03",
+    "nElig": 37,
+    "nSelected": 7,
+    "R": -0.03465920424502334,
+    "Rgross": -0.03276162904116098,
+    "cost": 0.0018975752038623663,
+    "traded": 0.9487876019311832,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-08",
+    "T": "2020-07-31",
+    "e": "2020-08-03",
+    "x": "2020-09-01",
+    "nElig": 32,
+    "nSelected": 6,
+    "R": 0.09582152461443594,
+    "Rgross": 0.09808197557128785,
+    "cost": 0.0022604509568519187,
+    "traded": 1.1302254784259593,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-09",
+    "T": "2020-08-31",
+    "e": "2020-09-01",
+    "x": "2020-10-01",
+    "nElig": 40,
+    "nSelected": 8,
+    "R": 0.0517329061807241,
+    "Rgross": 0.0532329061807241,
+    "cost": 0.0015,
+    "traded": 0.75,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-10",
+    "T": "2020-09-30",
+    "e": "2020-10-01",
+    "x": "2020-11-02",
+    "nElig": 44,
+    "nSelected": 8,
+    "R": -0.06760914113387856,
+    "Rgross": -0.06510914113387856,
+    "cost": 0.0025,
+    "traded": 1.25,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-11",
+    "T": "2020-10-30",
+    "e": "2020-11-02",
+    "x": "2020-12-01",
+    "nElig": 40,
+    "nSelected": 8,
+    "R": 0.1175513108529666,
+    "Rgross": 0.12008222588632532,
+    "cost": 0.0025309150333587107,
+    "traded": 1.2654575166793554,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-12",
+    "T": "2020-11-30",
+    "e": "2020-12-01",
+    "x": "2021-01-04",
+    "nElig": 45,
+    "nSelected": 9,
+    "R": 0.09344059762525371,
+    "Rgross": 0.09521837540303149,
+    "cost": 0.0017777777777777776,
+    "traded": 0.8888888888888888,
+    "entered": 9,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-01",
+    "T": "2020-12-31",
+    "e": "2021-01-04",
+    "x": "2021-02-01",
+    "nElig": 54,
+    "nSelected": 10,
+    "R": -0.015013773644411286,
+    "Rgross": -0.013697641805271636,
+    "cost": 0.0013161318391396498,
+    "traded": 0.6580659195698249,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-02",
+    "T": "2021-01-29",
+    "e": "2021-02-01",
+    "x": "2021-03-01",
+    "nElig": 51,
+    "nSelected": 10,
+    "R": 0.20205059615607887,
+    "Rgross": 0.2041941009706679,
+    "cost": 0.0021435048145890326,
+    "traded": 1.0717524072945164,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-03",
+    "T": "2021-02-26",
+    "e": "2021-03-01",
+    "x": "2021-04-01",
+    "nElig": 54,
+    "nSelected": 10,
+    "R": 0.06805394828806818,
+    "Rgross": 0.06973034472616377,
+    "cost": 0.0016763964380955816,
+    "traded": 0.8381982190477908,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-04",
+    "T": "2021-03-31",
+    "e": "2021-04-01",
+    "x": "2021-05-04",
+    "nElig": 62,
+    "nSelected": 12,
+    "R": 0.04340214428015782,
+    "Rgross": 0.04506881094682448,
+    "cost": 0.001666666666666667,
+    "traded": 0.8333333333333335,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-05",
+    "T": "2021-04-29",
+    "e": "2021-05-04",
+    "x": "2021-06-01",
+    "nElig": 60,
+    "nSelected": 12,
+    "R": 0.16674769495013336,
+    "Rgross": 0.16818493500648415,
+    "cost": 0.0014372400563507793,
+    "traded": 0.7186200281753896,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-06",
+    "T": "2021-05-31",
+    "e": "2021-06-01",
+    "x": "2021-07-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.06707060645526047,
+    "Rgross": 0.06841152652853925,
+    "cost": 0.0013409200732787745,
+    "traded": 0.6704600366393872,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-07",
+    "T": "2021-06-30",
+    "e": "2021-07-01",
+    "x": "2021-08-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.08386377708845813,
+    "Rgross": -0.08205310068514562,
+    "cost": 0.0018106764033125073,
+    "traded": 0.9053382016562537,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-08",
+    "T": "2021-07-30",
+    "e": "2021-08-02",
+    "x": "2021-09-01",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.08932769900124952,
+    "Rgross": 0.0910440636999782,
+    "cost": 0.0017163646987286706,
+    "traded": 0.8581823493643352,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 1,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-09",
+    "T": "2021-08-31",
+    "e": "2021-09-01",
+    "x": "2021-10-01",
+    "nElig": 88,
+    "nSelected": 17,
+    "R": 0.043203722991221896,
+    "Rgross": 0.04485078181475131,
+    "cost": 0.0016470588235294116,
+    "traded": 0.8235294117647058,
+    "entered": 17,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-10",
+    "T": "2021-09-30",
+    "e": "2021-10-01",
+    "x": "2021-11-01",
+    "nElig": 90,
+    "nSelected": 18,
+    "R": 0.11383897403222014,
+    "Rgross": 0.11587144912472551,
+    "cost": 0.002032475092505369,
+    "traded": 1.0162375462526845,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-11",
+    "T": "2021-10-29",
+    "e": "2021-11-01",
+    "x": "2021-12-01",
+    "nElig": 93,
+    "nSelected": 18,
+    "R": 0.20264828303979748,
+    "Rgross": 0.2042956148675668,
+    "cost": 0.0016473318277693228,
+    "traded": 0.8236659138846614,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-12",
+    "T": "2021-11-30",
+    "e": "2021-12-01",
+    "x": "2022-01-04",
+    "nElig": 101,
+    "nSelected": 20,
+    "R": -0.040896582267847675,
+    "Rgross": -0.03959287415413375,
+    "cost": 0.0013037081137139282,
+    "traded": 0.6518540568569641,
+    "entered": 20,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-01",
+    "T": "2021-12-31",
+    "e": "2022-01-04",
+    "x": "2022-02-07",
+    "nElig": 94,
+    "nSelected": 18,
+    "R": -0.15816058118389575,
+    "Rgross": -0.1564793904724604,
+    "cost": 0.0016811907114353466,
+    "traded": 0.8405953557176733,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-02",
+    "T": "2022-01-28",
+    "e": "2022-02-07",
+    "x": "2022-03-01",
+    "nElig": 89,
+    "nSelected": 17,
+    "R": 0.10666529428472722,
+    "Rgross": 0.10822689434063273,
+    "cost": 0.0015616000559055142,
+    "traded": 0.780800027952757,
+    "entered": 17,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-03",
+    "T": "2022-02-28",
+    "e": "2022-03-01",
+    "x": "2022-04-01",
+    "nElig": 94,
+    "nSelected": 18,
+    "R": -0.004328354178975804,
+    "Rgross": -0.002328354178975804,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-04",
+    "T": "2022-03-31",
+    "e": "2022-04-01",
+    "x": "2022-05-04",
+    "nElig": 101,
+    "nSelected": 20,
+    "R": -0.14806210273714396,
+    "Rgross": -0.1462531532190254,
+    "cost": 0.0018089495181185648,
+    "traded": 0.9044747590592823,
+    "entered": 20,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-05",
+    "T": "2022-04-29",
+    "e": "2022-05-04",
+    "x": "2022-06-01",
+    "nElig": 92,
+    "nSelected": 18,
+    "R": -0.10694247978233679,
+    "Rgross": -0.10563817363502997,
+    "cost": 0.0013043061473068068,
+    "traded": 0.6521530736534034,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-06",
+    "T": "2022-05-31",
+    "e": "2022-06-01",
+    "x": "2022-07-01",
+    "nElig": 77,
+    "nSelected": 15,
+    "R": -0.06894989819527397,
+    "Rgross": -0.06634151250294432,
+    "cost": 0.0026083856923296636,
+    "traded": 1.3041928461648318,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-07",
+    "T": "2022-06-30",
+    "e": "2022-07-01",
+    "x": "2022-08-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.08812786627439537,
+    "Rgross": -0.08662469880560796,
+    "cost": 0.001503167468787415,
+    "traded": 0.7515837343937075,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-08",
+    "T": "2022-07-29",
+    "e": "2022-08-01",
+    "x": "2022-09-05",
+    "nElig": 73,
+    "nSelected": 14,
+    "R": 0.11516227313323964,
+    "Rgross": 0.11649363538520938,
+    "cost": 0.0013313622519697374,
+    "traded": 0.6656811259848687,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-09",
+    "T": "2022-08-31",
+    "e": "2022-09-05",
+    "x": "2022-10-03",
+    "nElig": 81,
+    "nSelected": 16,
+    "R": -0.06698160553859941,
+    "Rgross": -0.06523160553859941,
+    "cost": 0.00175,
+    "traded": 0.875,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-10",
+    "T": "2022-09-30",
+    "e": "2022-10-03",
+    "x": "2022-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.08298640897457588,
+    "Rgross": -0.08093195754383828,
+    "cost": 0.002054451430737597,
+    "traded": 1.0272257153687985,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-11",
+    "T": "2022-10-31",
+    "e": "2022-11-01",
+    "x": "2022-12-01",
+    "nElig": 53,
+    "nSelected": 10,
+    "R": -0.0909913689558118,
+    "Rgross": -0.08905233556459066,
+    "cost": 0.0019390333912211383,
+    "traded": 0.9695166956105692,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-12",
+    "T": "2022-11-30",
+    "e": "2022-12-01",
+    "x": "2023-01-03",
+    "nElig": 55,
+    "nSelected": 11,
+    "R": -0.02152197788187125,
+    "Rgross": -0.01970379606368943,
+    "cost": 0.0018181818181818186,
+    "traded": 0.9090909090909093,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-01",
+    "T": "2022-12-30",
+    "e": "2023-01-03",
+    "x": "2023-02-01",
+    "nElig": 52,
+    "nSelected": 10,
+    "R": 0.07209480781479732,
+    "Rgross": 0.07358988346363066,
+    "cost": 0.0014950756488333395,
+    "traded": 0.7475378244166697,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-02",
+    "T": "2023-01-31",
+    "e": "2023-02-01",
+    "x": "2023-03-01",
+    "nElig": 58,
+    "nSelected": 11,
+    "R": -0.03612523383298585,
+    "Rgross": -0.03503432474207675,
+    "cost": 0.0010909090909090912,
+    "traded": 0.5454545454545455,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-03",
+    "T": "2023-02-28",
+    "e": "2023-03-01",
+    "x": "2023-04-03",
+    "nElig": 50,
+    "nSelected": 10,
+    "R": 0.023250127140815025,
+    "Rgross": 0.025059093964599967,
+    "cost": 0.001808966823784942,
+    "traded": 0.904483411892471,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-04",
+    "T": "2023-03-31",
+    "e": "2023-04-03",
+    "x": "2023-05-04",
+    "nElig": 55,
+    "nSelected": 11,
+    "R": -0.10139845834384278,
+    "Rgross": -0.09958027652566097,
+    "cost": 0.0018181818181818182,
+    "traded": 0.9090909090909091,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-05",
+    "T": "2023-04-28",
+    "e": "2023-05-04",
+    "x": "2023-06-01",
+    "nElig": 56,
+    "nSelected": 11,
+    "R": 0.08295037235907976,
+    "Rgross": 0.08513219054089795,
+    "cost": 0.002181818181818182,
+    "traded": 1.0909090909090908,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-06",
+    "T": "2023-05-31",
+    "e": "2023-06-01",
+    "x": "2023-07-03",
+    "nElig": 64,
+    "nSelected": 12,
+    "R": -0.04667167362409416,
+    "Rgross": -0.04367167362409416,
+    "cost": 0.0030000000000000005,
+    "traded": 1.5000000000000002,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-07",
+    "T": "2023-06-30",
+    "e": "2023-07-03",
+    "x": "2023-08-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.07370290414399841,
+    "Rgross": 0.07524187362151276,
+    "cost": 0.0015389694775143517,
+    "traded": 0.7694847387571758,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-08",
+    "T": "2023-07-31",
+    "e": "2023-08-01",
+    "x": "2023-09-05",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.022904809277789137,
+    "Rgross": 0.024904809277789135,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-09",
+    "T": "2023-08-31",
+    "e": "2023-09-05",
+    "x": "2023-10-02",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": -0.024206974454386736,
+    "Rgross": -0.02284204594359527,
+    "cost": 0.0013649285107914654,
+    "traded": 0.6824642553957326,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-10",
+    "T": "2023-09-29",
+    "e": "2023-10-02",
+    "x": "2023-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.19320723832739625,
+    "Rgross": -0.19201549388308983,
+    "cost": 0.001191744444306422,
+    "traded": 0.595872222153211,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-11",
+    "T": "2023-10-31",
+    "e": "2023-11-01",
+    "x": "2023-12-01",
+    "nElig": 63,
+    "nSelected": 12,
+    "R": 0.24389701808335515,
+    "Rgross": 0.24568541147188366,
+    "cost": 0.0017883933885285228,
+    "traded": 0.8941966942642614,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-12",
+    "T": "2023-11-30",
+    "e": "2023-12-01",
+    "x": "2024-01-02",
+    "nElig": 63,
+    "nSelected": 12,
+    "R": 0.031586847665767165,
+    "Rgross": 0.03296453964751708,
+    "cost": 0.001377691981749919,
+    "traded": 0.6888459908749596,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-01",
+    "T": "2023-12-29",
+    "e": "2024-01-02",
+    "x": "2024-02-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": 0.007091511067266539,
+    "Rgross": 0.008027253649570475,
+    "cost": 0.0009357425823039364,
+    "traded": 0.46787129115196824,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-02",
+    "T": "2024-01-31",
+    "e": "2024-02-01",
+    "x": "2024-03-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": 0.09025805735921984,
+    "Rgross": 0.09126007383625884,
+    "cost": 0.0010020164770389963,
+    "traded": 0.5010082385194982,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 1,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-03",
+    "T": "2024-02-29",
+    "e": "2024-03-01",
+    "x": "2024-04-01",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.053888901605884616,
+    "Rgross": 0.05548090959394668,
+    "cost": 0.0015920079880620654,
+    "traded": 0.7960039940310327,
+    "entered": 13,
+    "notEntered": 1,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-04",
+    "T": "2024-03-29",
+    "e": "2024-04-01",
+    "x": "2024-05-02",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": -0.08877254667171454,
+    "Rgross": -0.0872946191460144,
+    "cost": 0.001477927525700145,
+    "traded": 0.7389637628500725,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-05",
+    "T": "2024-04-26",
+    "e": "2024-05-02",
+    "x": "2024-06-03",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.15358715538767667,
+    "Rgross": 0.15524572969744554,
+    "cost": 0.0016585743097688704,
+    "traded": 0.8292871548844352,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-06",
+    "T": "2024-05-31",
+    "e": "2024-06-03",
+    "x": "2024-07-01",
+    "nElig": 81,
+    "nSelected": 16,
+    "R": 0.0035931105367774676,
+    "Rgross": 0.005343110536777468,
+    "cost": 0.0017500000000000003,
+    "traded": 0.8750000000000001,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-07",
+    "T": "2024-06-28",
+    "e": "2024-07-01",
+    "x": "2024-08-01",
+    "nElig": 82,
+    "nSelected": 16,
+    "R": -0.00014266660076091829,
+    "Rgross": 0.0006878261303247396,
+    "cost": 0.0008304927310856579,
+    "traded": 0.41524636554282895,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-08",
+    "T": "2024-07-31",
+    "e": "2024-08-01",
+    "x": "2024-09-04",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": 0.013798707747772058,
+    "Rgross": 0.014685320686420878,
+    "cost": 0.0008866129386488196,
+    "traded": 0.4433064693244098,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-09",
+    "T": "2024-08-30",
+    "e": "2024-09-04",
+    "x": "2024-10-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.029345624877318715,
+    "Rgross": 0.03100649071839194,
+    "cost": 0.0016608658410732274,
+    "traded": 0.8304329205366137,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-10",
+    "T": "2024-09-30",
+    "e": "2024-10-01",
+    "x": "2024-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.033296837244680424,
+    "Rgross": -0.03203225591573743,
+    "cost": 0.0012645813289429908,
+    "traded": 0.6322906644714954,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-11",
+    "T": "2024-10-31",
+    "e": "2024-11-01",
+    "x": "2024-12-02",
+    "nElig": 69,
+    "nSelected": 13,
+    "R": -0.0397632298188941,
+    "Rgross": -0.03772603285678898,
+    "cost": 0.0020371969621051263,
+    "traded": 1.018598481052563,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-12",
+    "T": "2024-11-29",
+    "e": "2024-12-02",
+    "x": "2025-01-02",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.056001229547607285,
+    "Rgross": 0.05818200428812644,
+    "cost": 0.0021807747405191555,
+    "traded": 1.0903873702595777,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-01",
+    "T": "2024-12-31",
+    "e": "2025-01-02",
+    "x": "2025-02-03",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.011285902245885304,
+    "Rgross": -0.00983469819171113,
+    "cost": 0.001451204054174173,
+    "traded": 0.7256020270870864,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-02",
+    "T": "2025-01-24",
+    "e": "2025-02-03",
+    "x": "2025-03-03",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.07509657562278149,
+    "Rgross": 0.07602424125877387,
+    "cost": 0.0009276656359923743,
+    "traded": 0.46383281799618714,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-03",
+    "T": "2025-02-28",
+    "e": "2025-03-03",
+    "x": "2025-04-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.0557493277289167,
+    "Rgross": -0.05474188759058373,
+    "cost": 0.0010074401383329671,
+    "traded": 0.5037200691664836,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-04",
+    "T": "2025-03-31",
+    "e": "2025-04-01",
+    "x": "2025-05-05",
+    "nElig": 73,
+    "nSelected": 14,
+    "R": -0.08684951192211689,
+    "Rgross": -0.08540992569442611,
+    "cost": 0.0014395862276907723,
+    "traded": 0.7197931138453861,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2025-05",
+    "T": "2025-04-29",
+    "e": "2025-05-05",
+    "x": "2025-06-02",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": 0.07390937560506165,
+    "Rgross": 0.07507553528233704,
+    "cost": 0.0011661596772753863,
+    "traded": 0.5830798386376932,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-06",
+    "T": "2025-05-30",
+    "e": "2025-06-02",
+    "x": "2025-07-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": 0.04644032440547838,
+    "Rgross": 0.049071144489370194,
+    "cost": 0.002630820083891816,
+    "traded": 1.315410041945908,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-07",
+    "T": "2025-06-30",
+    "e": "2025-07-01",
+    "x": "2025-08-01",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.16528889149535111,
+    "Rgross": 0.16683568221426562,
+    "cost": 0.001546790718914497,
+    "traded": 0.7733953594572486,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-08",
+    "T": "2025-07-31",
+    "e": "2025-08-01",
+    "x": "2025-09-03",
+    "nElig": 79,
+    "nSelected": 15,
+    "R": 0.08341697574445381,
+    "Rgross": 0.08426649165292782,
+    "cost": 0.0008495159084740143,
+    "traded": 0.4247579542370072,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-09",
+    "T": "2025-08-29",
+    "e": "2025-09-03",
+    "x": "2025-10-01",
+    "nElig": 82,
+    "nSelected": 16,
+    "R": -0.013406382686353574,
+    "Rgross": -0.011853028974669985,
+    "cost": 0.0015533537116835894,
+    "traded": 0.7766768558417947,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-10",
+    "T": "2025-09-30",
+    "e": "2025-10-01",
+    "x": "2025-11-03",
+    "nElig": 76,
+    "nSelected": 15,
+    "R": -0.018876446713187896,
+    "Rgross": -0.017347701300714953,
+    "cost": 0.001528745412472941,
+    "traded": 0.7643727062364705,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-11",
+    "T": "2025-10-31",
+    "e": "2025-11-03",
+    "x": "2025-12-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.04011339348381951,
+    "Rgross": 0.04121231911616607,
+    "cost": 0.0010989256323465611,
+    "traded": 0.5494628161732805,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-12",
+    "T": "2025-11-28",
+    "e": "2025-12-01",
+    "x": "2026-01-05",
+    "nElig": 76,
+    "nSelected": 15,
+    "R": 0.02563173141678798,
+    "Rgross": 0.026469649008738837,
+    "cost": 0.0008379175919508556,
+    "traded": 0.4189587959754278,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-01",
+    "T": "2025-12-31",
+    "e": "2026-01-05",
+    "x": "2026-02-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.07627727942109247,
+    "Rgross": -0.07513764936712368,
+    "cost": 0.0011396300539687958,
+    "traded": 0.5698150269843979,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-02",
+    "T": "2026-01-30",
+    "e": "2026-02-02",
+    "x": "2026-03-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.026531488271607662,
+    "Rgross": 0.027847728468545514,
+    "cost": 0.0013162401969378519,
+    "traded": 0.6581200984689259,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-03",
+    "T": "2026-02-27",
+    "e": "2026-03-02",
+    "x": "2026-04-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.10244475535061731,
+    "Rgross": -0.10064175042999308,
+    "cost": 0.0018030049206242233,
+    "traded": 0.9015024603121117,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-04",
+    "T": "2026-03-31",
+    "e": "2026-04-01",
+    "x": "2026-05-04",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": -0.017735152350928395,
+    "Rgross": -0.01619777450172089,
+    "cost": 0.001537377849207506,
+    "traded": 0.7686889246037529,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-05",
+    "T": "2026-04-29",
+    "e": "2026-05-04",
+    "x": "2026-06-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.010937847426631963,
+    "Rgross": 0.012056954305796251,
+    "cost": 0.0011191068791642882,
+    "traded": 0.5595534395821441,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2026-06",
+    "T": "2026-05-29",
+    "e": "2026-06-01",
+    "x": "2026-07-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": -0.037207627753676586,
+    "Rgross": -0.03533756724646357,
+    "cost": 0.0018700605072130136,
+    "traded": 0.9350302536065067,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-07",
+    "T": "2026-06-30",
+    "e": "2026-07-01",
+    "x": "2026-08-03",
+    "nElig": 62,
+    "nSelected": 12,
+    "R": -0.04650475293445263,
+    "Rgross": -0.045220977881026934,
+    "cost": 0.0012837750534256981,
+    "traded": 0.6418875267128491,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-08",
+    "T": "2026-07-31",
+    "e": "2026-08-03",
+    "x": "2026-09-03",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.05261470758481641,
+    "Rgross": 0.05446086143097025,
+    "cost": 0.0018461538461538463,
+    "traded": 0.9230769230769231,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-09",
+    "T": "2026-08-28",
+    "e": "2026-09-03",
+    "x": "2026-10-01",
+    "nElig": 64,
+    "nSelected": 12,
+    "R": -0.017816960642036594,
+    "Rgross": -0.016275677840349348,
+    "cost": 0.0015412828016872454,
+    "traded": 0.7706414008436226,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-10",
+    "T": "2026-09-30",
+    "e": "2026-10-01",
+    "x": "2026-11-02",
+    "nElig": 61,
+    "nSelected": 12,
+    "R": -0.03965669114792304,
+    "Rgross": -0.03827688445310768,
+    "cost": 0.0013798066948153631,
+    "traded": 0.6899033474076816,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-11",
+    "T": "2026-10-30",
+    "e": "2026-11-02",
+    "x": "2026-12-01",
+    "nElig": 60,
+    "nSelected": 12,
+    "R": -0.09821306806245556,
+    "Rgross": -0.09608474522781492,
+    "cost": 0.0021283228346406385,
+    "traded": 1.0641614173203193,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   }
+  ]
+ },
+ "hB2": {
+  "countedMonths": 93,
+  "sufficiency": {
+   "counted": 93,
+   "eraA": 34,
+   "eraB": 59,
+   "duplicateBars": 0,
+   "ok": false
+  },
+  "meanExcessVsVni": 0.002647843045718415,
+  "meanExcessVsEw": 0.004134329468605828,
+  "ciVsVni": {
+   "lower": -0.008103422492459158,
+   "upper": 0.013414563003620154
+  },
+  "ciVsEw": {
+   "lower": -0.007561487879048831,
+   "upper": 0.016358574366630494
+  },
+  "eraMeans": {
+   "A": 0.00662137432979099,
+   "B": 0.0003580114582867607
+  },
+  "dropBestYear": {
+   "year": "2021",
+   "meanWithout": 0.000006369526261922568
+  },
+  "perYearMeanExcess": {
+   "2018": -0.0030072183646991713,
+   "2019": 0.014791777396969153,
+   "2020": -0.008574665179092927,
+   "2021": 0.020477789302049736,
+   "2022": 0.004398430089203156,
+   "2023": -0.011723653040689069,
+   "2024": 0.008244261972695698,
+   "2025": 0.005428603890890181,
+   "2026": -0.005004458082389146
+  },
+  "maxSymbolContribution": {
+   "ticker": "CTR",
+   "value": 0.11340630500262527,
+   "shareOfTotalExcess": 0.4605343343173787
+  },
+  "contributionShares": [
+   {
+    "ticker": "CTR",
+    "contribution": 0.11340630500262527,
+    "share": 0.4605343343173787
+   },
+   {
+    "ticker": "VIC",
+    "contribution": 0.11180053919141972,
+    "share": 0.45401344212433853
+   },
+   {
+    "ticker": "GEX",
+    "contribution": 0.09603944945126967,
+    "share": 0.3900088616785825
+   },
+   {
+    "ticker": "CVT",
+    "contribution": 0.08822347397989111,
+    "share": 0.3582687828472604
+   },
+   {
+    "ticker": "DGW",
+    "contribution": 0.07961207599778519,
+    "share": 0.3232985540126347
+   },
+   {
+    "ticker": "FPT",
+    "contribution": 0.07639913912546549,
+    "share": 0.3102510630141116
+   },
+   {
+    "ticker": "GAS",
+    "contribution": 0.06531018194709366,
+    "share": 0.2652196557012892
+   },
+   {
+    "ticker": "PDR",
+    "contribution": 0.051130548770348144,
+    "share": 0.20763724945177822
+   },
+   {
+    "ticker": "TCB",
+    "contribution": 0.04999090534209653,
+    "share": 0.20300924461927017
+   },
+   {
+    "ticker": "CTF",
+    "contribution": 0.042543969164587164,
+    "share": 0.1727678061460399
+   },
+   {
+    "ticker": "DGC",
+    "contribution": 0.04254368739028732,
+    "share": 0.1727666618821508
+   },
+   {
+    "ticker": "SAB",
+    "contribution": 0.04118063888203069,
+    "share": 0.1672314260998217
+   },
+   {
+    "ticker": "CTP",
+    "contribution": 0.03880494200312891,
+    "share": 0.15758390270471964
+   },
+   {
+    "ticker": "STB",
+    "contribution": 0.038340497704872405,
+    "share": 0.15569782991784847
+   },
+   {
+    "ticker": "VIB",
+    "contribution": 0.034353080149278174,
+    "share": 0.1395052320762337
+   },
+   {
+    "ticker": "BID",
+    "contribution": 0.03322811982980686,
+    "share": 0.13493685422590876
+   },
+   {
+    "ticker": "BSI",
+    "contribution": 0.030178283095757773,
+    "share": 0.12255170041934156
+   },
+   {
+    "ticker": "AMV",
+    "contribution": 0.029653695673522145,
+    "share": 0.12042139100413787
+   },
+   {
+    "ticker": "ADS",
+    "contribution": 0.02887613223892053,
+    "share": 0.1172637653435937
+   },
+   {
+    "ticker": "CKG",
+    "contribution": 0.027903399912504966,
+    "share": 0.11331357373471959
+   }
+  ],
+  "totalExcess": 0.2462494032518126,
+  "maxDrawdownOfCumulativeExcess": 0.2808995072990379,
+  "turnover": {
+   "meanTraded": 1.0177706999134974,
+   "meanCost": 0.0020355413998269954
+  },
+  "excludedSymbolMonths": 4,
+  "selectedSymbolMonths": 1126,
+  "excludedShare": 0.003552397868561279,
+  "excludedFlag": false,
+  "notEnteredSymbolMonths": 1,
+  "stoppedSymbolMonths": 1,
+  "verdict": {
+   "verdict": "DATA NO-GO",
+   "p1": false,
+   "p2": true,
+   "p3": true,
+   "p4": false
+  },
+  "monthly": [
+   {
+    "holdingMonth": "2018-01",
+    "T": "2017-12-29",
+    "e": "2018-01-02",
+    "x": "2018-02-01",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": 0.11719457691404299,
+    "Rgross": 0.11919457691404299,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-02",
+    "T": "2018-01-31",
+    "e": "2018-02-01",
+    "x": "2018-03-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.02753566399333145,
+    "Rgross": -0.024837408711648655,
+    "cost": 0.002698255281682794,
+    "traded": 1.349127640841397,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-03",
+    "T": "2018-02-28",
+    "e": "2018-03-01",
+    "x": "2018-04-02",
+    "nElig": 32,
+    "nSelected": 6,
+    "R": 0.036396103785045326,
+    "Rgross": 0.04039610378504532,
+    "cost": 0.003999999999999999,
+    "traded": 1.9999999999999998,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-04",
+    "T": "2018-03-30",
+    "e": "2018-04-02",
+    "x": "2018-05-02",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.10752515031324032,
+    "Rgross": -0.104191816979907,
+    "cost": 0.0033333333333333327,
+    "traded": 1.6666666666666663,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-10",
+    "T": "2018-09-28",
+    "e": "2018-10-01",
+    "x": "2018-11-01",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": -0.05505775340207887,
+    "Rgross": -0.05305775340207887,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-04",
+    "T": "2019-03-29",
+    "e": "2019-04-01",
+    "x": "2019-05-02",
+    "nElig": 31,
+    "nSelected": 6,
+    "R": -0.039118697710304205,
+    "Rgross": -0.0371186977103042,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-08",
+    "T": "2019-07-31",
+    "e": "2019-08-01",
+    "x": "2019-09-03",
+    "nElig": 34,
+    "nSelected": 6,
+    "R": 0.08858262303776017,
+    "Rgross": 0.09058262303776017,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-09",
+    "T": "2019-08-30",
+    "e": "2019-09-03",
+    "x": "2019-10-01",
+    "nElig": 35,
+    "nSelected": 7,
+    "R": 0.023857707452730737,
+    "Rgross": 0.026143421738445024,
+    "cost": 0.0022857142857142855,
+    "traded": 1.1428571428571428,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-10",
+    "T": "2019-09-30",
+    "e": "2019-10-01",
+    "x": "2019-11-01",
+    "nElig": 35,
+    "nSelected": 7,
+    "R": -0.001764610907964203,
+    "Rgross": -0.00059422323530291,
+    "cost": 0.001170387672661293,
+    "traded": 0.5851938363306465,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-11",
+    "T": "2019-10-31",
+    "e": "2019-11-01",
+    "x": "2019-12-02",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.045636899240074934,
+    "Rgross": -0.04397534282459592,
+    "cost": 0.0016615564154790106,
+    "traded": 0.8307782077395053,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-12",
+    "T": "2019-11-29",
+    "e": "2019-12-02",
+    "x": "2020-01-02",
+    "nElig": 34,
+    "nSelected": 6,
+    "R": 0.02763813514177223,
+    "Rgross": 0.02963813514177223,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-02",
+    "T": "2020-01-31",
+    "e": "2020-02-03",
+    "x": "2020-03-02",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": -0.033548652072418715,
+    "Rgross": -0.03154865207241871,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-03",
+    "T": "2020-02-28",
+    "e": "2020-03-02",
+    "x": "2020-04-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": -0.245178914224112,
+    "Rgross": -0.24251224755744533,
+    "cost": 0.002666666666666666,
+    "traded": 1.333333333333333,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-04",
+    "T": "2020-03-31",
+    "e": "2020-04-01",
+    "x": "2020-05-04",
+    "nElig": 30,
+    "nSelected": 6,
+    "R": 0.04671883345565194,
+    "Rgross": 0.050052166788985275,
+    "cost": 0.003333333333333333,
+    "traded": 1.6666666666666665,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-05",
+    "T": "2020-04-29",
+    "e": "2020-05-04",
+    "x": "2020-06-01",
+    "nElig": 33,
+    "nSelected": 6,
+    "R": 0.06667513707203056,
+    "Rgross": 0.06868729595925069,
+    "cost": 0.002012158887220127,
+    "traded": 1.0060794436100633,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-06",
+    "T": "2020-05-29",
+    "e": "2020-06-01",
+    "x": "2020-07-01",
+    "nElig": 37,
+    "nSelected": 7,
+    "R": -0.019845244102160913,
+    "Rgross": -0.0181309583878752,
+    "cost": 0.0017142857142857142,
+    "traded": 0.8571428571428571,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-07",
+    "T": "2020-06-30",
+    "e": "2020-07-01",
+    "x": "2020-08-03",
+    "nElig": 37,
+    "nSelected": 7,
+    "R": -0.10965063455938422,
+    "Rgross": -0.10735107774724109,
+    "cost": 0.0022995568121431187,
+    "traded": 1.1497784060715592,
+    "entered": 7,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-08",
+    "T": "2020-07-31",
+    "e": "2020-08-03",
+    "x": "2020-09-01",
+    "nElig": 32,
+    "nSelected": 6,
+    "R": 0.05463338405615908,
+    "Rgross": 0.056684154571498516,
+    "cost": 0.002050770515339438,
+    "traded": 1.025385257669719,
+    "entered": 6,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-09",
+    "T": "2020-08-31",
+    "e": "2020-09-01",
+    "x": "2020-10-01",
+    "nElig": 40,
+    "nSelected": 8,
+    "R": 0.1066956426494837,
+    "Rgross": 0.1091956426494837,
+    "cost": 0.0025,
+    "traded": 1.25,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-10",
+    "T": "2020-09-30",
+    "e": "2020-10-01",
+    "x": "2020-11-02",
+    "nElig": 44,
+    "nSelected": 8,
+    "R": -0.032217131999923786,
+    "Rgross": -0.02967433356060395,
+    "cost": 0.002542798439319835,
+    "traded": 1.2713992196599175,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-11",
+    "T": "2020-10-30",
+    "e": "2020-11-02",
+    "x": "2020-12-01",
+    "nElig": 40,
+    "nSelected": 8,
+    "R": 0.3063436966798132,
+    "Rgross": 0.3093436966798132,
+    "cost": 0.003,
+    "traded": 1.5,
+    "entered": 8,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-12",
+    "T": "2020-11-30",
+    "e": "2020-12-01",
+    "x": "2021-01-04",
+    "nElig": 45,
+    "nSelected": 9,
+    "R": 0.03617449327620877,
+    "Rgross": 0.03884115994287544,
+    "cost": 0.002666666666666667,
+    "traded": 1.3333333333333335,
+    "entered": 9,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-01",
+    "T": "2020-12-31",
+    "e": "2021-01-04",
+    "x": "2021-02-01",
+    "nElig": 54,
+    "nSelected": 10,
+    "R": -0.08031332660777739,
+    "Rgross": -0.07675777105222183,
+    "cost": 0.0035555555555555553,
+    "traded": 1.7777777777777777,
+    "entered": 9,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2021-02",
+    "T": "2021-01-29",
+    "e": "2021-02-01",
+    "x": "2021-03-01",
+    "nElig": 51,
+    "nSelected": 10,
+    "R": 0.05098730667911397,
+    "Rgross": 0.05418730667911397,
+    "cost": 0.0031999999999999993,
+    "traded": 1.5999999999999996,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-03",
+    "T": "2021-02-26",
+    "e": "2021-03-01",
+    "x": "2021-04-01",
+    "nElig": 54,
+    "nSelected": 10,
+    "R": 0.0394940338074742,
+    "Rgross": 0.04271103920553425,
+    "cost": 0.003217005398060042,
+    "traded": 1.608502699030021,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-04",
+    "T": "2021-03-31",
+    "e": "2021-04-01",
+    "x": "2021-05-04",
+    "nElig": 62,
+    "nSelected": 12,
+    "R": 0.048484475618702776,
+    "Rgross": 0.05148447561870278,
+    "cost": 0.0029999999999999996,
+    "traded": 1.4999999999999998,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-05",
+    "T": "2021-04-29",
+    "e": "2021-05-04",
+    "x": "2021-06-01",
+    "nElig": 60,
+    "nSelected": 12,
+    "R": 0.18199506358227305,
+    "Rgross": 0.18399506358227305,
+    "cost": 0.002,
+    "traded": 1,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-06",
+    "T": "2021-05-31",
+    "e": "2021-06-01",
+    "x": "2021-07-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.028326994331591925,
+    "Rgross": 0.031096225100822696,
+    "cost": 0.002769230769230769,
+    "traded": 1.3846153846153846,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-07",
+    "T": "2021-06-30",
+    "e": "2021-07-01",
+    "x": "2021-08-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.03380659616100593,
+    "Rgross": -0.030378024732434505,
+    "cost": 0.003428571428571428,
+    "traded": 1.714285714285714,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-08",
+    "T": "2021-07-30",
+    "e": "2021-08-02",
+    "x": "2021-09-01",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.1039629573337315,
+    "Rgross": 0.10674521476465841,
+    "cost": 0.002782257430926921,
+    "traded": 1.3911287154634606,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-09",
+    "T": "2021-08-31",
+    "e": "2021-09-01",
+    "x": "2021-10-01",
+    "nElig": 88,
+    "nSelected": 17,
+    "R": 0.039166644759815496,
+    "Rgross": 0.041754880053933144,
+    "cost": 0.0025882352941176477,
+    "traded": 1.2941176470588238,
+    "entered": 17,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-10",
+    "T": "2021-09-30",
+    "e": "2021-10-01",
+    "x": "2021-11-01",
+    "nElig": 90,
+    "nSelected": 18,
+    "R": 0.14193800910927165,
+    "Rgross": 0.14482689799816054,
+    "cost": 0.002888888888888889,
+    "traded": 1.4444444444444446,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-11",
+    "T": "2021-10-29",
+    "e": "2021-11-01",
+    "x": "2021-12-01",
+    "nElig": 93,
+    "nSelected": 18,
+    "R": 0.08524251787782222,
+    "Rgross": 0.08795731199576715,
+    "cost": 0.0027147941179449173,
+    "traded": 1.3573970589724587,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-12",
+    "T": "2021-11-30",
+    "e": "2021-12-01",
+    "x": "2022-01-04",
+    "nElig": 101,
+    "nSelected": 20,
+    "R": -0.036922848770687834,
+    "Rgross": -0.03412284877068783,
+    "cost": 0.002800000000000001,
+    "traded": 1.4000000000000004,
+    "entered": 20,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-01",
+    "T": "2021-12-31",
+    "e": "2022-01-04",
+    "x": "2022-02-07",
+    "nElig": 94,
+    "nSelected": 18,
+    "R": -0.101881586996217,
+    "Rgross": -0.09852597511883171,
+    "cost": 0.0033556118773852787,
+    "traded": 1.6778059386926394,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-02",
+    "T": "2022-01-28",
+    "e": "2022-02-07",
+    "x": "2022-03-01",
+    "nElig": 89,
+    "nSelected": 17,
+    "R": -0.012378646242343323,
+    "Rgross": -0.009790410948225676,
+    "cost": 0.002588235294117647,
+    "traded": 1.2941176470588234,
+    "entered": 17,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-03",
+    "T": "2022-02-28",
+    "e": "2022-03-01",
+    "x": "2022-04-01",
+    "nElig": 94,
+    "nSelected": 18,
+    "R": 0.007226250274717021,
+    "Rgross": 0.009892916941383688,
+    "cost": 0.002666666666666667,
+    "traded": 1.3333333333333335,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-04",
+    "T": "2022-03-31",
+    "e": "2022-04-01",
+    "x": "2022-05-04",
+    "nElig": 101,
+    "nSelected": 20,
+    "R": -0.03220031191517554,
+    "Rgross": -0.029800311915175546,
+    "cost": 0.0023999999999999994,
+    "traded": 1.1999999999999997,
+    "entered": 20,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-05",
+    "T": "2022-04-29",
+    "e": "2022-05-04",
+    "x": "2022-06-01",
+    "nElig": 92,
+    "nSelected": 18,
+    "R": -0.03599133460864883,
+    "Rgross": -0.03447004658723095,
+    "cost": 0.0015212880214178842,
+    "traded": 0.760644010708942,
+    "entered": 18,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-06",
+    "T": "2022-05-31",
+    "e": "2022-06-01",
+    "x": "2022-07-01",
+    "nElig": 77,
+    "nSelected": 15,
+    "R": 0.0047177462414163375,
+    "Rgross": 0.0059245502736380365,
+    "cost": 0.0012068040322216992,
+    "traded": 0.6034020161108495,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-07",
+    "T": "2022-06-30",
+    "e": "2022-07-01",
+    "x": "2022-08-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.06645318319928521,
+    "Rgross": -0.0656576945910459,
+    "cost": 0.0007954886082393159,
+    "traded": 0.39774430411965794,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-08",
+    "T": "2022-07-29",
+    "e": "2022-08-01",
+    "x": "2022-09-05",
+    "nElig": 73,
+    "nSelected": 14,
+    "R": 0.042753986551591766,
+    "Rgross": 0.044481662621139326,
+    "cost": 0.0017276760695475598,
+    "traded": 0.8638380347737799,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-09",
+    "T": "2022-08-31",
+    "e": "2022-09-05",
+    "x": "2022-10-03",
+    "nElig": 81,
+    "nSelected": 16,
+    "R": -0.0875962885204492,
+    "Rgross": -0.0863462885204492,
+    "cost": 0.00125,
+    "traded": 0.625,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-10",
+    "T": "2022-09-30",
+    "e": "2022-10-03",
+    "x": "2022-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.050861412176978385,
+    "Rgross": -0.049479883280640395,
+    "cost": 0.0013815288963379922,
+    "traded": 0.6907644481689961,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-11",
+    "T": "2022-10-31",
+    "e": "2022-11-01",
+    "x": "2022-12-01",
+    "nElig": 53,
+    "nSelected": 10,
+    "R": 0.007237639181509962,
+    "Rgross": 0.00850117222145367,
+    "cost": 0.0012635330399437073,
+    "traded": 0.6317665199718536,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-12",
+    "T": "2022-11-30",
+    "e": "2022-12-01",
+    "x": "2023-01-03",
+    "nElig": 55,
+    "nSelected": 11,
+    "R": 0.0012063623101586211,
+    "Rgross": 0.002660907764704076,
+    "cost": 0.0014545454545454547,
+    "traded": 0.7272727272727273,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-01",
+    "T": "2022-12-30",
+    "e": "2023-01-03",
+    "x": "2023-02-01",
+    "nElig": 52,
+    "nSelected": 10,
+    "R": 0.04403472438815887,
+    "Rgross": 0.045426396332599414,
+    "cost": 0.0013916719444405415,
+    "traded": 0.6958359722202707,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-02",
+    "T": "2023-01-31",
+    "e": "2023-02-01",
+    "x": "2023-03-01",
+    "nElig": 58,
+    "nSelected": 11,
+    "R": -0.029254234449151553,
+    "Rgross": -0.0277996889946061,
+    "cost": 0.0014545454545454549,
+    "traded": 0.7272727272727274,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-03",
+    "T": "2023-02-28",
+    "e": "2023-03-01",
+    "x": "2023-04-03",
+    "nElig": 50,
+    "nSelected": 10,
+    "R": 0.005888268230882617,
+    "Rgross": 0.006576078077507619,
+    "cost": 0.0006878098466250025,
+    "traded": 0.3439049233125012,
+    "entered": 10,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-04",
+    "T": "2023-03-31",
+    "e": "2023-04-03",
+    "x": "2023-05-04",
+    "nElig": 55,
+    "nSelected": 11,
+    "R": -0.10671231044580229,
+    "Rgross": -0.1056214013548932,
+    "cost": 0.001090909090909091,
+    "traded": 0.5454545454545454,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-05",
+    "T": "2023-04-28",
+    "e": "2023-05-04",
+    "x": "2023-06-01",
+    "nElig": 56,
+    "nSelected": 11,
+    "R": 0.025646409681610263,
+    "Rgross": 0.027100955136155718,
+    "cost": 0.0014545454545454547,
+    "traded": 0.7272727272727273,
+    "entered": 11,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-06",
+    "T": "2023-05-31",
+    "e": "2023-06-01",
+    "x": "2023-07-03",
+    "nElig": 64,
+    "nSelected": 12,
+    "R": 0.05352921845245112,
+    "Rgross": 0.05519588511911779,
+    "cost": 0.001666666666666667,
+    "traded": 0.8333333333333335,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-07",
+    "T": "2023-06-30",
+    "e": "2023-07-03",
+    "x": "2023-08-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.048638187085645816,
+    "Rgross": 0.05079203323949197,
+    "cost": 0.0021538461538461533,
+    "traded": 1.0769230769230766,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-08",
+    "T": "2023-07-31",
+    "e": "2023-08-01",
+    "x": "2023-09-05",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.02409689237844548,
+    "Rgross": 0.02638260666415977,
+    "cost": 0.0022857142857142855,
+    "traded": 1.1428571428571428,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-09",
+    "T": "2023-08-31",
+    "e": "2023-09-05",
+    "x": "2023-10-02",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": -0.0632879103459857,
+    "Rgross": -0.0608879103459857,
+    "cost": 0.0024,
+    "traded": 1.2,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-10",
+    "T": "2023-09-29",
+    "e": "2023-10-02",
+    "x": "2023-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.12109328119311642,
+    "Rgross": -0.11765213619419897,
+    "cost": 0.0034411449989174545,
+    "traded": 1.7205724994587273,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-11",
+    "T": "2023-10-31",
+    "e": "2023-11-01",
+    "x": "2023-12-01",
+    "nElig": 63,
+    "nSelected": 12,
+    "R": 0.06405267167743131,
+    "Rgross": 0.06650042074787044,
+    "cost": 0.002447749070439128,
+    "traded": 1.223874535219564,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-12",
+    "T": "2023-11-30",
+    "e": "2023-12-01",
+    "x": "2024-01-02",
+    "nElig": 63,
+    "nSelected": 12,
+    "R": 0.057060765326199046,
+    "Rgross": 0.0597329129103134,
+    "cost": 0.002672147584114354,
+    "traded": 1.3360737920571768,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-01",
+    "T": "2023-12-29",
+    "e": "2024-01-02",
+    "x": "2024-02-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": 0.02306102364049232,
+    "Rgross": 0.02398410056356924,
+    "cost": 0.0009230769230769227,
+    "traded": 0.46153846153846134,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-02",
+    "T": "2024-01-31",
+    "e": "2024-02-01",
+    "x": "2024-03-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": 0.10456338075889013,
+    "Rgross": 0.10672348873904473,
+    "cost": 0.0021601079801546095,
+    "traded": 1.0800539900773047,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 1,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-03",
+    "T": "2024-02-29",
+    "e": "2024-03-01",
+    "x": "2024-04-01",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.04473866436658995,
+    "Rgross": 0.04688152150944709,
+    "cost": 0.0021428571428571425,
+    "traded": 1.0714285714285712,
+    "entered": 13,
+    "notEntered": 1,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-04",
+    "T": "2024-03-29",
+    "e": "2024-04-01",
+    "x": "2024-05-02",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": -0.09071698769074223,
+    "Rgross": -0.08898678072837062,
+    "cost": 0.0017302069623716056,
+    "traded": 0.8651034811858027,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-05",
+    "T": "2024-04-26",
+    "e": "2024-05-02",
+    "x": "2024-06-03",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.06348033798333118,
+    "Rgross": 0.06602625653552512,
+    "cost": 0.002545918552193944,
+    "traded": 1.2729592760969721,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-06",
+    "T": "2024-05-31",
+    "e": "2024-06-03",
+    "x": "2024-07-01",
+    "nElig": 81,
+    "nSelected": 16,
+    "R": -0.025212187176529063,
+    "Rgross": -0.023212187176529064,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-07",
+    "T": "2024-06-28",
+    "e": "2024-07-01",
+    "x": "2024-08-01",
+    "nElig": 82,
+    "nSelected": 16,
+    "R": 0.034670692153191816,
+    "Rgross": 0.03642668589289967,
+    "cost": 0.0017559937397078548,
+    "traded": 0.8779968698539274,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-08",
+    "T": "2024-07-31",
+    "e": "2024-08-01",
+    "x": "2024-09-04",
+    "nElig": 75,
+    "nSelected": 15,
+    "R": -0.005859134211477784,
+    "Rgross": -0.004118587014911532,
+    "cost": 0.0017405471965662523,
+    "traded": 0.8702735982831261,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-09",
+    "T": "2024-08-30",
+    "e": "2024-09-04",
+    "x": "2024-10-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.043512473505495725,
+    "Rgross": 0.045310832667138576,
+    "cost": 0.0017983591616428504,
+    "traded": 0.8991795808214251,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-10",
+    "T": "2024-09-30",
+    "e": "2024-10-01",
+    "x": "2024-11-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.02210583232969022,
+    "Rgross": -0.020621664581255996,
+    "cost": 0.001484167748434221,
+    "traded": 0.7420838742171105,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-11",
+    "T": "2024-10-31",
+    "e": "2024-11-01",
+    "x": "2024-12-02",
+    "nElig": 69,
+    "nSelected": 13,
+    "R": 0.008218370102097942,
+    "Rgross": 0.009329314005209413,
+    "cost": 0.0011109439031114707,
+    "traded": 0.5554719515557354,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-12",
+    "T": "2024-11-29",
+    "e": "2024-12-02",
+    "x": "2025-01-02",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": 0.037953319176603564,
+    "Rgross": 0.03920771825371533,
+    "cost": 0.0012543990771117682,
+    "traded": 0.6271995385558841,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-01",
+    "T": "2024-12-31",
+    "e": "2025-01-02",
+    "x": "2025-02-03",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.024279076842094963,
+    "Rgross": -0.02256479112780925,
+    "cost": 0.001714285714285714,
+    "traded": 0.857142857142857,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-02",
+    "T": "2025-01-24",
+    "e": "2025-02-03",
+    "x": "2025-03-03",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.0592514226500774,
+    "Rgross": 0.0601142349376147,
+    "cost": 0.0008628122875372994,
+    "traded": 0.4314061437686497,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-03",
+    "T": "2025-02-28",
+    "e": "2025-03-03",
+    "x": "2025-04-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": -0.004853036330718637,
+    "Rgross": -0.0036832369474540856,
+    "cost": 0.0011697993832645518,
+    "traded": 0.584899691632276,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-04",
+    "T": "2025-03-31",
+    "e": "2025-04-01",
+    "x": "2025-05-05",
+    "nElig": 73,
+    "nSelected": 14,
+    "R": -0.03476916563133862,
+    "Rgross": -0.03275633677460177,
+    "cost": 0.0020128288567368476,
+    "traded": 1.0064144283684238,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-05",
+    "T": "2025-04-29",
+    "e": "2025-05-05",
+    "x": "2025-06-02",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": 0.11902436739144391,
+    "Rgross": 0.12102540083434786,
+    "cost": 0.002001033442903946,
+    "traded": 1.000516721451973,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-06",
+    "T": "2025-05-30",
+    "e": "2025-06-02",
+    "x": "2025-07-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": 0.04539500524455284,
+    "Rgross": 0.046372344401782,
+    "cost": 0.0009773391572291598,
+    "traded": 0.48866957861457994,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-07",
+    "T": "2025-06-30",
+    "e": "2025-07-01",
+    "x": "2025-08-01",
+    "nElig": 71,
+    "nSelected": 14,
+    "R": 0.10495059956215308,
+    "Rgross": 0.1064169605393048,
+    "cost": 0.0014663609771517195,
+    "traded": 0.7331804885758597,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-08",
+    "T": "2025-07-31",
+    "e": "2025-08-01",
+    "x": "2025-09-03",
+    "nElig": 79,
+    "nSelected": 15,
+    "R": 0.07483755958015917,
+    "Rgross": 0.07750422624682583,
+    "cost": 0.002666666666666667,
+    "traded": 1.3333333333333335,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-09",
+    "T": "2025-08-29",
+    "e": "2025-09-03",
+    "x": "2025-10-01",
+    "nElig": 82,
+    "nSelected": 16,
+    "R": -0.0603255251264385,
+    "Rgross": -0.0568255251264385,
+    "cost": 0.0035000000000000005,
+    "traded": 1.7500000000000002,
+    "entered": 16,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-10",
+    "T": "2025-09-30",
+    "e": "2025-10-01",
+    "x": "2025-11-03",
+    "nElig": 76,
+    "nSelected": 15,
+    "R": 0.05156074598050261,
+    "Rgross": 0.05423142585177284,
+    "cost": 0.002670679871270235,
+    "traded": 1.3353399356351174,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-11",
+    "T": "2025-10-31",
+    "e": "2025-11-03",
+    "x": "2025-12-01",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.006341287046577789,
+    "Rgross": 0.008440818592684281,
+    "cost": 0.0020995315461064925,
+    "traded": 1.0497657730532461,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-12",
+    "T": "2025-11-28",
+    "e": "2025-12-01",
+    "x": "2026-01-05",
+    "nElig": 76,
+    "nSelected": 15,
+    "R": 0.08895259924352987,
+    "Rgross": 0.08975259924352987,
+    "cost": 0.0007999999999999998,
+    "traded": 0.3999999999999999,
+    "entered": 15,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-01",
+    "T": "2025-12-31",
+    "e": "2026-01-05",
+    "x": "2026-02-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.02486358490272319,
+    "Rgross": 0.02588818287414392,
+    "cost": 0.0010245979714207313,
+    "traded": 0.5122989857103657,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-02",
+    "T": "2026-01-30",
+    "e": "2026-02-02",
+    "x": "2026-03-02",
+    "nElig": 74,
+    "nSelected": 14,
+    "R": 0.07150559632561476,
+    "Rgross": 0.07352696753261437,
+    "cost": 0.002021371206999599,
+    "traded": 1.0106856034997995,
+    "entered": 14,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-03",
+    "T": "2026-02-27",
+    "e": "2026-03-02",
+    "x": "2026-04-01",
+    "nElig": 72,
+    "nSelected": 14,
+    "R": -0.07833257888764236,
+    "Rgross": -0.07658729527559065,
+    "cost": 0.001745283612051721,
+    "traded": 0.8726418060258605,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 2
+   },
+   {
+    "holdingMonth": "2026-04",
+    "T": "2026-03-31",
+    "e": "2026-04-01",
+    "x": "2026-05-04",
+    "nElig": 68,
+    "nSelected": 13,
+    "R": -0.05155629144758971,
+    "Rgross": -0.050017829909128175,
+    "cost": 0.0015384615384615385,
+    "traded": 0.7692307692307692,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-05",
+    "T": "2026-04-29",
+    "e": "2026-05-04",
+    "x": "2026-06-01",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": -0.060135166797047127,
+    "Rgross": -0.05844089150132666,
+    "cost": 0.0016942752957204623,
+    "traded": 0.8471376478602312,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2026-06",
+    "T": "2026-05-29",
+    "e": "2026-06-01",
+    "x": "2026-07-01",
+    "nElig": 65,
+    "nSelected": 13,
+    "R": 0.018949042365888943,
+    "Rgross": 0.02048750390435048,
+    "cost": 0.0015384615384615385,
+    "traded": 0.7692307692307692,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-07",
+    "T": "2026-06-30",
+    "e": "2026-07-01",
+    "x": "2026-08-03",
+    "nElig": 62,
+    "nSelected": 12,
+    "R": -0.028205813166464803,
+    "Rgross": -0.02729626976157357,
+    "cost": 0.0009095434048912322,
+    "traded": 0.45477170244561604,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-08",
+    "T": "2026-07-31",
+    "e": "2026-08-03",
+    "x": "2026-09-03",
+    "nElig": 66,
+    "nSelected": 13,
+    "R": 0.03737060219634911,
+    "Rgross": 0.03890906373481065,
+    "cost": 0.0015384615384615385,
+    "traded": 0.7692307692307692,
+    "entered": 13,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-09",
+    "T": "2026-08-28",
+    "e": "2026-09-03",
+    "x": "2026-10-01",
+    "nElig": 64,
+    "nSelected": 12,
+    "R": -0.006426044466455846,
+    "Rgross": -0.005551601314769706,
+    "cost": 0.00087444315168614,
+    "traded": 0.43722157584307,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-10",
+    "T": "2026-09-30",
+    "e": "2026-10-01",
+    "x": "2026-11-02",
+    "nElig": 61,
+    "nSelected": 12,
+    "R": -0.0308404085414765,
+    "Rgross": -0.029731590308459614,
+    "cost": 0.0011088182330168835,
+    "traded": 0.5544091165084417,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-11",
+    "T": "2026-10-30",
+    "e": "2026-11-02",
+    "x": "2026-12-01",
+    "nElig": 60,
+    "nSelected": 12,
+    "R": -0.018151863317031714,
+    "Rgross": -0.017066298333002446,
+    "cost": 0.00108556498402927,
+    "traded": 0.542782492014635,
+    "entered": 12,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   }
+  ]
+ },
+ "ew": {
+  "monthly": [
+   {
+    "holdingMonth": "2018-01",
+    "T": "2017-12-29",
+    "e": "2018-01-02",
+    "x": "2018-02-01",
+    "nElig": 30,
+    "nSelected": 30,
+    "R": 0.07202494790797155,
+    "Rgross": 0.07402494790797155,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 30,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-02",
+    "T": "2018-01-31",
+    "e": "2018-02-01",
+    "x": "2018-03-01",
+    "nElig": 33,
+    "nSelected": 33,
+    "R": -0.013162189162711758,
+    "Rgross": -0.012627066710757731,
+    "cost": 0.000535122451954027,
+    "traded": 0.2675612259770135,
+    "entered": 33,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-03",
+    "T": "2018-02-28",
+    "e": "2018-03-01",
+    "x": "2018-04-02",
+    "nElig": 32,
+    "nSelected": 32,
+    "R": 0.043672533547635166,
+    "Rgross": 0.04397727427647099,
+    "cost": 0.00030474072883582547,
+    "traded": 0.15237036441791274,
+    "entered": 32,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-04",
+    "T": "2018-03-30",
+    "e": "2018-04-02",
+    "x": "2018-05-02",
+    "nElig": 33,
+    "nSelected": 33,
+    "R": -0.10021777591144441,
+    "Rgross": -0.0999670098609301,
+    "cost": 0.00025076605051431347,
+    "traded": 0.12538302525715672,
+    "entered": 33,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2018-10",
+    "T": "2018-09-28",
+    "e": "2018-10-01",
+    "x": "2018-11-01",
+    "nElig": 30,
+    "nSelected": 30,
+    "R": -0.09752807810601131,
+    "Rgross": -0.09552807810601131,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 30,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-04",
+    "T": "2019-03-29",
+    "e": "2019-04-01",
+    "x": "2019-05-02",
+    "nElig": 31,
+    "nSelected": 31,
+    "R": -0.017661795655215685,
+    "Rgross": -0.015661795655215686,
+    "cost": 0.0019999999999999987,
+    "traded": 0.9999999999999993,
+    "entered": 31,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-08",
+    "T": "2019-07-31",
+    "e": "2019-08-01",
+    "x": "2019-09-03",
+    "nElig": 34,
+    "nSelected": 34,
+    "R": -0.002011412085639605,
+    "Rgross": -0.000011412085639604923,
+    "cost": 0.002,
+    "traded": 1,
+    "entered": 34,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-09",
+    "T": "2019-08-30",
+    "e": "2019-09-03",
+    "x": "2019-10-01",
+    "nElig": 35,
+    "nSelected": 35,
+    "R": 0.008119762999965105,
+    "Rgross": 0.008635696076008415,
+    "cost": 0.0005159330760433099,
+    "traded": 0.2579665380216549,
+    "entered": 35,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-10",
+    "T": "2019-09-30",
+    "e": "2019-10-01",
+    "x": "2019-11-01",
+    "nElig": 35,
+    "nSelected": 35,
+    "R": 0.0033820541625479332,
+    "Rgross": 0.003787090648205395,
+    "cost": 0.0004050364856574617,
+    "traded": 0.20251824282873082,
+    "entered": 35,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-11",
+    "T": "2019-10-31",
+    "e": "2019-11-01",
+    "x": "2019-12-02",
+    "nElig": 33,
+    "nSelected": 33,
+    "R": -0.029555796092486004,
+    "Rgross": -0.029218758066488163,
+    "cost": 0.00033703802599783936,
+    "traded": 0.16851901299891967,
+    "entered": 33,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2019-12",
+    "T": "2019-11-29",
+    "e": "2019-12-02",
+    "x": "2020-01-02",
+    "nElig": 34,
+    "nSelected": 34,
+    "R": -0.019754366948524425,
+    "Rgross": -0.019373975506992044,
+    "cost": 0.0003803914415323825,
+    "traded": 0.19019572076619123,
+    "entered": 34,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-02",
+    "T": "2020-01-31",
+    "e": "2020-02-03",
+    "x": "2020-03-02",
+    "nElig": 30,
+    "nSelected": 30,
+    "R": -0.009090312886909688,
+    "Rgross": -0.007090312886909689,
+    "cost": 0.0019999999999999996,
+    "traded": 0.9999999999999999,
+    "entered": 30,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-03",
+    "T": "2020-02-28",
+    "e": "2020-03-02",
+    "x": "2020-04-01",
+    "nElig": 33,
+    "nSelected": 33,
+    "R": -0.23227005102704412,
+    "Rgross": -0.2317557749200678,
+    "cost": 0.0005142761069763329,
+    "traded": 0.25713805348816643,
+    "entered": 33,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-04",
+    "T": "2020-03-31",
+    "e": "2020-04-01",
+    "x": "2020-05-04",
+    "nElig": 30,
+    "nSelected": 30,
+    "R": 0.1893084611621471,
+    "Rgross": 0.18995776222125937,
+    "cost": 0.0006493010591122707,
+    "traded": 0.3246505295561353,
+    "entered": 30,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-05",
+    "T": "2020-04-29",
+    "e": "2020-05-04",
+    "x": "2020-06-01",
+    "nElig": 33,
+    "nSelected": 33,
+    "R": 0.08376827769902967,
+    "Rgross": 0.08428675157405169,
+    "cost": 0.000518473875022016,
+    "traded": 0.25923693751100796,
+    "entered": 33,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-06",
+    "T": "2020-05-29",
+    "e": "2020-06-01",
+    "x": "2020-07-01",
+    "nElig": 37,
+    "nSelected": 37,
+    "R": -0.026907816444801093,
+    "Rgross": -0.026259167796152446,
+    "cost": 0.0006486486486486485,
+    "traded": 0.32432432432432423,
+    "entered": 37,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-07",
+    "T": "2020-06-30",
+    "e": "2020-07-01",
+    "x": "2020-08-03",
+    "nElig": 37,
+    "nSelected": 37,
+    "R": -0.05604438546410117,
+    "Rgross": -0.055707445407584676,
+    "cost": 0.00033694005651649334,
+    "traded": 0.16847002825824667,
+    "entered": 37,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-08",
+    "T": "2020-07-31",
+    "e": "2020-08-03",
+    "x": "2020-09-01",
+    "nElig": 32,
+    "nSelected": 32,
+    "R": 0.1130450396917532,
+    "Rgross": 0.11369759104183849,
+    "cost": 0.0006525513500852964,
+    "traded": 0.3262756750426482,
+    "entered": 32,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-09",
+    "T": "2020-08-31",
+    "e": "2020-09-01",
+    "x": "2020-10-01",
+    "nElig": 40,
+    "nSelected": 40,
+    "R": 0.054052016285459865,
+    "Rgross": 0.05485201628545987,
+    "cost": 0.0007999999999999998,
+    "traded": 0.3999999999999999,
+    "entered": 40,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-10",
+    "T": "2020-09-30",
+    "e": "2020-10-01",
+    "x": "2020-11-02",
+    "nElig": 44,
+    "nSelected": 44,
+    "R": -0.00989776851816152,
+    "Rgross": -0.009347718777672483,
+    "cost": 0.0005500497404890374,
+    "traded": 0.2750248702445187,
+    "entered": 44,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-11",
+    "T": "2020-10-30",
+    "e": "2020-11-02",
+    "x": "2020-12-01",
+    "nElig": 40,
+    "nSelected": 40,
+    "R": 0.13184766761430247,
+    "Rgross": 0.1325194597165584,
+    "cost": 0.000671792102255922,
+    "traded": 0.335896051127961,
+    "entered": 40,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2020-12",
+    "T": "2020-11-30",
+    "e": "2020-12-01",
+    "x": "2021-01-04",
+    "nElig": 45,
+    "nSelected": 45,
+    "R": 0.11829493258469419,
+    "Rgross": 0.11875353782300456,
+    "cost": 0.0004586052383103692,
+    "traded": 0.2293026191551846,
+    "entered": 45,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-01",
+    "T": "2020-12-31",
+    "e": "2021-01-04",
+    "x": "2021-02-01",
+    "nElig": 54,
+    "nSelected": 54,
+    "R": -0.06356201908542494,
+    "Rgross": -0.06256099459994152,
+    "cost": 0.0010010244854834179,
+    "traded": 0.5005122427417089,
+    "entered": 53,
+    "notEntered": 0,
+    "stopped": 1,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2021-02",
+    "T": "2021-01-29",
+    "e": "2021-02-01",
+    "x": "2021-03-01",
+    "nElig": 51,
+    "nSelected": 51,
+    "R": 0.10467425462670177,
+    "Rgross": 0.10545402442136693,
+    "cost": 0.0007797697946651734,
+    "traded": 0.3898848973325867,
+    "entered": 50,
+    "notEntered": 1,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-03",
+    "T": "2021-02-26",
+    "e": "2021-03-01",
+    "x": "2021-04-01",
+    "nElig": 54,
+    "nSelected": 54,
+    "R": 0.03540654487225234,
+    "Rgross": 0.03590886793868,
+    "cost": 0.0005023230664276575,
+    "traded": 0.2511615332138287,
+    "entered": 54,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-04",
+    "T": "2021-03-31",
+    "e": "2021-04-01",
+    "x": "2021-05-04",
+    "nElig": 62,
+    "nSelected": 62,
+    "R": 0.0005301193759360021,
+    "Rgross": 0.0011752806662585825,
+    "cost": 0.0006451612903225804,
+    "traded": 0.3225806451612902,
+    "entered": 62,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-05",
+    "T": "2021-04-29",
+    "e": "2021-05-04",
+    "x": "2021-06-01",
+    "nElig": 60,
+    "nSelected": 60,
+    "R": 0.09482220420915145,
+    "Rgross": 0.09525120863754245,
+    "cost": 0.00042900442839100325,
+    "traded": 0.2145022141955016,
+    "entered": 60,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-06",
+    "T": "2021-05-31",
+    "e": "2021-06-01",
+    "x": "2021-07-01",
+    "nElig": 66,
+    "nSelected": 66,
+    "R": 0.06613745818999416,
+    "Rgross": 0.06692481004606447,
+    "cost": 0.0007873518560703113,
+    "traded": 0.3936759280351556,
+    "entered": 66,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-07",
+    "T": "2021-06-30",
+    "e": "2021-07-01",
+    "x": "2021-08-02",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": -0.04187033132746818,
+    "Rgross": -0.041354662946026736,
+    "cost": 0.0005156683814414447,
+    "traded": 0.25783419072072233,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-08",
+    "T": "2021-07-30",
+    "e": "2021-08-02",
+    "x": "2021-09-01",
+    "nElig": 68,
+    "nSelected": 68,
+    "R": 0.0700642273120557,
+    "Rgross": 0.07058927263612891,
+    "cost": 0.0005250453240732132,
+    "traded": 0.26252266203660657,
+    "entered": 68,
+    "notEntered": 0,
+    "stopped": 2,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-09",
+    "T": "2021-08-31",
+    "e": "2021-09-01",
+    "x": "2021-10-01",
+    "nElig": 88,
+    "nSelected": 88,
+    "R": 0.016854906524647863,
+    "Rgross": 0.017900361070102407,
+    "cost": 0.0010454545454545456,
+    "traded": 0.5227272727272728,
+    "entered": 88,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-10",
+    "T": "2021-09-30",
+    "e": "2021-10-01",
+    "x": "2021-11-01",
+    "nElig": 90,
+    "nSelected": 90,
+    "R": 0.10202276853698754,
+    "Rgross": 0.10250663762258812,
+    "cost": 0.00048386908560057513,
+    "traded": 0.24193454280028756,
+    "entered": 90,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-11",
+    "T": "2021-10-29",
+    "e": "2021-11-01",
+    "x": "2021-12-01",
+    "nElig": 93,
+    "nSelected": 93,
+    "R": 0.08851872874885955,
+    "Rgross": 0.08898527619610881,
+    "cost": 0.0004665474472492588,
+    "traded": 0.2332737236246294,
+    "entered": 93,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2021-12",
+    "T": "2021-11-30",
+    "e": "2021-12-01",
+    "x": "2022-01-04",
+    "nElig": 101,
+    "nSelected": 101,
+    "R": 0.016340394573347454,
+    "Rgross": 0.01685312135752721,
+    "cost": 0.0005127267841797589,
+    "traded": 0.25636339208987946,
+    "entered": 101,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-01",
+    "T": "2021-12-31",
+    "e": "2022-01-04",
+    "x": "2022-02-07",
+    "nElig": 94,
+    "nSelected": 94,
+    "R": -0.06755092952399368,
+    "Rgross": -0.06710570434360695,
+    "cost": 0.0004452251803867203,
+    "traded": 0.22261259019336016,
+    "entered": 94,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-02",
+    "T": "2022-01-28",
+    "e": "2022-02-07",
+    "x": "2022-03-01",
+    "nElig": 89,
+    "nSelected": 89,
+    "R": 0.06683744632839754,
+    "Rgross": 0.06718869184635541,
+    "cost": 0.0003512455179578669,
+    "traded": 0.17562275897893345,
+    "entered": 89,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-03",
+    "T": "2022-02-28",
+    "e": "2022-03-01",
+    "x": "2022-04-01",
+    "nElig": 94,
+    "nSelected": 94,
+    "R": 0.023440611526250484,
+    "Rgross": 0.023846374439249383,
+    "cost": 0.00040576291299889973,
+    "traded": 0.20288145649944986,
+    "entered": 94,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-04",
+    "T": "2022-03-31",
+    "e": "2022-04-01",
+    "x": "2022-05-04",
+    "nElig": 101,
+    "nSelected": 101,
+    "R": -0.12836488511419825,
+    "Rgross": -0.12796386335034138,
+    "cost": 0.0004010217638568716,
+    "traded": 0.20051088192843577,
+    "entered": 101,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-05",
+    "T": "2022-04-29",
+    "e": "2022-05-04",
+    "x": "2022-06-01",
+    "nElig": 92,
+    "nSelected": 92,
+    "R": -0.06913398985922795,
+    "Rgross": -0.06861203845037875,
+    "cost": 0.0005219514088491936,
+    "traded": 0.26097570442459683,
+    "entered": 92,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-06",
+    "T": "2022-05-31",
+    "e": "2022-06-01",
+    "x": "2022-07-01",
+    "nElig": 77,
+    "nSelected": 77,
+    "R": -0.11680638457934064,
+    "Rgross": -0.1161712674680861,
+    "cost": 0.0006351171112545419,
+    "traded": 0.3175585556272709,
+    "entered": 77,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-07",
+    "T": "2022-06-30",
+    "e": "2022-07-01",
+    "x": "2022-08-01",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": 0.03385173831571419,
+    "Rgross": 0.034271258641198364,
+    "cost": 0.00041952032548417097,
+    "traded": 0.20976016274208548,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-08",
+    "T": "2022-07-29",
+    "e": "2022-08-01",
+    "x": "2022-09-05",
+    "nElig": 73,
+    "nSelected": 73,
+    "R": 0.07102213402222962,
+    "Rgross": 0.07139601928520277,
+    "cost": 0.000373885262973153,
+    "traded": 0.1869426314865765,
+    "entered": 73,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-09",
+    "T": "2022-08-31",
+    "e": "2022-09-05",
+    "x": "2022-10-03",
+    "nElig": 81,
+    "nSelected": 81,
+    "R": -0.13303805422083936,
+    "Rgross": -0.13263551869500684,
+    "cost": 0.0004025355258325372,
+    "traded": 0.2012677629162686,
+    "entered": 81,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-10",
+    "T": "2022-09-30",
+    "e": "2022-10-03",
+    "x": "2022-11-01",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": -0.13220201523783937,
+    "Rgross": -0.13154618231659881,
+    "cost": 0.0006558329212405609,
+    "traded": 0.32791646062028046,
+    "entered": 72,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2022-11",
+    "T": "2022-10-31",
+    "e": "2022-11-01",
+    "x": "2022-12-01",
+    "nElig": 53,
+    "nSelected": 53,
+    "R": -0.03123220957955244,
+    "Rgross": -0.03017298556623344,
+    "cost": 0.0010592240133190003,
+    "traded": 0.5296120066595001,
+    "entered": 52,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2022-12",
+    "T": "2022-11-30",
+    "e": "2022-12-01",
+    "x": "2023-01-03",
+    "nElig": 55,
+    "nSelected": 55,
+    "R": -0.042943079494038694,
+    "Rgross": -0.04220318804644921,
+    "cost": 0.0007398914475894879,
+    "traded": 0.36994572379474394,
+    "entered": 55,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-01",
+    "T": "2022-12-30",
+    "e": "2023-01-03",
+    "x": "2023-02-01",
+    "nElig": 52,
+    "nSelected": 52,
+    "R": 0.11144933726880858,
+    "Rgross": 0.11201852831727081,
+    "cost": 0.0005691910484622291,
+    "traded": 0.2845955242311145,
+    "entered": 52,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-02",
+    "T": "2023-01-31",
+    "e": "2023-02-01",
+    "x": "2023-03-01",
+    "nElig": 58,
+    "nSelected": 58,
+    "R": -0.10370432617645414,
+    "Rgross": -0.10307678994970282,
+    "cost": 0.0006275362267513198,
+    "traded": 0.3137681133756599,
+    "entered": 58,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-03",
+    "T": "2023-02-28",
+    "e": "2023-03-01",
+    "x": "2023-04-03",
+    "nElig": 50,
+    "nSelected": 50,
+    "R": 0.06482784162238124,
+    "Rgross": 0.0654889161575202,
+    "cost": 0.0006610745351389594,
+    "traded": 0.3305372675694797,
+    "entered": 50,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-04",
+    "T": "2023-03-31",
+    "e": "2023-04-03",
+    "x": "2023-05-04",
+    "nElig": 55,
+    "nSelected": 55,
+    "R": -0.013966869863680436,
+    "Rgross": -0.013435630388863976,
+    "cost": 0.0005312394748164604,
+    "traded": 0.2656197374082302,
+    "entered": 55,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-05",
+    "T": "2023-04-28",
+    "e": "2023-05-04",
+    "x": "2023-06-01",
+    "nElig": 56,
+    "nSelected": 56,
+    "R": 0.05766098560657742,
+    "Rgross": 0.058064821593940164,
+    "cost": 0.00040383598736274827,
+    "traded": 0.20191799368137414,
+    "entered": 56,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-06",
+    "T": "2023-05-31",
+    "e": "2023-06-01",
+    "x": "2023-07-03",
+    "nElig": 64,
+    "nSelected": 64,
+    "R": 0.03331129189329394,
+    "Rgross": 0.033812753858870996,
+    "cost": 0.0005014619655770587,
+    "traded": 0.25073098278852934,
+    "entered": 64,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-07",
+    "T": "2023-06-30",
+    "e": "2023-07-03",
+    "x": "2023-08-01",
+    "nElig": 66,
+    "nSelected": 66,
+    "R": 0.09815326320672728,
+    "Rgross": 0.0985985802658861,
+    "cost": 0.0004453170591588216,
+    "traded": 0.2226585295794108,
+    "entered": 66,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-08",
+    "T": "2023-07-31",
+    "e": "2023-08-01",
+    "x": "2023-09-05",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": 0.020246507431892817,
+    "Rgross": 0.020690724898199803,
+    "cost": 0.00044421746630698766,
+    "traded": 0.22210873315349383,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-09",
+    "T": "2023-08-31",
+    "e": "2023-09-05",
+    "x": "2023-10-02",
+    "nElig": 75,
+    "nSelected": 75,
+    "R": -0.04036475327227199,
+    "Rgross": -0.040051756970229176,
+    "cost": 0.0003129963020428205,
+    "traded": 0.15649815102141024,
+    "entered": 75,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-10",
+    "T": "2023-09-29",
+    "e": "2023-10-02",
+    "x": "2023-11-01",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": -0.13741565875978254,
+    "Rgross": -0.1370164730971602,
+    "cost": 0.0003991856626223498,
+    "traded": 0.19959283131117492,
+    "entered": 72,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-11",
+    "T": "2023-10-31",
+    "e": "2023-11-01",
+    "x": "2023-12-01",
+    "nElig": 63,
+    "nSelected": 63,
+    "R": 0.1236073268216842,
+    "Rgross": 0.12422227291367165,
+    "cost": 0.0006149460919874471,
+    "traded": 0.30747304599372355,
+    "entered": 63,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2023-12",
+    "T": "2023-11-30",
+    "e": "2023-12-01",
+    "x": "2024-01-02",
+    "nElig": 63,
+    "nSelected": 63,
+    "R": 0.04522116584825136,
+    "Rgross": 0.045569748139901,
+    "cost": 0.0003485822916496433,
+    "traded": 0.17429114582482164,
+    "entered": 63,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-01",
+    "T": "2023-12-29",
+    "e": "2024-01-02",
+    "x": "2024-02-01",
+    "nElig": 65,
+    "nSelected": 65,
+    "R": 0.012229403538334243,
+    "Rgross": 0.01249987377829364,
+    "cost": 0.0002704702399593969,
+    "traded": 0.13523511997969845,
+    "entered": 65,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-02",
+    "T": "2024-01-31",
+    "e": "2024-02-01",
+    "x": "2024-03-01",
+    "nElig": 65,
+    "nSelected": 65,
+    "R": 0.06736110953397574,
+    "Rgross": 0.06758867503736365,
+    "cost": 0.00022756550338791102,
+    "traded": 0.1137827516939555,
+    "entered": 65,
+    "notEntered": 0,
+    "stopped": 1,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-03",
+    "T": "2024-02-29",
+    "e": "2024-03-01",
+    "x": "2024-04-01",
+    "nElig": 71,
+    "nSelected": 71,
+    "R": 0.05212698581700424,
+    "Rgross": 0.052494490497900885,
+    "cost": 0.00036750468089663974,
+    "traded": 0.18375234044831987,
+    "entered": 70,
+    "notEntered": 1,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-04",
+    "T": "2024-03-29",
+    "e": "2024-04-01",
+    "x": "2024-05-02",
+    "nElig": 75,
+    "nSelected": 75,
+    "R": -0.07954903304465422,
+    "Rgross": -0.07917142783267686,
+    "cost": 0.0003776052119773598,
+    "traded": 0.1888026059886799,
+    "entered": 75,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-05",
+    "T": "2024-04-26",
+    "e": "2024-05-02",
+    "x": "2024-06-03",
+    "nElig": 68,
+    "nSelected": 68,
+    "R": 0.09830686086212884,
+    "Rgross": 0.09878910650769065,
+    "cost": 0.00048224564556181425,
+    "traded": 0.24112282278090713,
+    "entered": 68,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-06",
+    "T": "2024-05-31",
+    "e": "2024-06-03",
+    "x": "2024-07-01",
+    "nElig": 81,
+    "nSelected": 81,
+    "R": -0.03057538273960565,
+    "Rgross": -0.02983464199886491,
+    "cost": 0.0007407407407407407,
+    "traded": 0.37037037037037035,
+    "entered": 81,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-07",
+    "T": "2024-06-28",
+    "e": "2024-07-01",
+    "x": "2024-08-01",
+    "nElig": 82,
+    "nSelected": 82,
+    "R": -0.004095900374647382,
+    "Rgross": -0.0035918185006352686,
+    "cost": 0.000504081874012114,
+    "traded": 0.25204093700605695,
+    "entered": 82,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-08",
+    "T": "2024-07-31",
+    "e": "2024-08-01",
+    "x": "2024-09-04",
+    "nElig": 75,
+    "nSelected": 75,
+    "R": -0.0008692808752360833,
+    "Rgross": -0.00039834009259729784,
+    "cost": 0.00047094078263878547,
+    "traded": 0.23547039131939274,
+    "entered": 75,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-09",
+    "T": "2024-08-30",
+    "e": "2024-09-04",
+    "x": "2024-10-01",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": 0.0265441030173623,
+    "Rgross": 0.026754371543860726,
+    "cost": 0.00021026852649842616,
+    "traded": 0.10513426324921307,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-10",
+    "T": "2024-09-30",
+    "e": "2024-10-01",
+    "x": "2024-11-01",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": -0.021478870906552695,
+    "Rgross": -0.021263288131035004,
+    "cost": 0.00021558277551768964,
+    "traded": 0.10779138775884482,
+    "entered": 72,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-11",
+    "T": "2024-10-31",
+    "e": "2024-11-01",
+    "x": "2024-12-02",
+    "nElig": 69,
+    "nSelected": 69,
+    "R": 0.0006873974057666014,
+    "Rgross": 0.00093048701738856,
+    "cost": 0.00024308961162195866,
+    "traded": 0.12154480581097933,
+    "entered": 69,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2024-12",
+    "T": "2024-11-29",
+    "e": "2024-12-02",
+    "x": "2025-01-02",
+    "nElig": 68,
+    "nSelected": 68,
+    "R": 0.022758959330618167,
+    "Rgross": 0.023013608725816745,
+    "cost": 0.00025464939519857896,
+    "traded": 0.12732469759928947,
+    "entered": 68,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-01",
+    "T": "2024-12-31",
+    "e": "2025-01-02",
+    "x": "2025-02-03",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": -0.01892208713444314,
+    "Rgross": -0.01848357742222641,
+    "cost": 0.00043850971221673086,
+    "traded": 0.21925485610836543,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-02",
+    "T": "2025-01-24",
+    "e": "2025-02-03",
+    "x": "2025-03-03",
+    "nElig": 71,
+    "nSelected": 71,
+    "R": 0.056040198322285,
+    "Rgross": 0.056228232686099944,
+    "cost": 0.00018803436381494639,
+    "traded": 0.09401718190747319,
+    "entered": 71,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-03",
+    "T": "2025-02-28",
+    "e": "2025-03-03",
+    "x": "2025-04-01",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": -0.022438862819876396,
+    "Rgross": -0.022173533433716412,
+    "cost": 0.00026532938615998416,
+    "traded": 0.13266469307999207,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-04",
+    "T": "2025-03-31",
+    "e": "2025-04-01",
+    "x": "2025-05-05",
+    "nElig": 73,
+    "nSelected": 73,
+    "R": -0.05907243787975376,
+    "Rgross": -0.05874613042527359,
+    "cost": 0.0003263074544801728,
+    "traded": 0.1631537272400864,
+    "entered": 71,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 2
+   },
+   {
+    "holdingMonth": "2025-05",
+    "T": "2025-04-29",
+    "e": "2025-05-05",
+    "x": "2025-06-02",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": 0.06250530343564191,
+    "Rgross": 0.06280040266339038,
+    "cost": 0.0002950992277484671,
+    "traded": 0.14754961387423354,
+    "entered": 72,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-06",
+    "T": "2025-05-30",
+    "e": "2025-06-02",
+    "x": "2025-07-01",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": 0.05459823153099364,
+    "Rgross": 0.05488100748390613,
+    "cost": 0.00028277595291249395,
+    "traded": 0.14138797645624698,
+    "entered": 72,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-07",
+    "T": "2025-06-30",
+    "e": "2025-07-01",
+    "x": "2025-08-01",
+    "nElig": 71,
+    "nSelected": 71,
+    "R": 0.10052599677777313,
+    "Rgross": 0.10072435235920252,
+    "cost": 0.00019835558142938136,
+    "traded": 0.09917779071469068,
+    "entered": 71,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-08",
+    "T": "2025-07-31",
+    "e": "2025-08-01",
+    "x": "2025-09-03",
+    "nElig": 79,
+    "nSelected": 79,
+    "R": 0.07717214824830239,
+    "Rgross": 0.07761913896292724,
+    "cost": 0.0004469907146248497,
+    "traded": 0.22349535731242487,
+    "entered": 78,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2025-09",
+    "T": "2025-08-29",
+    "e": "2025-09-03",
+    "x": "2025-10-01",
+    "nElig": 82,
+    "nSelected": 82,
+    "R": -0.0327896805828109,
+    "Rgross": -0.032358932225340926,
+    "cost": 0.00043074835746997154,
+    "traded": 0.21537417873498577,
+    "entered": 82,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-10",
+    "T": "2025-09-30",
+    "e": "2025-10-01",
+    "x": "2025-11-03",
+    "nElig": 76,
+    "nSelected": 76,
+    "R": -0.0008015231550987164,
+    "Rgross": -0.0004466020018424979,
+    "cost": 0.0003549211532562185,
+    "traded": 0.17746057662810924,
+    "entered": 76,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-11",
+    "T": "2025-10-31",
+    "e": "2025-11-03",
+    "x": "2025-12-01",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": -0.008101688885752516,
+    "Rgross": -0.00784170339701478,
+    "cost": 0.00025998548873773535,
+    "traded": 0.12999274436886768,
+    "entered": 74,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2025-12",
+    "T": "2025-11-28",
+    "e": "2025-12-01",
+    "x": "2026-01-05",
+    "nElig": 76,
+    "nSelected": 76,
+    "R": -0.0037728400056731767,
+    "Rgross": -0.00356498286687103,
+    "cost": 0.00020785713880214657,
+    "traded": 0.10392856940107328,
+    "entered": 76,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-01",
+    "T": "2025-12-31",
+    "e": "2026-01-05",
+    "x": "2026-02-02",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": 0.04999205523706045,
+    "Rgross": 0.050272269714622224,
+    "cost": 0.00028021447756177575,
+    "traded": 0.14010723878088788,
+    "entered": 73,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2026-02",
+    "T": "2026-01-30",
+    "e": "2026-02-02",
+    "x": "2026-03-02",
+    "nElig": 74,
+    "nSelected": 74,
+    "R": -0.010489466797461225,
+    "Rgross": -0.0101842025039442,
+    "cost": 0.00030526429351702473,
+    "traded": 0.15263214675851236,
+    "entered": 73,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2026-03",
+    "T": "2026-02-27",
+    "e": "2026-03-02",
+    "x": "2026-04-01",
+    "nElig": 72,
+    "nSelected": 72,
+    "R": -0.05962186814624812,
+    "Rgross": -0.05925019299474169,
+    "cost": 0.000371675151506429,
+    "traded": 0.1858375757532145,
+    "entered": 68,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 4
+   },
+   {
+    "holdingMonth": "2026-04",
+    "T": "2026-03-31",
+    "e": "2026-04-01",
+    "x": "2026-05-04",
+    "nElig": 68,
+    "nSelected": 68,
+    "R": 0.003094739838941202,
+    "Rgross": 0.0034468927133164858,
+    "cost": 0.00035215287437528344,
+    "traded": 0.1760764371876417,
+    "entered": 67,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 1
+   },
+   {
+    "holdingMonth": "2026-05",
+    "T": "2026-04-29",
+    "e": "2026-05-04",
+    "x": "2026-06-01",
+    "nElig": 66,
+    "nSelected": 66,
+    "R": -0.02164530251004352,
+    "Rgross": -0.021256707559621637,
+    "cost": 0.00038859495042188125,
+    "traded": 0.19429747521094062,
+    "entered": 64,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 2
+   },
+   {
+    "holdingMonth": "2026-06",
+    "T": "2026-05-29",
+    "e": "2026-06-01",
+    "x": "2026-07-01",
+    "nElig": 65,
+    "nSelected": 65,
+    "R": -0.0015476532261413615,
+    "Rgross": -0.0014073852170133736,
+    "cost": 0.00014026800912798798,
+    "traded": 0.07013400456399399,
+    "entered": 65,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-07",
+    "T": "2026-06-30",
+    "e": "2026-07-01",
+    "x": "2026-08-03",
+    "nElig": 62,
+    "nSelected": 62,
+    "R": -0.09575356092034333,
+    "Rgross": -0.0954666811127425,
+    "cost": 0.0002868798076008402,
+    "traded": 0.1434399038004201,
+    "entered": 62,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-08",
+    "T": "2026-07-31",
+    "e": "2026-08-03",
+    "x": "2026-09-03",
+    "nElig": 66,
+    "nSelected": 66,
+    "R": 0.051731617613804105,
+    "Rgross": 0.052061612786923714,
+    "cost": 0.0003299951731196076,
+    "traded": 0.1649975865598038,
+    "entered": 66,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-09",
+    "T": "2026-08-28",
+    "e": "2026-09-03",
+    "x": "2026-10-01",
+    "nElig": 64,
+    "nSelected": 64,
+    "R": -0.03971549878221886,
+    "Rgross": -0.039544015059611165,
+    "cost": 0.0001714837226076992,
+    "traded": 0.0857418613038496,
+    "entered": 64,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-10",
+    "T": "2026-09-30",
+    "e": "2026-10-01",
+    "x": "2026-11-02",
+    "nElig": 61,
+    "nSelected": 61,
+    "R": -0.02640891318305058,
+    "Rgross": -0.02607565191107483,
+    "cost": 0.0003332612719757533,
+    "traded": 0.16663063598787664,
+    "entered": 61,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   },
+   {
+    "holdingMonth": "2026-11",
+    "T": "2026-10-30",
+    "e": "2026-11-02",
+    "x": "2026-12-01",
+    "nElig": 60,
+    "nSelected": 60,
+    "R": -0.04658119878458494,
+    "Rgross": -0.04642367680655507,
+    "cost": 0.00015752197802987235,
+    "traded": 0.07876098901493618,
+    "entered": 60,
+    "notEntered": 0,
+    "stopped": 0,
+    "excluded": 0
+   }
+  ],
+  "excludedFlag": false
+ },
+ "hA": {
+  "label": "DESCRIPTION ONLY — no historical test of H-A exists (§6)",
+  "months": [
+   {
+    "holdingMonth": "2015-01",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.057280769371948814
+   },
+   {
+    "holdingMonth": "2015-02",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.027218914368045466
+   },
+   {
+    "holdingMonth": "2015-03",
+    "state": "ON",
+    "available": true,
+    "R": -0.07120152091254761,
+    "rVni": -0.06920152091254761
+   },
+   {
+    "holdingMonth": "2015-04",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.017828612926652276
+   },
+   {
+    "holdingMonth": "2015-05",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.018782776212050933
+   },
+   {
+    "holdingMonth": "2015-06",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.04091744725553714
+   },
+   {
+    "holdingMonth": "2015-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.03601385992060835,
+    "rVni": 0.03801385992060835
+   },
+   {
+    "holdingMonth": "2015-08",
+    "state": "ON",
+    "available": true,
+    "R": -0.08324150894477578,
+    "rVni": -0.08324150894477578
+   },
+   {
+    "holdingMonth": "2015-09",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": -0.0041714538223597275
+   },
+   {
+    "holdingMonth": "2015-10",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.07905713626439947
+   },
+   {
+    "holdingMonth": "2015-11",
+    "state": "ON",
+    "available": true,
+    "R": -0.05881575181353116,
+    "rVni": -0.05681575181353116
+   },
+   {
+    "holdingMonth": "2015-12",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.009836237116098934
+   },
+   {
+    "holdingMonth": "2016-01",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.0583044056439217
+   },
+   {
+    "holdingMonth": "2016-02",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.027069158398591586
+   },
+   {
+    "holdingMonth": "2016-03",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.0010892273628198001
+   },
+   {
+    "holdingMonth": "2016-04",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.06298159246575352
+   },
+   {
+    "holdingMonth": "2016-05",
+    "state": "ON",
+    "available": true,
+    "R": 0.03533534692507767,
+    "rVni": 0.03733534692507767
+   },
+   {
+    "holdingMonth": "2016-06",
+    "state": "ON",
+    "available": true,
+    "R": 0.022743448722096327,
+    "rVni": 0.022743448722096327
+   },
+   {
+    "holdingMonth": "2016-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.0365672349982602,
+    "rVni": 0.0365672349982602
+   },
+   {
+    "holdingMonth": "2016-08",
+    "state": "ON",
+    "available": true,
+    "R": 0.028700906344411026,
+    "rVni": 0.028700906344411026
+   },
+   {
+    "holdingMonth": "2016-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.020009196220649894,
+    "rVni": 0.020009196220649894
+   },
+   {
+    "holdingMonth": "2016-10",
+    "state": "ON",
+    "available": true,
+    "R": -0.018249767333643474,
+    "rVni": -0.018249767333643474
+   },
+   {
+    "holdingMonth": "2016-11",
+    "state": "ON",
+    "available": true,
+    "R": -0.00657651119043734,
+    "rVni": -0.00657651119043734
+   },
+   {
+    "holdingMonth": "2016-12",
+    "state": "ON",
+    "available": true,
+    "R": -0.007112078605615246,
+    "rVni": -0.007112078605615246
+   },
+   {
+    "holdingMonth": "2017-01",
+    "state": "ON",
+    "available": true,
+    "R": 0.05104216722729449,
+    "rVni": 0.05104216722729449
+   },
+   {
+    "holdingMonth": "2017-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.01650212170136167,
+    "rVni": 0.01650212170136167
+   },
+   {
+    "holdingMonth": "2017-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.0162482781885136,
+    "rVni": 0.0162482781885136
+   },
+   {
+    "holdingMonth": "2017-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.0059749384526015525,
+    "rVni": -0.0059749384526015525
+   },
+   {
+    "holdingMonth": "2017-05",
+    "state": "ON",
+    "available": true,
+    "R": 0.02887157367469051,
+    "rVni": 0.02887157367469051
+   },
+   {
+    "holdingMonth": "2017-06",
+    "state": "ON",
+    "available": true,
+    "R": 0.05105145716410853,
+    "rVni": 0.05105145716410853
+   },
+   {
+    "holdingMonth": "2017-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.009315491507977391,
+    "rVni": 0.009315491507977391
+   },
+   {
+    "holdingMonth": "2017-08",
+    "state": "ON",
+    "available": true,
+    "R": -0.00002549589516098738,
+    "rVni": -0.00002549589516098738
+   },
+   {
+    "holdingMonth": "2017-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.026605644935111306,
+    "rVni": 0.026605644935111306
+   },
+   {
+    "holdingMonth": "2017-10",
+    "state": "ON",
+    "available": true,
+    "R": 0.0415502489786288,
+    "rVni": 0.0415502489786288
+   },
+   {
+    "holdingMonth": "2017-11",
+    "state": "ON",
+    "available": true,
+    "R": 0.13592846497764532,
+    "rVni": 0.13592846497764532
+   },
+   {
+    "holdingMonth": "2017-12",
+    "state": "ON",
+    "available": true,
+    "R": 0.0349405936437297,
+    "rVni": 0.0349405936437297
+   },
+   {
+    "holdingMonth": "2018-01",
+    "state": "ON",
+    "available": true,
+    "R": 0.12746818112671776,
+    "rVni": 0.12746818112671776
+   },
+   {
+    "holdingMonth": "2018-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.008815010703941528,
+    "rVni": 0.008815010703941528
+   },
+   {
+    "holdingMonth": "2018-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.052356581129518354,
+    "rVni": 0.052356581129518354
+   },
+   {
+    "holdingMonth": "2018-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.10760340941826374,
+    "rVni": -0.10760340941826374
+   },
+   {
+    "holdingMonth": "2018-05",
+    "state": "ON",
+    "available": true,
+    "R": -0.07556538746368424,
+    "rVni": -0.07556538746368424
+   },
+   {
+    "holdingMonth": "2018-06",
+    "state": "ON",
+    "available": true,
+    "R": -0.018990006881181465,
+    "rVni": -0.018990006881181465
+   },
+   {
+    "holdingMonth": "2018-07",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.0022718231118743493
+   },
+   {
+    "holdingMonth": "2018-08",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.03492975400846077
+   },
+   {
+    "holdingMonth": "2018-09",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.029592547361196653
+   },
+   {
+    "holdingMonth": "2018-10",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.10252815872798038
+   },
+   {
+    "holdingMonth": "2018-11",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.024226668996854217
+   },
+   {
+    "holdingMonth": "2018-12",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.036162951903593976
+   },
+   {
+    "holdingMonth": "2019-01",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.00906183958662976
+   },
+   {
+    "holdingMonth": "2019-02",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.06477115726222049
+   },
+   {
+    "holdingMonth": "2019-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.007999485093455496,
+    "rVni": 0.009999485093455496
+   },
+   {
+    "holdingMonth": "2019-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.001988254007096568,
+    "rVni": -0.001988254007096568
+   },
+   {
+    "holdingMonth": "2019-05",
+    "state": "ON",
+    "available": true,
+    "R": -0.025776197627731534,
+    "rVni": -0.025776197627731534
+   },
+   {
+    "holdingMonth": "2019-06",
+    "state": "ON",
+    "available": true,
+    "R": 0.005599949663373627,
+    "rVni": 0.005599949663373627
+   },
+   {
+    "holdingMonth": "2019-07",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.03580069244566819
+   },
+   {
+    "holdingMonth": "2019-08",
+    "state": "ON",
+    "available": true,
+    "R": -0.010517493078278426,
+    "rVni": -0.008517493078278426
+   },
+   {
+    "holdingMonth": "2019-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.013282019516851262,
+    "rVni": 0.013282019516851262
+   },
+   {
+    "holdingMonth": "2019-10",
+    "state": "ON",
+    "available": true,
+    "R": 0.0009520278192549636,
+    "rVni": 0.0009520278192549636
+   },
+   {
+    "holdingMonth": "2019-11",
+    "state": "ON",
+    "available": true,
+    "R": -0.027432370196832312,
+    "rVni": -0.027432370196832312
+   },
+   {
+    "holdingMonth": "2019-12",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": -0.011488336661794052
+   },
+   {
+    "holdingMonth": "2020-01",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.045466852727386264
+   },
+   {
+    "holdingMonth": "2020-02",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.041643028583897124
+   },
+   {
+    "holdingMonth": "2020-03",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.25002561387930744
+   },
+   {
+    "holdingMonth": "2020-04",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.16293260473588345
+   },
+   {
+    "holdingMonth": "2020-05",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.13421828908554567
+   },
+   {
+    "holdingMonth": "2020-06",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.04752753259606213
+   },
+   {
+    "holdingMonth": "2020-07",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.03722498097067661
+   },
+   {
+    "holdingMonth": "2020-08",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.10703260296664396
+   },
+   {
+    "holdingMonth": "2020-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.02971796179788022,
+    "rVni": 0.03171796179788022
+   },
+   {
+    "holdingMonth": "2020-10",
+    "state": "ON",
+    "available": true,
+    "R": 0.017535956401832697,
+    "rVni": 0.017535956401832697
+   },
+   {
+    "holdingMonth": "2020-11",
+    "state": "ON",
+    "available": true,
+    "R": 0.06761761815806233,
+    "rVni": 0.06761761815806233
+   },
+   {
+    "holdingMonth": "2020-12",
+    "state": "ON",
+    "available": true,
+    "R": 0.12648805008546482,
+    "rVni": 0.12648805008546482
+   },
+   {
+    "holdingMonth": "2021-01",
+    "state": "ON",
+    "available": true,
+    "R": -0.05132118839616806,
+    "rVni": -0.05132118839616806
+   },
+   {
+    "holdingMonth": "2021-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.11387361467334234,
+    "rVni": 0.11387361467334234
+   },
+   {
+    "holdingMonth": "2021-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.015005140492637459,
+    "rVni": 0.015005140492637459
+   },
+   {
+    "holdingMonth": "2021-04",
+    "state": "ON",
+    "available": true,
+    "R": 0.023012079458224255,
+    "rVni": 0.023012079458224255
+   },
+   {
+    "holdingMonth": "2021-05",
+    "state": "ON",
+    "available": true,
+    "R": 0.08787477088243012,
+    "rVni": 0.08787477088243012
+   },
+   {
+    "holdingMonth": "2021-06",
+    "state": "ON",
+    "available": true,
+    "R": 0.062190196093180106,
+    "rVni": 0.062190196093180106
+   },
+   {
+    "holdingMonth": "2021-07",
+    "state": "ON",
+    "available": true,
+    "R": -0.07230110115780908,
+    "rVni": -0.07230110115780908
+   },
+   {
+    "holdingMonth": "2021-08",
+    "state": "ON",
+    "available": true,
+    "R": 0.01635052097248213,
+    "rVni": 0.01635052097248213
+   },
+   {
+    "holdingMonth": "2021-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.00795361517721016,
+    "rVni": 0.00795361517721016
+   },
+   {
+    "holdingMonth": "2021-10",
+    "state": "ON",
+    "available": true,
+    "R": 0.07615903908916155,
+    "rVni": 0.07615903908916155
+   },
+   {
+    "holdingMonth": "2021-11",
+    "state": "ON",
+    "available": true,
+    "R": 0.023659011126728524,
+    "rVni": 0.023659011126728524
+   },
+   {
+    "holdingMonth": "2021-12",
+    "state": "ON",
+    "available": true,
+    "R": 0.02036606152430931,
+    "rVni": 0.02036606152430931
+   },
+   {
+    "holdingMonth": "2022-01",
+    "state": "ON",
+    "available": true,
+    "R": -0.006463159988068012,
+    "rVni": -0.006463159988068012
+   },
+   {
+    "holdingMonth": "2022-02",
+    "state": "ON",
+    "available": true,
+    "R": -0.003249266079530244,
+    "rVni": -0.003249266079530244
+   },
+   {
+    "holdingMonth": "2022-03",
+    "state": "ON",
+    "available": true,
+    "R": -0.0011914882223397205,
+    "rVni": -0.0011914882223397205
+   },
+   {
+    "holdingMonth": "2022-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.08446871963274483,
+    "rVni": -0.08446871963274483
+   },
+   {
+    "holdingMonth": "2022-05",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": -0.0560350191419432
+   },
+   {
+    "holdingMonth": "2022-06",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.07484723471571697
+   },
+   {
+    "holdingMonth": "2022-07",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.013419499765305432
+   },
+   {
+    "holdingMonth": "2022-08",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.05889748149373486
+   },
+   {
+    "holdingMonth": "2022-09",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.12169403089997344
+   },
+   {
+    "holdingMonth": "2022-10",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.07976273055511096
+   },
+   {
+    "holdingMonth": "2022-11",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.022420441257477552
+   },
+   {
+    "holdingMonth": "2022-12",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.04402771345123213
+   },
+   {
+    "holdingMonth": "2023-01",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.10212677602111953
+   },
+   {
+    "holdingMonth": "2023-02",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.08198765565005217
+   },
+   {
+    "holdingMonth": "2023-03",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.05023014003850346
+   },
+   {
+    "holdingMonth": "2023-04",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.026649545450315948
+   },
+   {
+    "holdingMonth": "2023-05",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.028889632426748246
+   },
+   {
+    "holdingMonth": "2023-06",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.04578776701013676
+   },
+   {
+    "holdingMonth": "2023-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.09108338145795392,
+    "rVni": 0.09308338145795392
+   },
+   {
+    "holdingMonth": "2023-08",
+    "state": "ON",
+    "available": true,
+    "R": 0.0009022043045712191,
+    "rVni": 0.0009022043045712191
+   },
+   {
+    "holdingMonth": "2023-09",
+    "state": "ON",
+    "available": true,
+    "R": -0.06200920880602234,
+    "rVni": -0.06200920880602234
+   },
+   {
+    "holdingMonth": "2023-10",
+    "state": "ON",
+    "available": true,
+    "R": -0.10914490030907209,
+    "rVni": -0.10914490030907209
+   },
+   {
+    "holdingMonth": "2023-11",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.06820213799805641
+   },
+   {
+    "holdingMonth": "2023-12",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": 0.03385250823341046
+   },
+   {
+    "holdingMonth": "2024-01",
+    "state": "ON",
+    "available": true,
+    "R": 0.0212226612342592,
+    "rVni": 0.0232226612342592
+   },
+   {
+    "holdingMonth": "2024-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.08078914326011799,
+    "rVni": 0.08078914326011799
+   },
+   {
+    "holdingMonth": "2024-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.020410274365013636,
+    "rVni": 0.020410274365013636
+   },
+   {
+    "holdingMonth": "2024-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.054773583287194616,
+    "rVni": -0.054773583287194616
+   },
+   {
+    "holdingMonth": "2024-05",
+    "state": "ON",
+    "available": true,
+    "R": 0.049103643998581026,
+    "rVni": 0.049103643998581026
+   },
+   {
+    "holdingMonth": "2024-06",
+    "state": "ON",
+    "available": true,
+    "R": -0.0199111390712855,
+    "rVni": -0.0199111390712855
+   },
+   {
+    "holdingMonth": "2024-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.006627458217326021,
+    "rVni": 0.006627458217326021
+   },
+   {
+    "holdingMonth": "2024-08",
+    "state": "ON",
+    "available": true,
+    "R": 0.013390828876366223,
+    "rVni": 0.013390828876366223
+   },
+   {
+    "holdingMonth": "2024-09",
+    "state": "ON",
+    "available": true,
+    "R": 0.015172370397753543,
+    "rVni": 0.015172370397753543
+   },
+   {
+    "holdingMonth": "2024-10",
+    "state": "ON",
+    "available": true,
+    "R": -0.02191867852604823,
+    "rVni": -0.02191867852604823
+   },
+   {
+    "holdingMonth": "2024-11",
+    "state": "ON",
+    "available": true,
+    "R": -0.005275707190329548,
+    "rVni": -0.005275707190329548
+   },
+   {
+    "holdingMonth": "2024-12",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.010535704331345208
+   },
+   {
+    "holdingMonth": "2025-01",
+    "state": "ON",
+    "available": true,
+    "R": -0.009778022947925956,
+    "rVni": -0.0077780229479259555
+   },
+   {
+    "holdingMonth": "2025-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.03802746427975778,
+    "rVni": 0.03802746427975778
+   },
+   {
+    "holdingMonth": "2025-03",
+    "state": "ON",
+    "available": true,
+    "R": 0.0046366787301928,
+    "rVni": 0.0046366787301928
+   },
+   {
+    "holdingMonth": "2025-04",
+    "state": "ON",
+    "available": true,
+    "R": -0.06021187634707503,
+    "rVni": -0.06021187634707503
+   },
+   {
+    "holdingMonth": "2025-05",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.07839736784524742
+   },
+   {
+    "holdingMonth": "2025-06",
+    "state": "ON",
+    "available": true,
+    "R": 0.03364262686836361,
+    "rVni": 0.035642626868363614
+   },
+   {
+    "holdingMonth": "2025-07",
+    "state": "ON",
+    "available": true,
+    "R": 0.0934157632751389,
+    "rVni": 0.0934157632751389
+   },
+   {
+    "holdingMonth": "2025-08",
+    "state": "ON",
+    "available": true,
+    "R": 0.11628663198131228,
+    "rVni": 0.11628663198131228
+   },
+   {
+    "holdingMonth": "2025-09",
+    "state": "ON",
+    "available": true,
+    "R": -0.010201473149793916,
+    "rVni": -0.010201473149793916
+   },
+   {
+    "holdingMonth": "2025-10",
+    "state": "ON",
+    "available": true,
+    "R": -0.012246614012432877,
+    "rVni": -0.012246614012432877
+   },
+   {
+    "holdingMonth": "2025-11",
+    "state": "ON",
+    "available": true,
+    "R": 0.03309091793549657,
+    "rVni": 0.03309091793549657
+   },
+   {
+    "holdingMonth": "2025-12",
+    "state": "ON",
+    "available": true,
+    "R": 0.051884071619442196,
+    "rVni": 0.051884071619442196
+   },
+   {
+    "holdingMonth": "2026-01",
+    "state": "ON",
+    "available": true,
+    "R": 0.020686799505352127,
+    "rVni": 0.020686799505352127
+   },
+   {
+    "holdingMonth": "2026-02",
+    "state": "ON",
+    "available": true,
+    "R": 0.02845786963434027,
+    "rVni": 0.02845786963434027
+   },
+   {
+    "holdingMonth": "2026-03",
+    "state": "ON",
+    "available": true,
+    "R": -0.08640145841440072,
+    "rVni": -0.08640145841440072
+   },
+   {
+    "holdingMonth": "2026-04",
+    "state": "ON",
+    "available": true,
+    "R": 0.09145117625093357,
+    "rVni": 0.09145117625093357
+   },
+   {
+    "holdingMonth": "2026-05",
+    "state": "ON",
+    "available": true,
+    "R": -0.0017213176098275218,
+    "rVni": -0.0017213176098275218
+   },
+   {
+    "holdingMonth": "2026-06",
+    "state": "ON",
+    "available": true,
+    "R": -0.004005483442573787,
+    "rVni": -0.004005483442573787
+   },
+   {
+    "holdingMonth": "2026-07",
+    "state": "ON",
+    "available": true,
+    "R": -0.06177552205423775,
+    "rVni": -0.06177552205423775
+   },
+   {
+    "holdingMonth": "2026-08",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": 0.04398702623405493
+   },
+   {
+    "holdingMonth": "2026-09",
+    "state": "ON",
+    "available": true,
+    "R": -0.03279887145821203,
+    "rVni": -0.03079887145821203
+   },
+   {
+    "holdingMonth": "2026-10",
+    "state": "OFF",
+    "available": true,
+    "R": -0.002,
+    "rVni": -0.019148104728409554
+   },
+   {
+    "holdingMonth": "2026-11",
+    "state": "OFF",
+    "available": true,
+    "R": 0,
+    "rVni": -0.046642415843870966
+   }
+  ],
+  "switches": 24,
+  "onMonths": 92,
+  "cumulativeReturn": 1.383589270397077,
+  "cumulativeReturnBuyAndHold": 2.0303564218331323,
+  "maxDrawdown": 0.22616097250372247,
+  "maxDrawdownBuyAndHold": 0.44181790452951064
+ }
+}

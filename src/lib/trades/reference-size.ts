@@ -10,6 +10,7 @@
  */
 import {
   computePositionSizing,
+  type PositionSizingCap,
   type PositionSizingComputed,
   type PositionSizingErrorCode,
 } from "@/lib/position-sizing";
@@ -98,7 +99,14 @@ export type LogTradeCeilingInput = Omit<ReferenceSharesInput, "equityVnd"> & {
 };
 
 export type LogTradeCeiling =
-  | { ok: true; shares: number; sharesBeforeVerdict: number; verdictCode: string }
+  | {
+      ok: true;
+      shares: number;
+      sharesBeforeVerdict: number;
+      verdictCode: string;
+      /** The share cap that set the size; null when the risk budget did. */
+      bindingCap: PositionSizingCap | null;
+    }
   | { ok: false; message: string };
 
 const fmtShares = (n: number) => n.toLocaleString("vi-VN");
@@ -156,7 +164,7 @@ export function logTradeShareCeiling(p: LogTradeCeilingInput): LogTradeCeiling {
       message: `Phán quyết ${verdictCode} đưa khối lượng tham khảo về 0 — không ghi lệnh mới từ thiết lập.`,
     };
   }
-  return { ok: true, shares, sharesBeforeVerdict, verdictCode };
+  return { ok: true, shares, sharesBeforeVerdict, verdictCode, bindingCap: ref.value.sized.bindingCap };
 }
 
 /**

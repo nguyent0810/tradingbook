@@ -18,6 +18,7 @@ import {
   priceToneVar,
 } from "@/lib/format/vn";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
+import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
 /** Khung lớp phủ dùng chung: ESC đóng, click nền đóng, focus vào nút đóng. */
 function ModalFrame({
@@ -124,6 +125,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="GHI LỆNH TAY" tone="var(--tm-floor)" width={560} onClose={onClose}>
       <form action={formAction} id="manual-trade-form">
+        <RiskLockNotice />
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="manual-symbol">
@@ -295,8 +297,8 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         <input type="hidden" name="tradeId" value={row.id} />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span className="tm-field__note" id="position-stop-note" style={{ flex: 1, marginTop: 0 }}>
-            Hiện tại {fmtNum(row.stopLoss, 2)} · giá vào {fmtNum(row.entryPrice, 2)} nghìn ₫. Cắt lỗ
-            phải thấp hơn giá vào.
+            Hiện tại {fmtNum(row.stopLoss, 2)} · giá vào {fmtNum(row.entryPrice, 2)} nghìn ₫. Có thể
+            đặt cắt lỗ bằng hoặc cao hơn giá vào (trailing stop); hạ thấp stop sẽ bị ghi là vi phạm kỷ luật.
           </span>
           <input
             className="tm-input"

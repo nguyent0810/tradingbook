@@ -6,6 +6,7 @@ import { loadProspectiveCount } from "@/lib/evidence/prospective-count";
 import { getMarketRegimeFromDb } from "@/lib/playbook/get-market-regime";
 import { readLiveGate1 } from "@/lib/terminal/gate1-live";
 import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-session";
+import { tradePriceToKvndFactor } from "@/lib/risk-locks/trade-pnl-vnd";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import type { OhlcvBar } from "@/lib/setup-health/types";
@@ -234,7 +235,7 @@ async function loadSuggestionInputs(
  * `Trade.symbol` là chuỗi, không có quan hệ tới `StockSymbol`, nên sàn đến từ
  * MỘT truy vấn gộp theo danh sách mã (không N+1).
  */
-async function loadOpenTrades(
+export async function loadOpenTrades(
   userId: string
 ): Promise<{ value: OpenTradeRisk[] | null; error: string | null }> {
   try {
@@ -252,12 +253,16 @@ async function loadOpenTrades(
         : [];
     const exchangeBySymbol = new Map(symbols.map((s) => [s.symbol.toUpperCase(), s.exchange]));
     return {
-      value: open.map((t) => ({
-        entryKvnd: t.entryPrice,
-        stopKvnd: t.stopLoss,
-        quantity: t.quantity,
-        exchange: exchangeBySymbol.get(t.symbol.toUpperCase()) ?? null,
-      })),
+      value: open.map((t) => {
+        const k = tradePriceToKvndFactor(t.entryPrice);
+        return {
+          symbol: t.symbol,
+          entryKvnd: t.entryPrice * k,
+          stopKvnd: t.stopLoss == null ? null : t.stopLoss * k,
+          quantity: t.quantity,
+          exchange: exchangeBySymbol.get(t.symbol.toUpperCase()) ?? null,
+        };
+      }),
       error: null,
     };
   } catch (e) {

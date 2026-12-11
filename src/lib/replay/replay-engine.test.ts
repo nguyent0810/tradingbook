@@ -105,7 +105,8 @@ function buildIndex(days: number): TradeBar[] {
   return bars;
 }
 
-describe("runReplay — the future cannot reach a decision", () => {
+// Full multi-symbol replays: ~1–2s each alone, slower when the whole suite runs in parallel.
+describe("runReplay — the future cannot reach a decision", { timeout: 30_000 }, () => {
   const DAYS = 420;
   const series = makeSeries(6, DAYS);
   const indexBars = buildIndex(DAYS);
