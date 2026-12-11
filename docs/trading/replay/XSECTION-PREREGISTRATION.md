@@ -41,8 +41,11 @@ this commit.
 
 ## §1 Data and calendar
 
-- **Source:** `stock_daily_bars` and the VN-Index series as stored at run time, `vnstock:VCI`
-  only. The run records max bar date, row count and the commit SHA in `results.json`.
+- **Source:** `stock_daily_bars` and the VN-Index series as stored at run time, every source the importers accept (`vnstock:VCI`, `vndirect:dchart`,
+  `dnse:entrade`; `(symbol, date)` is unique, so sources never duplicate a bar). *Edit 2026-12-11,
+  before any outcome was computed:* the original text said `vnstock:VCI` only. Production
+  replaced vnstock on 2026-12-08 (`f24158d`, same back-adjusted kVND basis, FPT within 0.06%),
+  so that filter would have truncated the final months and made live symbols look delisted. The run records max bar date, row count and the commit SHA in `results.json`.
 - **Session calendar:** VN-Index bar dates. **T** = the last VN-Index session of a calendar
   month (decision). **e** = the first VN-Index session after T (execution, at the open).
   **x** = the execution session of the next month (exit, at the open).
@@ -240,9 +243,9 @@ Runs for **H-A, H-B1 and H-B2** from the first month-end after the A5 recorder l
 historical result, then continues only for H-A and for H-B hypotheses with a `CANDIDATE`
 verdict (§7). Conventions follow [`PROSPECTIVE-REGISTRY-PLAN.md`](PROSPECTIVE-REGISTRY-PLAN.md).
 
-**Files, append-only:** `docs/trading/replay/xsection/prospective/decisions.ndjson` (written
-once per hypothesis per T, never reopened) and `.../outcomes.ndjson` (appended after x,
-references the decision's `entryHash`).
+**Files, append-only, on the `prospective-registry` branch** (never on `main`, so each append is a separately timestamped commit and recording never triggers a deploy): `xsection/decisions.ndjson` (written
+once per hypothesis per T, never reopened) and `xsection/outcomes.ndjson` (appended after x,
+references the decision's `entryHash`). Written by the existing `prospective-recorder.yml` workflow.
 
 **Decision row:** `hypothesis` (`H-A` | `H-B1` | `H-B2`), `decisionDate` T, `recordedAt`
 (UTC wall clock), `lastInputBarDate`, `inputBarCount`, `nElig`, `k`, `eligibleHash`

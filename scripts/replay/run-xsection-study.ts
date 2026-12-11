@@ -26,8 +26,8 @@ const CACHE_DIR = `${OUT_DIR}/cache`;
 const BARS_FILE = `${CACHE_DIR}/bars.ndjson`;
 const INDEX_FILE = `${CACHE_DIR}/index.json`;
 const META_FILE = `${CACHE_DIR}/meta.json`;
-/** Preregistration §1: vnstock:VCI only. */
-const SOURCE = "vnstock:VCI";
+/** Preregistration §1 (edit 2026-12-11): every importer-accepted source; (symbol, date) is unique so sources cannot duplicate. */
+const SOURCES = ["vnstock:VCI", "vndirect:dchart", "dnse:entrade"];
 
 type CacheMeta = { maxBarDate: string | null; stockBarRows: number; indexBarRows: number; loadedAt: string };
 
@@ -41,7 +41,7 @@ async function loadToCache(): Promise<void> {
   const [symbolRows, indexRows] = await Promise.all([
     prisma.stockSymbol.findMany({ select: { id: true, symbol: true }, orderBy: { symbol: "asc" } }),
     prisma.indexDailyBar.findMany({
-      where: { symbol: "VNINDEX", source: SOURCE },
+      where: { symbol: "VNINDEX", source: { in: SOURCES } },
       select: { date: true, open: true, close: true },
       orderBy: { date: "asc" },
     }),
@@ -53,7 +53,7 @@ async function loadToCache(): Promise<void> {
   let maxDate: string | null = null;
   for (const s of symbolRows) {
     const bars = await prisma.stockDailyBar.findMany({
-      where: { symbolId: s.id, source: SOURCE },
+      where: { symbolId: s.id, source: { in: SOURCES } },
       select: { date: true, open: true, high: true, close: true, volume: true },
       orderBy: { date: "asc" },
     });
@@ -128,7 +128,7 @@ function analyse(): void {
       {
         preregistration: "docs/trading/replay/XSECTION-PREREGISTRATION.md",
         units: "fractions (0.01 = 1%); excess = net portfolio return minus benchmark return, per holding month",
-        run: { commit: gitSha(), computedAt: new Date().toISOString(), source: SOURCE, ...meta },
+        run: { commit: gitSha(), computedAt: new Date().toISOString(), sources: SOURCES, ...meta },
         bootstrap: {
           resamples: BOOTSTRAP_RESAMPLES,
           seed: BOOTSTRAP_SEED,
