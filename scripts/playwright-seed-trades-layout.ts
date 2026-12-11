@@ -27,6 +27,14 @@ async function main(): Promise<void> {
     update: { password: hashed },
   });
 
+  // Vốn tài khoản: khoá rủi ro (#29, ADR 0005) fail closed khi thiếu vốn, nên
+  // người dùng E2E cần vốn như một tài khoản thật thì màn Sổ lệnh mới ở trạng thái mở.
+  await prisma.userTradingSettings.upsert({
+    where: { userId: user.id },
+    create: { userId: user.id, accountEquityVnd: 500_000_000 },
+    update: { accountEquityVnd: 500_000_000 },
+  });
+
   await prisma.trade.deleteMany({ where: { userId: user.id } });
 
   await prisma.trade.createMany({

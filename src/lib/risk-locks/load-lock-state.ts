@@ -1,9 +1,18 @@
 import { prisma } from "@/lib/prisma";
 import { getTradingAccountEquityVnd } from "@/lib/trading-account-risk-config";
 import { computeRiskLockState, type RiskLockState } from "./compute-lock-state";
+import { tradePnlVnd } from "./trade-pnl-vnd";
 
-/** `Trade.realizedPnl` lưu theo nghìn ₫ (xem `f4-view-model.ts`); khoá tính bằng đồng. */
-const K_VND = 1000;
+export type LoadRiskLockOptions = {
+  now?: Date;
+  /**
+   * Ghi sự kiện HARD_CAP_REACHED bất biến khi phát lại thấy trần cứng. CHỈ bật từ
+   * một thao tác của người dùng (guard tạo lệnh) — không bao giờ từ một lần tải
+   * trang hay đọc trạng thái, để dữ liệu nghi sai không đóng vĩnh viễn tài khoản
+   * chỉ vì có người mở màn Sổ lệnh.
+   */
+  persistHardCap?: boolean;
+};
 
 /**
  * Đọc mọi đầu vào của khoá rủi ro cho một người dùng và tính trạng thái.
@@ -12,19 +21,25 @@ const K_VND = 1000;
  * (`UserTradingSettings.accountEquityVnd`, hoặc biến môi trường dự phòng) được
  * dùng làm vốn nạp ban đầu** và là vốn nạp ròng duy nhất. Mọi `Trade` là lệnh
  * tiền thật của tài khoản học phí (paper nằm ở bảng `PaperTrade` riêng).
+ * Lãi lỗ quy về đồng qua `tradePnlVnd` (lệnh nghìn ₫ lẫn lệnh cũ nhập theo đồng).
  *
- * Lần đầu phát lại thấy trần cứng thì ghi một sự kiện HARD_CAP_REACHED bất biến,
- * để đổi vốn trong Cài đặt sau đó không mở lại được tài khoản.
+ * Với `persistHardCap`, lần đầu phát lại thấy trần cứng thì ghi một sự kiện
+ * HARD_CAP_REACHED bất biến, để đổi vốn trong Cài đặt sau đó không mở lại được
+ * tài khoản. Trạng thái không tính được (kể cả dữ liệu lệnh bất thường) không
+ * bao giờ được ghi thành trần cứng.
  *
  * Không bao giờ ném: lỗi đọc dữ liệu ⇒ trạng thái khoá kèm lý do (fail closed).
  */
-export async function loadRiskLockState(userId: string, now: Date = new Date()): Promise<RiskLockState> {
+export async function loadRiskLockState(
+  userId: string,
+  { now = new Date(), persistHardCap = false }: LoadRiskLockOptions = {}
+): Promise<RiskLockState> {
   try {
     const [netDepositsVnd, closed, reviews, events] = await Promise.all([
       getTradingAccountEquityVnd(userId),
       prisma.trade.findMany({
         where: { userId, status: "CLOSED" },
-        select: { id: true, symbol: true, exitDate: true, realizedPnl: true, exitDiscipline: true },
+        select: { id: true, symbol: true, exitDate: true, entryPrice: true, realizedPnl: true, exitDiscipline: true },
       }),
       prisma.haltReview.findMany({
         where: { userId },
@@ -45,7 +60,7 @@ export async function loadRiskLockState(userId: string, now: Date = new Date()):
         id: t.id,
         symbol: t.symbol,
         closedAt: t.exitDate,
-        realizedPnlVnd: t.realizedPnl == null ? null : t.realizedPnl * K_VND,
+        realizedPnlVnd: tradePnlVnd(t),
         discipline: t.exitDiscipline,
       })),
       reviews,
@@ -59,7 +74,7 @@ export async function loadRiskLockState(userId: string, now: Date = new Date()):
       hardCapRecordedAt,
     });
 
-    if (state.hardCap && !state.hardCap.recorded) {
+    if (persistHardCap && state.hardCap && !state.hardCap.recorded && state.unavailable == null) {
       await prisma.riskLockEvent.create({
         data: {
           userId,
@@ -97,7 +112,7 @@ export type RealMoneyTradeGuard = { ok: true } | { ok: false; message: string; s
  * Gọi ở ĐẦU mỗi đường tạo lệnh tiền thật. Khoá ⇒ trả thông báo mô tả, không tạo lệnh.
  */
 export async function guardRealMoneyTradeCreation(userId: string): Promise<RealMoneyTradeGuard> {
-  const state = await loadRiskLockState(userId);
+  const state = await loadRiskLockState(userId, { persistHardCap: true });
   if (!state.locked) return { ok: true };
   return {
     ok: false,
