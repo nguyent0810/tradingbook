@@ -23,7 +23,7 @@ function out(d: XSectionDecisionRow, excess: number, R_VNI = 0.01): XSectionOutc
   return {
     decisionEntryHash: d.entryHash, hypothesis: d.hypothesis, decisionDate: d.decisionDate,
     e: "e", x: "x", symbols: [], exclusions: [], cost: 0, R: R_VNI + excess, R_VNI, R_EW: R_VNI,
-    excess, excessEW: excess, driftWeights: {}, driftWeightsEW: {}, outcomeRecordedAt: "", entryHash: `o-${d.entryHash}`,
+    excess, excessEW: excess, driftWeights: {}, driftWeightsEW: {}, hAState: d.hypothesis === "H-A" ? (d.state ?? "OFF") : null, outcomeRecordedAt: "", entryHash: `o-${d.entryHash}`,
   };
 }
 // Index sessions: the 28th and 1st of every month, so a "-28" row is FINAL and a "-27" row is not.
