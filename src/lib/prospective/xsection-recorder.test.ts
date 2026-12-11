@@ -213,7 +213,7 @@ describe("outcomes", () => {
         CCC: [bar("2026-11-30", 10), bar("2026-12-01", 10, 10), bar("2026-12-02", 10, 12)], // +20% -> excluded
         DDD: [bar("2026-11-30", 10)], // no bar on e
       },
-      e: "2026-12-01", x: "2027-01-04", prevDrift: null,
+      T: "2026-11-30", e: "2026-12-01", x: "2027-01-04", prevDrift: null,
     });
     expect(p.symbols.map((s) => s.exit)).toEqual(["held", "stopped_trading", "excluded_gap", "not_entered"]);
     // E = AAA, BBB, DDD -> 1/3 each; gross = (0.1 + 0.05 + 0) / 3

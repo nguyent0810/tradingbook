@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { hashEntry } from "./registry-schema";
+import { haMonthReturn } from "../research/xsection-portfolio";
 import {
   XSECTION_REGISTRY_SUBDIR,
   verifyRowHash,
@@ -45,6 +46,8 @@ export type XSectionOutcomeRow = {
   /** Drifted weights, needed to price next month's cost; not a decision-time field. */
   driftWeights: Record<string, number>;
   driftWeightsEW: Record<string, number>;
+  /** H-A only: the state held this month (chains the switch cost). null for H-B. */
+  hAState: "ON" | "OFF" | null;
   outcomeRecordedAt: string;
   entryHash: string;
 };
@@ -139,16 +142,17 @@ export function buildXOutcomeRow(params: {
   e: string;
   x: string;
   barsByTicker: Readonly<Record<string, readonly OutcomeBar[]>>;
-  indexBars: readonly OutcomeBar[];
+  indexBars: readonly { date: string; open: number | null; close: number }[];
   prevOutcome: XSectionOutcomeRow | null;
   outcomeRecordedAt: string;
 }): XSectionOutcomeRow | null {
   const d = params.decision;
-  const rVni = indexReturn(params.indexBars, params.e, params.x);
+  const rVni = indexReturn(params.indexBars, d.decisionDate, params.e, params.x);
   if (rVni === null) return null;
   const prev = params.prevOutcome && params.prevOutcome.x === params.e ? params.prevOutcome : null;
   const ew = portfolioOutcome({
     tickers: d.ranked.map((r) => r.ticker),
+    T: d.decisionDate,
     barsByTicker: params.barsByTicker,
     e: params.e,
     x: params.x,
@@ -159,10 +163,11 @@ export function buildXOutcomeRow(params: {
   let symbols: SymbolOutcome[] = [];
   let drift: Record<string, number> = {};
   if (d.hypothesis === "H-A") {
-    R = d.state === "ON" ? rVni : 0;
+    R = haMonthReturn(d.state ?? "OFF", prev?.hAState ?? "OFF", rVni);
   } else {
     const p = portfolioOutcome({
       tickers: d.selected.map((s) => s.ticker),
+      T: d.decisionDate,
       barsByTicker: params.barsByTicker,
       e: params.e,
       x: params.x,
@@ -189,6 +194,7 @@ export function buildXOutcomeRow(params: {
     excessEW: R - ew.R,
     driftWeights: drift,
     driftWeightsEW: ew.driftWeights,
+    hAState: d.hypothesis === "H-A" ? (d.state ?? "OFF") : null,
     outcomeRecordedAt: params.outcomeRecordedAt,
   });
 }
