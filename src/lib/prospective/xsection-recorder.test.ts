@@ -8,8 +8,9 @@ import {
   buildDecisionRows,
   countedByCohort,
   decideAction,
-  isLate,
-  isMonthEndDecisionSession,
+  isCandidateSession,
+  isLateForE,
+  resolveCandidate,
   verifyRowHash,
 } from "./xsection-recorder";
 import { deriveExecutionSessions, portfolioOutcome } from "./xsection-outcomes";
@@ -58,21 +59,19 @@ let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "xs-")); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-describe("month-end decision session", () => {
-  it("accepts the last weekday, and a day before a known holiday tail", () => {
-    expect(isMonthEndDecisionSession("2026-11-30")).toBe(true);
-    expect(isMonthEndDecisionSession("2026-12-31")).toBe(true);
-    expect(isMonthEndDecisionSession("2026-04-29")).toBe(true); // 30 Apr is a fixed holiday
-    expect(isMonthEndDecisionSession("2026-05-29")).toBe(true); // Fri; weekend follows
+
+describe("candidate window (no holiday calendar)", () => {
+  it("is the last 7 calendar days of the month", () => {
+    expect(isCandidateSession("2026-11-23")).toBe(false);
+    expect(isCandidateSession("2026-11-24")).toBe(true);
+    expect(isCandidateSession("2026-11-30")).toBe(true);
+    expect(isCandidateSession("2026-02-21")).toBe(false);
+    expect(isCandidateSession("2026-02-22")).toBe(true);
+    expect(isCandidateSession("2026-12-15")).toBe(false);
   });
-  it("rejects mid-month and non-session days", () => {
-    expect(isMonthEndDecisionSession("2026-11-27")).toBe(false); // Mon 30th still ahead
-    expect(isMonthEndDecisionSession("2026-12-15")).toBe(false);
-    expect(isMonthEndDecisionSession("2026-12-26")).toBe(false); // Saturday
-  });
-  it("decideAction is a no-op (not a refusal) off month end", () => {
+  it("decideAction is a no-op (not a refusal) outside the window", () => {
     expect(decideAction({ session: "2026-12-15", maxBarDateInDb: "2026-12-15", lastInputBarDate: "2026-12-15" }))
-      .toEqual({ action: "NOOP", reason: "NOT_MONTH_END_SESSION" });
+      .toEqual({ action: "NOOP", reason: "NOT_CANDIDATE_SESSION" });
   });
 });
 
@@ -90,20 +89,44 @@ describe("stale and late input refusal", () => {
   });
 });
 
-describe("LATE marking against 09:00 Asia/Ho_Chi_Minh", () => {
-  it("evening of T is on time", () => expect(isLate(EVENING, T)).toBe(false));
-  it("08:59 ICT next morning (01:59Z) is on time, 09:00 ICT (02:00Z) is late", () => {
-    expect(isLate("2026-12-01T01:59:59.000Z", T)).toBe(false);
-    expect(isLate("2026-12-01T02:00:00.000Z", T)).toBe(true);
+describe("ex-post resolution of the month's decision", () => {
+  const cand = (date: string, hhZ = "10") => rows({ date, recordedAt: `${date}T${hhZ}:00:00.000Z` });
+  // Tet-style tail: sessions Jan 26, 27, 28 then closed until Mon Feb 2; no holiday list anywhere.
+  const tetIndex = ["2026-01-23", "2026-01-26", "2026-01-27", "2026-01-28", "2026-02-02", "2026-02-03"];
+
+  it("the candidate whose next session is in a new month is final; earlier ones are not", () => {
+    const [d26, d27, d28] = ["2026-01-26", "2026-01-27", "2026-01-28"].map((d) => cand(d)[1]!);
+    expect(resolveCandidate(d26, tetIndex)).toMatchObject({ status: "NOT_FINAL", e: "2026-01-27" });
+    expect(resolveCandidate(d27, tetIndex)).toMatchObject({ status: "NOT_FINAL" });
+    expect(resolveCandidate(d28, tetIndex)).toEqual({ status: "FINAL", e: "2026-02-02", late: false });
   });
-  it("a late row is marked late and never counted", () => {
-    const late = rows({ recordedAt: "2026-12-01T03:00:00.000Z" });
-    expect(late.every((r) => r.late)).toBe(true);
-    expect(countedByCohort(late).size).toBe(0);
-    expect(rows().every((r) => !r.late)).toBe(true);
+  it("only final candidates are counted", () => {
+    const all = [...cand("2026-01-26"), ...cand("2026-01-27"), ...cand("2026-01-28")];
+    const c = countedByCohort(all, tetIndex);
+    expect(c.get("0:H-A")).toBe(1);
+    expect(c.get("0:H-B1")).toBe(1);
+    expect(c.get("0:H-B2")).toBe(1);
+  });
+  it("is PENDING until the next session exists", () => {
+    expect(resolveCandidate(cand("2026-01-28")[0]!, ["2026-01-28"])).toEqual({ status: "PENDING" });
+  });
+  it("a month whose true last session was never recorded is missed, not backfilled", () => {
+    // Recorder ran on Jan 26 and 27 only; the Jan 28 run failed.
+    const all = [...cand("2026-01-26"), ...cand("2026-01-27")];
+    expect(countedByCohort(all, tetIndex).size).toBe(0);
+  });
+  it("LATE is judged against the actual e: 09:00 ICT on e is 02:00Z", () => {
+    expect(isLateForE("2026-02-02T01:59:59.000Z", "2026-02-02")).toBe(false);
+    expect(isLateForE("2026-02-02T02:00:00.000Z", "2026-02-02")).toBe(true);
+    // Recorded on the evening of the final candidate, long before e after the holiday: on time.
+    expect(resolveCandidate(cand("2026-01-28")[0]!, tetIndex)).toMatchObject({ late: false });
+    // Recorded the morning after e opened: late and never counted.
+    const lateRows = rows({ date: "2026-01-28", recordedAt: "2026-02-02T03:00:00.000Z" });
+    expect(resolveCandidate(lateRows[0]!, tetIndex)).toMatchObject({ status: "FINAL", late: true });
+    expect(countedByCohort(lateRows, tetIndex).size).toBe(0);
   });
   it("a month with nElig < 30 is recorded but not counted for H-B", () => {
-    const m = countedByCohort(rows({ nElig: 12 }));
+    const m = countedByCohort(rows({ nElig: 12 }), ["2026-11-30", "2026-12-01"]);
     expect(m.get("0:H-A")).toBe(1);
     expect(m.has("0:H-B1")).toBe(false);
   });
@@ -163,7 +186,7 @@ describe("module hash change restarts the count", () => {
     const m3 = rows({ date: "2027-01-29", recordedAt: "2027-01-29T10:00:00.000Z", blobs: { ...BLOBS, "a.ts": "zzz" } });
     const all = [...m1, ...m2, ...m3];
     expect(assignCohorts(all)).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1]);
-    const c = countedByCohort(all);
+    const c = countedByCohort(all, ["2026-11-30", "2026-12-01", "2026-12-31", "2027-01-04", "2027-01-29", "2027-02-01"]);
     expect(c.get("0:H-B1")).toBe(2);
     expect(c.get("1:H-B1")).toBe(1);
   });

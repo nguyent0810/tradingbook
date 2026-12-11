@@ -1,8 +1,9 @@
 /**
  * Append outcomes for finished xsection months (§10). Reads `<dir>/xsection/decisions.ndjson`,
  * writes ONLY `<dir>/xsection/outcomes.ndjson`; no code path opens the decisions file
- * for writing. A decision is scored once x (the next month's execution session) exists;
- * LATE rows and rows whose T was not a real month end (month(e) == month(T)) are skipped.
+ * for writing. A decision is scored once x (the next month's execution session) exists,
+ * and only if it is its month's FINAL candidate (month(e) != month(T)) and not LATE
+ * against the actual e. Non-final candidates never get outcome rows.
  *
  *   npx tsx scripts/replay/append-xsection-outcomes.ts --dir "$REGISTRY_DIR"
  */
@@ -17,6 +18,7 @@ import {
   readXDecisions,
   readXOutcomes,
 } from "../../src/lib/prospective/xsection-store";
+import { resolveCandidate } from "../../src/lib/prospective/xsection-recorder";
 import { XSECTION_MIN_ELIGIBLE } from "../../src/lib/research/xsection-ranking";
 
 function arg(n: string): string | undefined {
@@ -44,15 +46,6 @@ async function main(): Promise<void> {
   const decisions = readXDecisions(dir);
   const outcomes = readXOutcomes(dir);
   const done = new Set(outcomes.map((o) => o.decisionEntryHash));
-  const pending = decisions.filter(
-    (d) => !done.has(d.entryHash) && !d.late && (d.hypothesis === "H-A" || d.nElig >= XSECTION_MIN_ELIGIBLE)
-  );
-  console.error(`decisions ${decisions.length} - outcomes ${outcomes.length} - pending ${pending.length}`);
-  if (!pending.length) {
-    await prisma.$disconnect();
-    return;
-  }
-
   const idxAll = await wr(() => prisma.indexDailyBar.findMany({
     where: { symbol: "VNINDEX" },
     orderBy: { date: "asc" },
@@ -61,6 +54,20 @@ async function main(): Promise<void> {
   const idx: OutcomeBar[] = idxAll.map((b) => ({ date: isoDay(b.date), open: b.open, close: b.close }));
   const idxDates = idx.map((b) => b.date);
 
+  // Only the FINAL candidate of a month (next session in a later month, resolved from the
+  // calendar alone), recorded before 09:00 ICT on the actual e, is ever scored.
+  const pending = decisions.filter((d) => {
+    if (done.has(d.entryHash)) return false;
+    if (d.hypothesis !== "H-A" && d.nElig < XSECTION_MIN_ELIGIBLE) return false;
+    const res = resolveCandidate(d, idxDates);
+    return res.status === "FINAL" && !res.late;
+  });
+  console.error(`decisions ${decisions.length} - outcomes ${outcomes.length} - pending ${pending.length}`);
+  if (!pending.length) {
+    await prisma.$disconnect();
+    return;
+  }
+
   // Oldest first so each month can chain its drift weights from the previous one.
   const ordered = [...pending].sort((a, b) => (a.decisionDate < b.decisionDate ? -1 : 1));
   const sym = new Map<string, string>();
@@ -68,12 +75,11 @@ async function main(): Promise<void> {
     sym.set(s.symbol, s.id);
   }
 
-  let written = 0, notReady = 0, notMonthEnd = 0, noIndex = 0;
+  let written = 0, notReady = 0, noIndex = 0;
   const rowsByKey = new Map(outcomes.map((o) => [`${o.hypothesis}|${o.x}`, o]));
   for (const d of ordered) {
     const ex = deriveExecutionSessions(idxDates, d.decisionDate);
     if (!ex) { notReady++; continue; }
-    if (ex.e.slice(0, 7) === d.decisionDate.slice(0, 7)) { notMonthEnd++; continue; }
 
     const tickers = new Set<string>(d.ranked.map((r) => r.ticker));
     const barsByTicker: Record<string, OutcomeBar[]> = {};
@@ -110,7 +116,7 @@ async function main(): Promise<void> {
     written += res.written;
   }
   console.log(
-    `written ${written} - not settled yet ${notReady} - T not a real month end ${notMonthEnd} - no index endpoint ${noIndex}`
+    `written ${written} - not settled yet ${notReady} - no index endpoint ${noIndex}`
   );
   await prisma.$disconnect();
 }

@@ -2,7 +2,7 @@
  * Monthly xsection decision recorder (H-A, H-B1, H-B2) - XSECTION-PREREGISTRATION.md §10.
  *
  * Writes `<dir>/xsection/decisions.ndjson` in the registry worktree, append-only and
- * idempotent. Does nothing (exit 0) when --session is not a month-end decision session.
+ * idempotent. Does nothing (exit 0) outside the last 7 calendar days of a month; inside it records a CANDIDATE (final ex post).
  * Refuses (exit 3) on stale input or when bars after T already exist. Read-only on the
  * database. Never touches the old cohort's files.
  *
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
 
   const decision = decideAction({ session, maxBarDateInDb, lastInputBarDate });
   if (decision.action === "NOOP") {
-    console.log(`${session}: not a month-end decision session - nothing recorded.`);
+    console.log(`${session}: not within the last 7 calendar days of its month - nothing recorded.`);
     await prisma.$disconnect();
     return;
   }
@@ -127,12 +127,14 @@ async function main(): Promise<void> {
   if (before.length && res.written && cohorts[cohorts.length - 1] !== cohorts[before.length - 1]) {
     console.error("COHORT CHANGE: module blob hashes differ from an earlier row; the count restarts.");
   }
-  if (rows[0]!.late) console.error("LATE: recorded after the earliest possible 09:00 ICT open; never counted.");
   console.log(
-    `${session} - nElig ${ranking.nElig} k ${ranking.k} H-A ${ranking.hA.state} - ` +
+    `${session} (candidate; final only if the next session is in a new month) - ` +
+    `nElig ${ranking.nElig} k ${ranking.k} H-A ${ranking.hA.state} - ` +
     `written ${res.written}, already present ${res.skippedDuplicates}`
   );
-  console.log(`counted so far (cohort:hypothesis): ${JSON.stringify([...countedByCohort(all)])}`);
+  console.log(
+    `counted so far (cohort:hypothesis): ${JSON.stringify([...countedByCohort(all, indexBars.map((b) => b.date))])}`
+  );
   await prisma.$disconnect();
 }
 

@@ -136,8 +136,8 @@ jobs:
       # ---- xsection monthly record (#25) ----
       # Runs AFTER the old cohort has been committed and pushed, writes only under
       # xsection/ on the registry branch, and so cannot change one byte of the old
-      # cohort or fail its record. No-op unless the resolved session is a month-end
-      # decision session; refuses on stale or late input (exit 3, run shows red).
+      # cohort or fail its record. Records a candidate only within the last 7 calendar days of a month (final ex post)
+      # ; refuses on stale or late input (exit 3, run shows red).
       - name: Xsection - append outcomes for finished months
         run: npx tsx scripts/replay/append-xsection-outcomes.ts --dir "$REGISTRY_DIR"
 
