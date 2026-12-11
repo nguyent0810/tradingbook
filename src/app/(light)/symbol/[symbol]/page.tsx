@@ -19,6 +19,11 @@ import "@/styles/light-symbol.css";
 
 /** Số phiên nến hiển thị trên biểu đồ. */
 const CHART_SESSIONS = 64;
+/**
+ * Phiên nạp thêm trước khung vẽ để MA50 có giá trị ngay từ nến đầu tiên (#44):
+ * MA50 của phiên đầu khung cần 49 phiên trước nó. Các phiên này không được vẽ.
+ */
+const MA_WARMUP_SESSIONS = 49;
 
 export async function generateMetadata({
   params,
@@ -91,7 +96,7 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
       prisma.stockDailyBar.findMany({
         where: { symbolId: stockSymbol.id },
         orderBy: { date: "desc" },
-        take: CHART_SESSIONS,
+        take: CHART_SESSIONS + MA_WARMUP_SESSIONS,
         select: { date: true, open: true, high: true, low: true, close: true, volume: true },
       }),
       // Ứng viên phải thuộc **lần quét gần nhất**, đúng nguồn mà F2 dùng. Lấy
@@ -194,6 +199,7 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
     symbol: stockSymbol.symbol,
     exchange: stockSymbol.exchange,
     bars,
+    chartSessions: CHART_SESSIONS,
     candidate: candidateRow
       ? {
           id: candidateRow.id,
