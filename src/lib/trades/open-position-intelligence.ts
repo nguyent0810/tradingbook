@@ -390,7 +390,7 @@ export function buildOpenPositionReviewDto(params: {
   } else if (stopValidity === "missing") {
     headline = "Add a valid planned stop to unlock distance and capital-at-risk context.";
   } else if (stopValidity === "invalid") {
-    headline = "Stop sits on the wrong side of entry for this direction — fix stop to measure distance.";
+    headline = "Stop price is not a usable number — fix stop to measure distance.";
   } else if (latestClose == null) {
     headline = "No latest equity bar — cannot score stop distance.";
   } else {

@@ -77,7 +77,7 @@ model Trade {
   /// Stop at entry, never rewritten. R at close is measured against this (#22); null on
   /// trades logged before it existed, which fall back to the current `stopLoss`.
   initialStopLoss      Float?                    @map("initial_stop_loss")
-  /// Set the first time the stop is lowered (risk loosened). Forces RULE_VIOLATION at close.
+  /// Set (overwritten) at the LAST time the stop is lowered (risk loosened). Forces RULE_VIOLATION at close.
   stopLoosenedAt       DateTime?                 @map("stop_loosened_at")
   takeProfit           Float?                    @map("take_profit")
   positionSize         Float?                    @map("position_size")

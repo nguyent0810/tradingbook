@@ -297,8 +297,8 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         <input type="hidden" name="tradeId" value={row.id} />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span className="tm-field__note" id="position-stop-note" style={{ flex: 1, marginTop: 0 }}>
-            Hiện tại {fmtNum(row.stopLoss, 2)} · giá vào {fmtNum(row.entryPrice, 2)} nghìn ₫. Cắt lỗ
-            phải thấp hơn giá vào.
+            Hiện tại {fmtNum(row.stopLoss, 2)} · giá vào {fmtNum(row.entryPrice, 2)} nghìn ₫. Có thể
+            đặt cắt lỗ bằng hoặc cao hơn giá vào (trailing stop); hạ thấp stop sẽ bị ghi là vi phạm kỷ luật.
           </span>
           <input
             className="tm-input"

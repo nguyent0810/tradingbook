@@ -77,10 +77,11 @@ export function computeOpenPhase2Metrics(params: {
   const entryOk = Number.isFinite(entryPrice) && entryPrice > 0;
   const stopMissing = stopLoss == null;
   const stopFinite = stopLoss != null && Number.isFinite(stopLoss);
-  const stopValid =
-    stopFinite &&
-    entryOk &&
-    (direction === "LONG" ? stopLoss < entryPrice : stopLoss > entryPrice);
+  // A stop at/above entry (LONG) is a legitimate trailing stop; only an
+  // impossible stop (non-finite, <= 0) is invalid.
+  const stopValid = stopFinite && entryOk && stopLoss > 0;
+  const stopOnRiskSide =
+    stopValid && (direction === "LONG" ? stopLoss < entryPrice : stopLoss > entryPrice);
 
   const stopValidity: StopValidity = stopMissing
     ? "missing"
@@ -95,7 +96,8 @@ export function computeOpenPhase2Metrics(params: {
       direction === "LONG" ? entryPrice - stopLoss : stopLoss - entryPrice;
     distanceToStop =
       direction === "LONG" ? latestClose - stopLoss : stopLoss - latestClose;
-    if (riskPerShare > 0) {
+    // R stays on the initial-risk basis: no R once the stop has trailed past entry.
+    if (stopOnRiskSide && riskPerShare > 0) {
       rMultiple =
         direction === "LONG"
           ? (latestClose - entryPrice) / riskPerShare

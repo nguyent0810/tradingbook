@@ -116,12 +116,37 @@ describe("computeOpenPhase2Metrics", () => {
     expect(got.distanceToTakeProfit).toBeCloseTo(7);
   });
 
-  it("marks invalid stop and keeps phase-2 stop metrics null", () => {
+  it("treats a LONG trailing stop above entry as valid: distance set, R null", () => {
     const got = computeOpenPhase2Metrics({
       direction: "LONG",
       entryPrice: 100,
       latestClose: 103,
       stopLoss: 101,
+      takeProfit: 110,
+    });
+    expect(got.stopValidity).toBe("valid");
+    expect(got.distanceToStop).toBeCloseTo(2);
+    expect(got.rMultiple).toBeNull();
+  });
+
+  it("treats a SHORT trailing stop below entry as valid", () => {
+    const got = computeOpenPhase2Metrics({
+      direction: "SHORT",
+      entryPrice: 100,
+      latestClose: 97,
+      stopLoss: 99,
+      takeProfit: 90,
+    });
+    expect(got.stopValidity).toBe("valid");
+    expect(got.distanceToStop).toBeCloseTo(2);
+  });
+
+  it("marks an impossible stop invalid and keeps phase-2 stop metrics null", () => {
+    const got = computeOpenPhase2Metrics({
+      direction: "LONG",
+      entryPrice: 100,
+      latestClose: 103,
+      stopLoss: 0,
       takeProfit: 110,
     });
     expect(got.stopValidity).toBe("invalid");

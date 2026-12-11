@@ -1,5 +1,6 @@
 "use server";
 
+import { tradePriceToKvndFactor } from "@/lib/risk-locks/trade-pnl-vnd";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -71,7 +72,7 @@ async function loadPositionSizingInputs(userId: string): Promise<PositionSizingI
     }),
   ]);
   const currentPortfolioExposureVnd = openExposureVnd(
-    openTrades.map((t) => ({ entryKvnd: t.entryPrice, quantity: t.quantity }))
+    openTrades.map((t) => ({ entryKvnd: t.entryPrice * tradePriceToKvndFactor(t.entryPrice), quantity: t.quantity }))
   );
   return { equityVnd, sizingConfig, currentPortfolioExposureVnd };
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeOpenPhase2Metrics } from "./position-health";
 import {
   classifyStopPriceBand,
   computePlannedCapitalAtRisk,
@@ -162,5 +163,44 @@ describe("resolveEodReviewSurface", () => {
         reviewedToday: false,
       })
     ).toBe("review_needed");
+  });
+});
+
+describe("trailing stops in the stop band", () => {
+  it("LONG close through a trailing stop above entry is breached", () => {
+    const m = computeOpenPhase2Metrics({
+      direction: "LONG",
+      entryPrice: 100,
+      latestClose: 104,
+      stopLoss: 105,
+      takeProfit: null,
+    });
+    expect(m.stopValidity).toBe("valid");
+    expect(
+      classifyStopPriceBand({
+        direction: "LONG",
+        entryPrice: 100,
+        distanceToStop: m.distanceToStop,
+        stopValidity: m.stopValidity,
+      }).band
+    ).toBe("breached");
+  });
+
+  it("SHORT close through a trailing stop below entry is breached", () => {
+    const m = computeOpenPhase2Metrics({
+      direction: "SHORT",
+      entryPrice: 100,
+      latestClose: 96,
+      stopLoss: 95,
+      takeProfit: null,
+    });
+    expect(
+      classifyStopPriceBand({
+        direction: "SHORT",
+        entryPrice: 100,
+        distanceToStop: m.distanceToStop,
+        stopValidity: m.stopValidity,
+      }).band
+    ).toBe("breached");
   });
 });

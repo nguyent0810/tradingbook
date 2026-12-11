@@ -14,6 +14,14 @@
  */
 export const VND_ENTRY_PRICE_THRESHOLD = 1000;
 
+/**
+ * Hệ số đưa giá của một lệnh về NGHÌN ₫ (kVND): lệnh nhập theo đồng (giá vào ≥ 1.000)
+ * chia 1.000, lệnh nghìn ₫ giữ nguyên. Cùng heuristic với `tradePnlVnd`.
+ */
+export function tradePriceToKvndFactor(entryPrice: number): number {
+  return Number.isFinite(entryPrice) && entryPrice >= VND_ENTRY_PRICE_THRESHOLD ? 1 / 1000 : 1;
+}
+
 export function tradePnlVnd(trade: { entryPrice: number; realizedPnl: number | null }): number | null {
   const { entryPrice, realizedPnl } = trade;
   if (realizedPnl == null || !Number.isFinite(realizedPnl)) return null;
