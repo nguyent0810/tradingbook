@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { SortableTh } from "../sortable-th";
+import { ariaSortFor, nextWatchSort, sortWatchRows, type WatchSort } from "@/lib/setups/terminal/sort-watch-rows";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
 import type { F2Detail, F2NearMissRow, F2ViewModel } from "@/lib/setups/terminal/f2-view-model";
 import { GAP, fmtNum, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
@@ -161,7 +163,7 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
         )}
       </section>
 
-      <div className="lt-row">
+      <div className="lt-su-stack">
         <WatchCard
           id="lt-su-near"
           title="Suýt đạt"
@@ -262,6 +264,9 @@ function WatchCard({
   emptyReason: string;
   plainStatus?: boolean;
 }) {
+  const router = useRouter();
+  const [sort, setSort] = useState<WatchSort | null>(null);
+  const sorted = useMemo(() => sortWatchRows(rows, sort), [rows, sort]);
   return (
     <section className="lt-card lt-card--flush lt-su-half" aria-labelledby={id}>
       <div className="lt-card__head">
@@ -275,26 +280,47 @@ function WatchCard({
       {rows.length === 0 ? (
         <div className="lt-empty">{emptyReason}</div>
       ) : (
-        <ul className="lt-list">
-          {rows.map((r) => (
-            <li key={r.symbol} className="lt-item">
-              <Link href={symbolHref(r.symbol)} className="lt-su-link">
-                <span className="lt-item__sym">{r.symbol}</span>
-                <span
-                  className={plainStatus ? "lt-item__main lt-su-reason" : "lt-item__main"}
+        <table className="lt-su-table">
+          <thead>
+            <tr>
+              <SortableTh label="Mã" sort={ariaSortFor(sort, "symbol")} onSort={() => setSort(nextWatchSort(sort, "symbol"))} />
+              <th scope="col">{plainStatus ? "Lý do" : "Trạng thái"}</th>
+              <SortableTh label="RS" className="lt-su-table__rs" sort={ariaSortFor(sort, "rs")} onSort={() => setSort(nextWatchSort(sort, "rs"))} />
+              <th scope="col" className="lt-su-table__go">
+                <span className="lt-sr-only">Mở</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => (
+              <tr
+                key={r.symbol}
+                onClick={(e) => {
+                  if (!(e.target as HTMLElement).closest("a")) router.push(symbolHref(r.symbol));
+                }}
+              >
+                <td>
+                  <Link href={symbolHref(r.symbol)} className="lt-su-table__link lt-item__sym">
+                    {r.symbol}
+                  </Link>
+                </td>
+                <td
+                  className={plainStatus ? "lt-su-reason" : undefined}
                   title={plainStatus ? r.status : undefined}
                   style={plainStatus ? undefined : { color: r.statusColor }}
                 >
                   {r.status}
-                </span>
-                <span className="lt-item__end lt-num" style={{ color: r.rsColor }}>
+                </td>
+                <td className="lt-su-table__rs lt-num" style={{ color: r.rsColor }}>
                   RS {fmtPctSigned(r.rs20)}
-                </span>
-                <Chevron />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </td>
+                <td className="lt-su-table__go">
+                  <Chevron />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );
