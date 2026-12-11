@@ -150,6 +150,8 @@ jobs:
           cd "$REGISTRY_DIR"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # xsection/ only exists after the first month-end candidate is recorded.
+          [ -d xsection ] || { echo "No xsection dir yet; nothing to commit."; exit 0; }
           git add -A xsection
           if git diff --cached --quiet; then
             echo "Xsection record unchanged."
