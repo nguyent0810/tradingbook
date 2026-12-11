@@ -1,3 +1,4 @@
+import { MISSING_CAPITAL_REASON } from "@/lib/risk-locks/compute-lock-state";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RiskLockView } from "@/lib/risk-locks/view";
@@ -26,7 +27,7 @@ const render = (v: Partial<RiskLockView>) => renderToStaticMarkup(<RiskLockPanel
 const count = (html: string, s: string) => html.split(s).length - 1;
 
 describe("RiskLockPanel", () => {
-  const capital = "chưa có vốn tài khoản học phí trong Cài đặt (F5) — thiếu vốn nạp.";
+  const capital = MISSING_CAPITAL_REASON;
 
   it("UNAVAILABLE do thiếu vốn: chip ngắn, lý do một lần, link tới /settings", () => {
     const html = render({

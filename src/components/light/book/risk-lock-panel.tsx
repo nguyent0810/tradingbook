@@ -9,6 +9,7 @@ import {
   releaseKillSwitch,
   type RiskLockActionState,
 } from "@/app/actions/risk-locks";
+import { MISSING_CAPITAL_REASON } from "@/lib/risk-locks/compute-lock-state";
 import type { RiskLockView } from "@/lib/risk-locks/view";
 
 const DISCIPLINE_OPTIONS = [
@@ -43,7 +44,7 @@ const CHIP: Record<
 
 /** Lý do UNAVAILABLE do thiếu vốn nạp (compute-lock-state): chỉ khi đó mới có đường tới Cài đặt. */
 function isMissingCapital(view: RiskLockView): boolean {
-  return view.status === "UNAVAILABLE" && view.reasons.some((r) => r.includes("chưa có vốn"));
+  return view.status === "UNAVAILABLE" && view.reasons.some((r) => r.includes(MISSING_CAPITAL_REASON));
 }
 
 /** Một việc tiếp theo cho mỗi trạng thái. */
