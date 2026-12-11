@@ -4,6 +4,7 @@ import type { Gate2ClosestSymbolRow } from "@/lib/scanner/gate2-scan-diagnostics
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import { computeClosestExecutionStatus } from "@/lib/scanner/closest-execution-metrics";
 import { displayNearMissDiagnosticStatus } from "@/lib/trading-display-labels";
+import { formatScannerReasonShort } from "@/lib/dashboard/v3-user-copy";
 import { verdictTokens } from "@/lib/terminal/verdict-tokens";
 import { fmtSessionDate, semanticTone } from "@/lib/format/vn";
 import { healthShortLabel, healthTone, rsTone } from "@/lib/terminal/labels";
@@ -597,7 +598,7 @@ export function buildF2ViewModel(input: F2ViewModelInput): F2ViewModel {
 
   const rsWatch: F2NearMissRow[] = input.rsWatchRows.map((row) => ({
     symbol: row.symbol,
-    status: row.topRejectionReason,
+    status: formatScannerReasonShort(row.topRejectionReason),
     statusColor: "var(--tm-ceil)",
     rs20: finite(row.rs20SpreadPct),
     rsColor: rsTone(row.rs20SpreadPct),

@@ -14,6 +14,7 @@ import type {
 } from "./dashboard-v3-view-model";
 import type { EarlyEntryDisplayMetadata } from "@/lib/scanner/early-entry";
 import { tradeStateDisplayLabel } from "@/lib/scanner/early-entry";
+import { formatScannerReasonShort } from "./scanner-reason-short";
 import {
   buildSetupReason,
   buildSetupStateLabel,
@@ -103,6 +104,30 @@ export function formatRelativeStrengthSummaryForUser(raw: string): string {
     );
   }
   return parts.join(" ");
+}
+
+/** Short one-line Vietnamese Gate 2 reason (issue #36); original text when unmatched. */
+export { formatScannerReasonShort };
+
+const FUNNEL_SHORT_LABELS: Readonly<Record<string, string>> = {
+  "VŨ TRỤ ĐÃ QUÉT": "Đã quét",
+  "LỌC TRẠNG THÁI": "Qua lọc trạng thái",
+  "KHẢ NĂNG GIAO DỊCH": "Đủ thanh khoản",
+  "SUÝT ĐẠT": "Suýt đạt",
+  "ĐẠT CỔNG 2 · A/B": "Đạt Hạng A/B",
+};
+
+/** "Đã quét 281 → Qua lọc trạng thái 281 → …": every step named (issue #36). */
+export function formatFunnelSummary(
+  steps: ReadonlyArray<{ key: string; value: number | null }>,
+  fmt: (n: number) => string
+): string {
+  return steps
+    .map((s) => {
+      const label = FUNNEL_SHORT_LABELS[s.key] ?? s.key.charAt(0) + s.key.slice(1).toLowerCase();
+      return `${label} ${s.value == null ? "—" : fmt(s.value)}`;
+    })
+    .join(" → ");
 }
 
 export function formatScannerReasonForUser(raw: string | null | undefined): string {
@@ -466,7 +491,7 @@ export function humanizeRsNearMissWatchlistPanel(
       ...row,
       failedGate2Because: formatGateFailureForUser(row.failedGate2Because),
       topRejectionReason: row.topRejectionReason
-        ? formatScannerReasonForUser(row.topRejectionReason)
+        ? formatScannerReasonForUser(formatScannerReasonShort(row.topRejectionReason))
         : "",
       actionHint: "Chỉ để theo dõi — không phải thiết lập đạt chuẩn.",
       disclaimerLines: [
