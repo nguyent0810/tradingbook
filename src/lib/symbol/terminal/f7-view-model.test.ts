@@ -265,6 +265,74 @@ describe("biểu đồ", () => {
   });
 });
 
+describe("MA50, dữ liệu khởi động và số liệu phiên (#44)", () => {
+  // 113 phiên = 64 phiên vẽ + 49 phiên khởi động cho MA50.
+  const long = Array.from({ length: 113 }, (_, i) => bar(i, 25 + i * 0.05));
+
+  it("chỉ vẽ chartSessions phiên cuối; MA50 có giá trị trên cả khung", () => {
+    const model = buildF7ViewModel(input({ bars: long, chartSessions: 64 }));
+    expect(model.candles).toHaveLength(64);
+    expect(model.candleDates[0]).toBe(long[49].date.toISOString().slice(0, 10));
+    expect(model.ma50).toHaveLength(64);
+    expect(model.ma50.every((v) => v != null)).toBe(true);
+    expect(model.ma20.every((v) => v != null)).toBe(true);
+  });
+
+  it("thiếu dữ liệu khởi động thì MA50 chỉ có đoạn cuối", () => {
+    const model = buildF7ViewModel(input({ bars: long.slice(0, 64), chartSessions: 64 }));
+    expect(model.ma50.slice(0, 49).every((v) => v == null)).toBe(true);
+    expect(model.ma50.slice(49).every((v) => v != null)).toBe(true);
+  });
+
+  it("MA50 ở phiên cuối khớp chỉ báo kỹ thuật và nằm trong vùng giá", () => {
+    const model = buildF7ViewModel(input({ bars: long, chartSessions: 64, candidate: null, suggestion: null }));
+    const lastY = model.ma50[model.ma50.length - 1] as number;
+    const min = model.priceMin as number;
+    const max = model.priceMax as number;
+    const value = max - (lastY / 0.78) * (max - min);
+    const expected = long.slice(-50).reduce((a, b) => a + b.close, 0) / 50;
+    expect(value).toBeCloseTo(expected, 6);
+    // Bảng chỉ báo đọc cùng chuỗi giá (113 phiên), không chỉ 64 phiên đang vẽ.
+    expect(Number(tech(model, "MA50")?.value.replace(",", "."))).toBeCloseTo(expected, 1);
+    for (const y of [...model.ma20, ...model.ma50]) {
+      expect(y as number).toBeGreaterThanOrEqual(0);
+      expect(y as number).toBeLessThanOrEqual(0.78 + 1e-9);
+    }
+  });
+
+  it("thang đo bao cả đường MA nằm ngoài dải nến", () => {
+    // Giảm mạnh: MA50 tụt hậu ở trên mọi đỉnh nến của khung.
+    const falling = Array.from({ length: 113 }, (_, i) => bar(i, 80 - i * 0.5));
+    const model = buildF7ViewModel(input({ bars: falling, chartSessions: 64, candidate: null, suggestion: null }));
+    const visibleHigh = Math.max(...falling.slice(-64).map((b) => b.high));
+    expect(model.priceMax as number).toBeGreaterThan(visibleHigh);
+    for (const y of model.ma50) expect(y as number).toBeGreaterThanOrEqual(0);
+  });
+
+  it("số liệu phiên cho tooltip: % thay đổi phiên đầu khung so với phiên khởi động liền trước", () => {
+    const model = buildF7ViewModel(input({ bars: long, chartSessions: 64 }));
+    expect(model.sessions).toHaveLength(64);
+    const first = model.sessions[0];
+    expect(first.close).toBe(long[49].close);
+    expect(first.volume).toBe(long[49].volume);
+    expect(first.changePct).toBeCloseTo(((long[49].close - long[48].close) / long[48].close) * 100, 9);
+  });
+
+  it("phiên đầu tiên của toàn bộ dữ liệu không có % thay đổi", () => {
+    const model = buildF7ViewModel(input());
+    expect(model.sessions[0].changePct).toBeNull();
+    expect(model.sessions[1].changePct).not.toBeNull();
+  });
+
+  it("bảng giá vẫn lấy phiên mới nhất khi có dữ liệu khởi động", () => {
+    const model = buildF7ViewModel(input({ bars: long, chartSessions: 64 }));
+    expect(model.close).toBe(long[112].close);
+    expect(quote(model, "Tham chiếu")?.value).toBe(
+      new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(long[111].close)
+    );
+  });
+});
+
 describe("gợi ý lệnh trên biểu đồ (#16)", () => {
   // Tính tay. Nến: đóng cửa 25,0 + 0,1i (i = 0..29), cao = đóng + 0,3, thấp =
   // đóng − 0,4 ⇒ đáy thấp nhất 24,6, đỉnh cao nhất 28,2. Giá 3R 32,2 nằm trên mọi

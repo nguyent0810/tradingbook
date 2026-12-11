@@ -32,16 +32,69 @@
 .lt-sy-chart {
   display: block;
   width: 100%;
+  height: 100%;
 }
+/* Chiều cao đặt trên hàng; khung vẽ và trục giá cùng lấp đầy nó nên không có
+   khoảng trống giữa dải khối lượng và nhãn ngày khi đổi chiều cao (#44). */
 .lt-sy-chartrow {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 6px;
 }
-.lt-sy-chartrow .lt-sy-chart {
+.lt-sy-plot {
+  position: relative;
   flex: 1;
   min-width: 0;
-  width: auto;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+  border-radius: 6px;
+}
+.lt-sy-cross line {
+  stroke: var(--lt-ink-2);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.lt-sy-tip {
+  position: absolute;
+  top: 8px;
+  width: 176px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--lt-line);
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-surface);
+  box-shadow: 0 6px 20px rgba(26, 29, 33, 0.1);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.lt-sy-tip__title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.lt-sy-tip__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--lt-muted);
+}
+.lt-sy-tip__row .lt-num {
+  color: var(--lt-ink);
+  font-weight: 500;
+}
+.lt-sy-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 .lt-sy-yaxis {
   position: relative;
@@ -55,6 +108,28 @@
   position: absolute;
   right: 0;
   transform: translateY(-50%);
+}
+.lt-sy-yaxis span.lt-sy-yaxis__cur {
+  z-index: 1;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--lt-ink-2);
+  color: var(--lt-surface);
+}
+
+.lt-sy-planline {
+  padding: 14px 20px;
+}
+.lt-sy-planline__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.lt-sy-planline__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
 }
 .lt-sy-xaxis {
   position: relative;
@@ -118,7 +193,9 @@
   .lt-sy-price__v {
     font-size: 26px;
   }
-  .lt-sy-chart {
+  /* Ghi đè chiều cao inline của hàng: khung vẽ và trục giá theo cùng một mốc,
+     nên trục giá không còn cao hơn biểu đồ và đẩy nhãn ngày xuống (#44). */
+  .lt-sy-chartrow {
     height: 220px !important;
   }
   /* light.css ẩn .lt-item__end và đổi lưới 3 cột trên điện thoại; hàng chỉ báo giữ đủ 4 ô. */
@@ -133,4 +210,17 @@
   .lt-stats .lt-sy-stat-sm {
     font-size: 15px;
   }
+}
+
+/* Cột phải gộp Bảng giá + Lịch sử quét khi thẻ Gợi ý thu gọn một dòng. */
+.lt-sy-sidestack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lt-sy-planline__row {
+  width: 100%;
+}
+.lt-sy-planline__row .lt-more {
+  margin-left: auto;
 }

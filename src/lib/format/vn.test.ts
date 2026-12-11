@@ -83,6 +83,12 @@ describe("tiền đồng", () => {
     expect(fmtVndCompact(892_000)).toBe("892.000 ₫");
   });
 
+  it("giá trị tiền bằng 0 hiện không dấu", () => {
+    expect(fmtVndSigned(0)).toBe("0 ₫");
+    expect(fmtVndSigned(-0)).toBe("0 ₫");
+    expect(fmtVndCompactSigned(0)).toBe("0 ₫");
+  });
+
   it("fmtVndCompactSigned thêm dấu vào bản rút gọn", () => {
     expect(fmtVndCompactSigned(48_200_000)).toBe("+48,2 tr ₫");
     expect(fmtVndCompactSigned(-16_200_000)).toBe("-16,2 tr ₫");
@@ -212,5 +218,15 @@ describe("valueToneVar — quy tắc màu giao diện sáng", () => {
     expect(valueToneVar(null)).toBe("var(--tm-text-faint)");
     expect(valueToneVar(undefined)).toBe("var(--tm-text-faint)");
     expect(valueToneVar(Number.NaN)).toBe("var(--tm-text-faint)");
+  });
+});
+
+describe("signed money rounds before choosing the sign", () => {
+  it("drops the sign for amounts that round to zero", async () => {
+    const { fmtVndSigned, fmtVndCompactSigned } = await import("./vn");
+    expect(fmtVndSigned(0.3)).toBe("0 ₫");
+    expect(fmtVndSigned(-0.3)).toBe("0 ₫");
+    expect(fmtVndCompactSigned(0.3)).not.toMatch(/^[+-]/);
+    expect(fmtVndCompactSigned(-0.4)).not.toMatch(/^[+-]/);
   });
 });

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
-import { dateLabels, legendItems, priceTicks, type LegendKey } from "@/lib/symbol/terminal/chart-axis";
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { dateLabels, legendItems, linePath, priceTicks, type LegendKey } from "@/lib/symbol/terminal/chart-axis";
+import { nearestSessionIndex, sessionTooltip, stepSession, tooltipLeft } from "@/lib/symbol/terminal/chart-crosshair";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
 import { GAP, fmtNum, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
@@ -74,9 +75,17 @@ const H = 300;
 /** Phần cao của vùng giá (phần còn lại là dải khối lượng) — khớp f7-view-model. */
 const PRICE_AREA = 0.78;
 
+/** Bề rộng cố định của tooltip (px) — khớp `.lt-sy-tip` — để kẹp trong khung mà không cần đo. */
+const TIP_WIDTH = 176;
+
+function maLine(ys: (number | null)[], model: F7ViewModel): string {
+  return linePath(ys.map((y, i) => (y == null ? null : { x: model.candles[i].x * W, y: y * H })));
+}
+
 function drawnLayers(model: F7ViewModel): Record<LegendKey, boolean> {
   return {
-    ma20: model.ma20.some((v) => v != null),
+    ma20: maLine(model.ma20, model) !== "",
+    ma50: maLine(model.ma50, model) !== "",
     zone: model.zoneBand != null,
     stopZone: model.stopZoneBand != null || model.stopY != null,
     rLines: model.rLines.length > 0,
@@ -85,15 +94,17 @@ function drawnLayers(model: F7ViewModel): Record<LegendKey, boolean> {
 }
 
 function CandleChart({ model, height }: { model: F7ViewModel; height: number }) {
-  const barWidth = model.candles.length > 1 ? (W / model.candles.length) * 0.62 : 6;
-  const maPath = model.ma20
-    .map((y, i) => (y == null ? null : `${model.candles[i].x * W},${y * H}`))
-    .reduce<string[]>((acc, point) => {
-      if (point == null) return acc;
-      acc.push(`${acc.length === 0 ? "M" : "L"}${point}`);
-      return acc;
-    }, [])
-    .join(" ");
+  const [active, setActive] = useState<number | null>(null);
+  // Chỉ đọc to phiên được chọn bằng bàn phím; rê chuột không phát luồng thông báo.
+  const [announce, setAnnounce] = useState(false);
+  const [plotWidth, setPlotWidth] = useState(0);
+  const plotRef = useRef<HTMLDivElement>(null);
+  const tipId = useId();
+
+  const count = model.candles.length;
+  const barWidth = count > 1 ? (W / count) * 0.62 : 6;
+  const ma20Path = maLine(model.ma20, model);
+  const ma50Path = maLine(model.ma50, model);
 
   const hasRange = model.priceMin != null && model.priceMax != null;
   const pMin = model.priceMin ?? 0;
@@ -103,17 +114,66 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
   const dates = dateLabels(model.candleDates, 4);
   const legend = legendItems(drawnLayers(model));
 
+  const session = active != null ? model.sessions[active] : undefined;
+  const tip = session ? sessionTooltip(session) : null;
+  const activeX = active != null && model.candles[active] ? model.candles[active].x : null;
+  const closeY = session ? tickY(session.close) : null;
+
+  const measure = () => {
+    const w = plotRef.current?.getBoundingClientRect().width ?? 0;
+    if (w !== plotWidth) setPlotWidth(w);
+    return w;
+  };
+
+  const pick = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    if (rect.width !== plotWidth) setPlotWidth(rect.width);
+    const next = nearestSessionIndex((e.clientX - rect.left) / rect.width, count);
+    if (next !== active) setActive(next);
+    if (announce) setAnnounce(false);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const { handled, next } = stepSession(active, e.key, count);
+    if (!handled) return;
+    // Esc chỉ bỏ chọn phiên — không để nó đóng ngăn chi tiết bao ngoài.
+    e.preventDefault();
+    e.stopPropagation();
+    measure();
+    setAnnounce(true);
+    setActive(next);
+  };
+
+  const tipLeft = activeX != null ? tooltipLeft(activeX * plotWidth, TIP_WIDTH, plotWidth) : 0;
+
   return (
     <div className="lt-sy-chartwrap">
-    <div className="lt-sy-chartrow">
+    <div className="lt-sy-chartrow" style={{ height }}>
+    <div
+      ref={plotRef}
+      className="lt-sy-plot"
+      tabIndex={0}
+      role="group"
+      aria-roledescription="biểu đồ"
+      aria-label={`${model.symbol}: nến ngày ${count} phiên. Dùng phím mũi tên trái, phải để xem từng phiên; Esc để bỏ chọn.`}
+      // Chuột: rê để xem. Chạm: chạm hoặc kéo ngang (cuộn dọc vẫn để trình duyệt).
+      onPointerMove={pick}
+      onPointerDown={pick}
+      onPointerLeave={(e) => {
+        // Chạm trên di động: giữ tooltip sau khi nhấc tay; chuột rời khung thì ẩn.
+        if (e.pointerType !== "touch") setActive(null);
+      }}
+      onKeyDown={onKeyDown}
+      onBlur={() => setActive(null)}
+    >
     <svg
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="none"
       fill="none"
       className="lt-sy-chart"
-      style={{ height }}
       role="img"
-      aria-label={`${model.symbol}: nến ngày ${model.candles.length} phiên, giá từ ${fmtNum(model.priceMin, 2)} đến ${fmtNum(model.priceMax, 2)} nghìn đồng; lớp đang vẽ: ${legend.map((l) => l.label).join(", ")}`}
+      aria-label={`${model.symbol}: nến ngày ${count} phiên, giá từ ${fmtNum(model.priceMin, 2)} đến ${fmtNum(model.priceMax, 2)} nghìn đồng; lớp đang vẽ: ${legend.map((l) => l.label).join(", ")}`}
     >
       {ticks.map((t) => (
         <line key={t.value} x1="0" y1={tickY(t.value) * H} x2={W} y2={tickY(t.value) * H} stroke="var(--lt-muted)" strokeOpacity="0.18" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -137,18 +197,43 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
           <g key={i}>
             <line x1={x} y1={c.highY * H} x2={x} y2={c.lowY * H} stroke={tone} strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <rect x={x - barWidth / 2} y={c.bodyTopY * H} width={barWidth} height={Math.max(c.bodyHeight * H, 0.8)} fill={tone} />
-            <rect x={x - barWidth / 2} y={H - c.volumeHeight * H} width={barWidth} height={c.volumeHeight * H} fill="#9aa0a8" fillOpacity="0.35" />
+            <rect x={x - barWidth / 2} y={H - c.volumeHeight * H} width={barWidth} height={c.volumeHeight * H} fill={tone} fillOpacity="0.28" />
           </g>
         );
       })}
-      {maPath ? <path d={maPath} stroke="var(--lt-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
+      {ma50Path ? <path d={ma50Path} stroke="var(--lt-ink-2)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
+      {ma20Path ? <path d={ma20Path} stroke="var(--lt-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
+      {activeX != null ? (
+        <g className="lt-sy-cross" aria-hidden="true">
+          <line x1={activeX * W} y1="0" x2={activeX * W} y2={H} />
+          {closeY != null ? <line x1="0" y1={closeY * H} x2={W} y2={closeY * H} /> : null}
+        </g>
+      ) : null}
     </svg>
-    <div className="lt-sy-yaxis" style={{ height }} aria-hidden="true">
+    {tip ? (
+      <div className="lt-sy-tip" style={{ left: tipLeft }} aria-hidden="true">
+        <div className="lt-sy-tip__title lt-num">{tip.title}</div>
+        {tip.rows.map((r) => (
+          <div key={r.key} className="lt-sy-tip__row">
+            <span>{r.label}</span>
+            <span className="lt-num" style={r.tone ? { color: r.tone } : undefined}>{r.value}</span>
+          </div>
+        ))}
+      </div>
+    ) : null}
+    </div>
+    <div className="lt-sy-yaxis" aria-hidden="true">
       {ticks.map((t) => (
         <span key={t.value} style={{ top: `${tickY(t.value) * 100}%` }}>{t.label}</span>
       ))}
+      {session && closeY != null ? (
+        <span className="lt-sy-yaxis__cur lt-num" style={{ top: `${closeY * 100}%` }}>{fmtNum(session.close, 2)}</span>
+      ) : null}
     </div>
     </div>
+    <p id={tipId} className="lt-sy-sr" aria-live="polite">
+      {announce ? (tip?.summary ?? "") : ""}
+    </p>
     <div className="lt-sy-xaxis" aria-hidden="true">
       {dates.map((d, i) => (
         <span
@@ -167,11 +252,12 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
 }
 
 const LEGEND_SWATCH: Record<LegendKey, CSSProperties | undefined> = {
-  ma20: { background: "var(--lt-accent)" },
+  ma20: { background: "var(--lt-accent)", height: 3 },
+  ma50: { background: "var(--lt-ink-2)", opacity: 0.7, height: 3 },
   zone: { background: "var(--lt-up)", opacity: 0.35 },
   stopZone: { background: "var(--lt-down)", opacity: 0.35 },
   rLines: undefined,
-  volume: { background: "#9aa0a8", opacity: 0.5 },
+  volume: { background: "linear-gradient(90deg, var(--lt-up) 50%, var(--lt-down) 50%)", opacity: 0.4 },
 };
 
 function Legend({ model }: { model: F7ViewModel }) {
@@ -201,6 +287,8 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
   );
   const target2R = model.rLines.find((l) => l.r === 2)?.price ?? null;
   const hasPlan = model.zone != null || model.stop != null;
+  // `evidence` chỉ có khi mã là ứng viên; không ứng viên ⇒ không có gợi ý nào để nói.
+  const planEmpty = !hasPlan && model.evidence == null && model.suggestionUnavailable == null;
 
   return (
     <div className="lt-page" data-testid="symbol-screen">
@@ -264,6 +352,8 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
 
       {/* ── Biểu đồ ────────────────────────────────────────────────────── */}
       <section className="lt-card" aria-labelledby="lt-sy-chart">
+        {/* Chỉ phần tiêu đề mở ngăn chú giải: biểu đồ có tương tác riêng
+            (rê chuột, chạm, phím mũi tên) nên không nằm trong nút. */}
         <button type="button" className="lt-tap" onClick={() => setOpen("chart")}>
           <div className="lt-card__head">
             <h2 id="lt-sy-chart" className="lt-card__title">
@@ -271,18 +361,33 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             </h2>
             <span className="lt-more">Chú giải →</span>
           </div>
-          {model.chartEmptyReason ? (
-            <div className="lt-empty" style={{ padding: 0 }}>
-              Chưa đủ dữ liệu để vẽ nến. {model.chartEmptyReason}
-            </div>
-          ) : (
-            <CandleChart model={model} height={300} />
-          )}
         </button>
+        {model.chartEmptyReason ? (
+          <div className="lt-empty" style={{ padding: 0 }}>
+            Chưa đủ dữ liệu để vẽ nến. {model.chartEmptyReason}
+          </div>
+        ) : (
+          <CandleChart model={model} height={300} />
+        )}
         {!model.chartEmptyReason ? <Legend model={model} /> : null}
       </section>
 
       {/* ── Gợi ý · Bảng giá ───────────────────────────────────────────── */}
+      {planEmpty ? (
+        // Mã chưa là thiết lập: một dòng toàn chiều rộng; Bảng giá chuyển sang cột phải bên dưới.
+          // Mã chưa là thiết lập: không có gì để tham khảo — một dòng, không chiếm cả khối.
+          <section className="lt-card lt-grow lt-sy-planline" aria-labelledby="lt-sy-plan">
+            <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
+              <div className="lt-sy-planline__row">
+                <h2 id="lt-sy-plan" className="lt-card__title">
+                  Gợi ý tham khảo
+                </h2>
+                <span className="lt-note lt-sy-planline__text">Mã chưa là thiết lập — không có vùng vào hay cắt lỗ.</span>
+                <span className="lt-more">Chi tiết →</span>
+              </div>
+            </button>
+          </section>
+      ) : (
       <div className="lt-row">
         <section className="lt-card lt-grow" aria-labelledby="lt-sy-plan">
           <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
@@ -351,6 +456,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </button>
         </section>
       </div>
+      )}
 
       {/* ── Chỉ báo · Lịch sử quét ─────────────────────────────────────── */}
       <div className="lt-row">
@@ -376,7 +482,30 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </ul>
         </section>
 
-        <section className="lt-card lt-card--flush lt-side" aria-labelledby="lt-sy-history">
+        <div className="lt-side lt-sy-sidestack">
+          {planEmpty ? (
+        <section className="lt-card" aria-labelledby="lt-sy-quote">
+          <button type="button" className="lt-tap" onClick={() => setOpen("quote")}>
+            <div className="lt-card__head">
+              <h2 id="lt-sy-quote" className="lt-card__title">
+                Bảng giá phiên
+              </h2>
+              <span className="lt-more">Đủ →</span>
+            </div>
+            <div className="lt-kv" style={{ width: "100%" }}>
+              {quoteSummary.map((q) => (
+                <div key={q.key}>
+                  <span>{label(q.key)}</span>
+                  <span className="lt-num" style={{ color: q.color }}>
+                    {q.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </button>
+        </section>
+          ) : null}
+        <section className="lt-card lt-card--flush" aria-labelledby="lt-sy-history">
           <div className="lt-card__head">
             <h2 id="lt-sy-history" className="lt-card__title">
               Lịch sử bộ quét
@@ -403,6 +532,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             </ul>
           )}
         </section>
+        </div>
       </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
@@ -410,8 +540,10 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
         {!model.chartEmptyReason ? <CandleChart model={model} height={220} /> : null}
         <Legend model={model} />
         <p className="lt-note">
-          Thân nến xanh là phiên tăng, đỏ là phiên giảm. Dải xám dưới đáy là khối lượng. Vùng vào, vùng cắt lỗ và các mốc R lấy
-          từ gợi ý tham khảo; mã không phải thiết lập thì không vẽ các mức này.
+          Thân nến xanh là phiên tăng, đỏ là phiên giảm. Cột nhạt dưới đáy là khối lượng, cùng màu với nến của phiên. MA20
+          (xanh dương) và MA50 (xám đậm) là giá đóng cửa trung bình 20 và 50 phiên. Rê chuột, chạm, hoặc chọn biểu đồ rồi dùng
+          phím mũi tên để xem giá mở/cao/thấp/đóng và khối lượng từng phiên. Vùng vào, vùng cắt lỗ và các mốc R lấy từ gợi ý
+          tham khảo; mã không phải thiết lập thì không vẽ các mức này.
         </p>
       </Drawer>
 

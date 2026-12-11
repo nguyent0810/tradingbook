@@ -35,7 +35,7 @@ import {
   isRsWatchlistSnapshotEnabled,
   persistRsWatchlistSnapshot,
 } from "@/lib/scanner/gate2/rs-watchlist-snapshot";
-import { buildLatestCloseBySymbol } from "@/lib/dashboard/latest-close-by-symbol";
+import { buildLatestAndPrevCloseBySymbol } from "@/lib/dashboard/latest-close-by-symbol";
 import { loadCandidateSparkHistory } from "@/lib/dashboard/candidate-spark-history";
 import { buildF1ViewModel } from "@/lib/dashboard/terminal/f1-view-model";
 import { readLiveGate1 } from "@/lib/terminal/gate1-live";
@@ -156,11 +156,15 @@ async function loadCandidatesWithHealth(
 
 async function loadLatestCloseBySymbol(
   activeWatchItems: WatchItem[]
-): Promise<{ data: Map<string, number>; error: string | null }> {
-  if (activeWatchItems.length === 0) return { data: new Map(), error: null };
+): Promise<{
+  data: { latest: Map<string, number>; prev: Map<string, number> };
+  error: string | null;
+}> {
+  const empty = { latest: new Map<string, number>(), prev: new Map<string, number>() };
+  if (activeWatchItems.length === 0) return { data: empty, error: null };
   try {
     return {
-      data: await buildLatestCloseBySymbol(
+      data: await buildLatestAndPrevCloseBySymbol(
         prisma,
         activeWatchItems.map((item) => item.symbolId),
         new Date()
@@ -170,8 +174,8 @@ async function loadLatestCloseBySymbol(
   } catch (e) {
     console.error("[dashboard] latest close lookup failed:", e);
     return {
-      data: new Map(),
-      error: "buildLatestCloseBySymbol() thất bại: " + String(e),
+      data: empty,
+      error: "buildLatestAndPrevCloseBySymbol() thất bại: " + String(e),
     };
   }
 }
@@ -179,13 +183,17 @@ async function loadLatestCloseBySymbol(
 async function loadRsDiagnosticsBySymbol(
   candidatesWithHealth: SurfacedCandidateHealthView[],
   scanNotes: DailyScanGate2Notes | null,
-  rsSession: Date | null
+  rsSession: Date | null,
+  watchSymbols: readonly string[]
 ): Promise<{ data: Record<string, RsDiagnosticUi> | undefined; error: string | null }> {
   if (!rsSession) return { data: undefined, error: null };
+  // Mã danh mục theo dõi (≤ 20) đi chung MỘT lần nạp RS với ứng viên — cùng truy
+  // vấn nến gộp, không thêm truy vấn riêng cho từng mã — để bảng danh mục có cột RS.
   const rsSymbols = [
     ...new Set([
       ...candidatesWithHealth.map((c) => c.symbolKey),
       ...(scanNotes?.closestToValidSymbols ?? []).slice(0, 12).map((r) => r.symbol),
+      ...watchSymbols,
     ]),
   ];
   if (rsSymbols.length === 0) return { data: undefined, error: null };
@@ -341,7 +349,12 @@ export default async function DashboardPage() {
   // Tier 3 — cùng phụ thuộc candidatesWithHealth/rsSession, độc lập với nhau.
   const [rsDiagnostics, rsNearMiss, spark, suggestions] = await Promise.all([
     timed("f1 rs-diagnostics", () =>
-      loadRsDiagnosticsBySymbol(candidatesWithHealth, scanNotes, rsSession)
+      loadRsDiagnosticsBySymbol(
+        candidatesWithHealth,
+        scanNotes,
+        rsSession,
+        activeWatchItems.map((item) => item.symbol.symbol)
+      )
     ),
     timed("f1 rs-near-miss", () => loadRsNearMiss(candidatesWithHealth, rsSession)),
     timed("f1 spark-history", () => loadSparkHistory(candidatesWithHealth, evalDate)),
@@ -433,7 +446,8 @@ export default async function DashboardPage() {
       symbolId: item.symbolId,
       lifecycleStatus: item.lifecycleStatus,
     })),
-    latestCloseBySymbolId: latestClose.data,
+    latestCloseBySymbolId: latestClose.data.latest,
+    prevCloseBySymbolId: latestClose.data.prev,
     watchTruncated: watchlistTruncated,
     universeScanned: latestScan?.symbolCountTotal ?? null,
     statusFilterPassed: latestScan?.symbolCountScanned ?? null,

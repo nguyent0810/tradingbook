@@ -154,11 +154,64 @@
   font-size: 13px;
   color: var(--lt-muted);
 }
-.lt-top__email {
-  max-width: 180px;
+/* Menu tài khoản (máy tính / máy tính bảng). */
+.lt-account {
+  position: relative;
+}
+.lt-account__btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lt-line);
+  background: var(--lt-accent-soft);
+  color: var(--lt-accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lt-account__btn[aria-expanded="true"] {
+  background: var(--lt-sunken);
+}
+.lt-account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 220px;
+  max-width: 320px;
+  padding: 6px;
+  background: var(--lt-surface);
+  border: 1px solid var(--lt-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(26, 29, 33, 0.12);
+  z-index: 30;
+}
+.lt-account__email {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--lt-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border-bottom: 1px solid var(--lt-line-soft);
+  margin-bottom: 4px;
+}
+.lt-account__item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lt-ink) !important;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.lt-account__item:hover {
+  background: var(--lt-sunken);
+  text-decoration: none !important;
 }
 /* Biểu tượng mục và nút kính lúp chỉ dùng ≤ 640px (thanh đáy, thanh trên một hàng). */
 .lt-nav__icon,
@@ -201,15 +254,16 @@
   .lt-top__end {
     gap: 8px;
   }
-  .lt-top__email {
-    display: none;
-  }
   .lt-search input {
     width: 88px;
   }
   .lt-brand {
     white-space: nowrap;
   }
+}
+/* Tab/anchor tới phần tử không bị thanh trên dính che. */
+:root:has(.lt-root) {
+  scroll-padding-top: 72px;
 }
 /*
  * ≤ 640px: thanh trên một hàng (thương hiệu · nút tìm), email và Đăng xuất ẩn
@@ -231,8 +285,7 @@
   .lt-top__end {
     gap: 0;
   }
-  .lt-top__email,
-  .lt-top__signout {
+  .lt-account {
     display: none;
   }
 
@@ -567,8 +620,113 @@
 .lt-watch-row:not(.lt-watch-row--state) {
   grid-template-columns: 72px minmax(0, 1fr) 18px;
 }
+/* Dòng "Đáng theo dõi" khi không dòng nào có khoảng cách tới vùng: bỏ hẳn cột. */
+.lt-item--noend > button {
+  grid-template-columns: 72px minmax(0, 1fr) 18px;
+}
 .lt-chev {
   color: #9aa0a8;
+}
+
+/* Thẻ rỗng thu gọn thành một dòng: tiêu đề · lý do · liên kết. */
+.lt-card--line {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 14px 24px;
+}
+.lt-card__line-note {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--lt-muted);
+}
+
+.lt-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Bảng danh mục theo dõi — chỉ hiện ở màn rộng; di động/tablet giữ danh sách. */
+.lt-wtable {
+  display: none;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.lt-wtable th,
+.lt-wtable td {
+  padding: 10px 16px;
+  text-align: left;
+  border-top: 1px solid var(--lt-line-soft);
+  white-space: nowrap;
+}
+.lt-wtable th:first-child,
+.lt-wtable td:first-child {
+  padding-left: 24px;
+}
+.lt-wtable th:last-child,
+.lt-wtable td:last-child {
+  padding-right: 24px;
+}
+.lt-wtable thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lt-muted);
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.lt-wtable tbody th {
+  font-weight: 700;
+}
+.lt-wtable tbody tr:hover {
+  background: #fafaf8;
+}
+.lt-wtable .lt-wtable__num {
+  text-align: right;
+}
+.lt-wtable__sort {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lt-wtable__sort:hover {
+  color: var(--lt-ink);
+}
+.lt-wtable th[aria-sort="ascending"] .lt-wtable__sort,
+.lt-wtable th[aria-sort="descending"] .lt-wtable__sort {
+  color: var(--lt-ink);
+}
+.lt-wtable__arrow {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.lt-root .lt-wtable__sym {
+  color: var(--lt-ink);
+}
+
+@media (min-width: 1101px) {
+  /* Màn rộng: nới khung nội dung, header và main cùng nhịp. */
+  .lt-top__in,
+  .lt-main {
+    max-width: 1400px;
+  }
+  .lt-wtable {
+    display: table;
+  }
+  .lt-watch-list {
+    display: none;
+  }
 }
 .lt-empty {
   padding: 18px 24px 22px;

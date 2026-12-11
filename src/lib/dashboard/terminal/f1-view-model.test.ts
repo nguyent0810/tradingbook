@@ -551,9 +551,46 @@ describe("VNINDEX", () => {
 });
 
 describe("danh mục theo dõi", () => {
-  it("để biến động là gap vì chỉ có giá đóng gần nhất, không có phiên trước", () => {
+  it("tính % ngày từ giá đóng phiên trước cùng truy vấn, tra theo symbolId", () => {
+    const model = buildF1ViewModel(
+      input({ prevCloseBySymbolId: new Map([["sym_fpt", 135.5]]) })
+    );
+    expect(model.watch[0].changePct).toBeCloseTo(((138.2 - 135.5) / 135.5) * 100, 6);
+    expect(model.watchColumns.changePct).toBe(true);
+    // Tra bằng mã thay vì id thì không ra gì — không tính nhầm.
+    expect(
+      buildF1ViewModel(input({ prevCloseBySymbolId: new Map([["FPT", 135.5]]) })).watch[0].changePct
+    ).toBeNull();
+  });
+
+  it("RS20 lấy từ lần nạp RS chung; mã không có RS thì gap và cột ẩn nếu cả bảng trống", () => {
+    const model = buildF1ViewModel(input());
+    expect(model.watch[0].rs20).toBe(18.6);
+    expect(model.watch[0].rsColor).toBe("var(--tm-up)");
+    expect(model.watchColumns.rs20).toBe(true);
+
+    const none = buildF1ViewModel(input({ rsDiagnosticsBySymbol: undefined }));
+    expect(none.watch[0].rs20).toBeNull();
+    expect(none.watchColumns.rs20).toBe(false);
+  });
+
+  it("xếp hạng trạng thái theo vòng đời: Mới < Theo dõi < Sẵn sàng", () => {
+    const model = buildF1ViewModel(
+      input({
+        watchItems: [
+          { symbol: "FPT", symbolId: "sym_fpt", lifecycleStatus: "READY" },
+          { symbol: "AAA", symbolId: "sym_aaa", lifecycleStatus: "NEW" },
+          { symbol: "BBB", symbolId: "sym_bbb", lifecycleStatus: "WATCHING" },
+        ],
+      })
+    );
+    expect(model.watch.map((w) => w.stateRank)).toEqual([2, 0, 1]);
+  });
+
+  it("để biến động là gap khi không có giá phiên trước", () => {
     const model = buildF1ViewModel(input());
     expect(model.watch[0].changePct).toBeNull();
+    expect(model.watchColumns.changePct).toBe(false);
     expect(model.watch[0].close).toBe(138.2);
     // Chốt luôn CHIỀU TRA CỨU: map theo `symbolId`, không theo mã. Trước đây
     // fixture dùng mã nên test xanh trong khi màn thật luôn hiện "—".

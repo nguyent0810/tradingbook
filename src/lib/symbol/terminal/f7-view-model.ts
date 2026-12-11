@@ -16,6 +16,7 @@ import {
   suggestionUnavailableText,
   type EvidenceStatus,
 } from "@/lib/terminal/trade-suggestion-display";
+import type { ChartSession } from "./chart-crosshair";
 
 /**
  * View model cho màn F7 Chi tiết mã.
@@ -69,6 +70,10 @@ export type F7ViewModel = {
   candleDates: string[];
   /** Đường MA20 theo cùng hệ toạ độ 0..1; điểm chưa đủ dữ liệu là `null`. */
   ma20: (number | null)[];
+  /** Đường MA50, cùng quy ước với `ma20`. */
+  ma50: (number | null)[];
+  /** Số liệu thô từng phiên đang vẽ (cùng thứ tự `candles`) cho tooltip. */
+  sessions: ChartSession[];
   /** Dải vùng vào, lấy từ gợi ý. */
   zoneBand: { topY: number; height: number } | null;
   /** Dải vùng SL, từ `stopZone.high` xuống `stopZone.low`. */
@@ -185,6 +190,11 @@ export type F7ViewModelInput = {
   exchange: string | null;
   /** Nến ngày theo thứ tự thời gian tăng dần. */
   bars: Bar[];
+  /**
+   * Số phiên cuối được vẽ lên biểu đồ; các phiên trước đó chỉ là dữ liệu khởi
+   * động cho MA20/MA50. Bỏ trống = vẽ toàn bộ `bars`.
+   */
+  chartSessions?: number;
   /** Ứng viên Cổng 2 mới nhất của mã (nếu có). */
   candidate: {
     id: string;
@@ -222,6 +232,11 @@ const CHART_VOLUME_FRACTION = 0.22;
 function buildCandles(
   bars: Bar[],
   /**
+   * Chỉ số phiên đầu tiên được vẽ. Các phiên trước đó chỉ làm dữ liệu khởi động
+   * cho MA (MA50 cần 49 phiên trước phiên đầu khung) và cho % thay đổi phiên đầu.
+   */
+  visibleStart: number,
+  /**
    * Mức giá bắt buộc phải nằm trong khung: vùng mua và cắt lỗ. Nếu chỉ lấy
    * min/max của nến, một cắt lỗ nằm dưới đáy 64 phiên sẽ bị cắt mất hoặc rơi
    * xuống dải khối lượng — người đọc thấy vạch cắt lỗ ở sai chỗ.
@@ -230,24 +245,35 @@ function buildCandles(
 ): {
   candles: F7Candle[];
   ma20: (number | null)[];
+  ma50: (number | null)[];
+  sessions: ChartSession[];
   priceMin: number;
   priceMax: number;
 } {
+  const visible = bars.slice(visibleStart);
+  const closes = bars.map((b) => b.close);
+  const ma20Raw = sma(closes, 20).slice(visibleStart);
+  const ma50Raw = sma(closes, 50).slice(visibleStart);
+  // Đường MA cũng phải nằm trong khung: MA50 tụt hậu có thể nằm ngoài dải nến
+  // (xu hướng giảm mạnh) và sẽ vẽ đè xuống dải khối lượng.
+  const maLevels = [...ma20Raw, ...ma50Raw].filter(
+    (v): v is number => v != null && Number.isFinite(v)
+  );
   const finiteExtras = extraLevels.filter((v) => Number.isFinite(v));
-  const priceMin = Math.min(...bars.map((b) => b.low), ...finiteExtras);
-  const priceMax = Math.max(...bars.map((b) => b.high), ...finiteExtras);
+  const priceMin = Math.min(...visible.map((b) => b.low), ...finiteExtras, ...maLevels);
+  const priceMax = Math.max(...visible.map((b) => b.high), ...finiteExtras, ...maLevels);
   const range = priceMax - priceMin || 1;
-  const maxVolume = Math.max(...bars.map((b) => b.volume), 1);
+  const maxVolume = Math.max(...visible.map((b) => b.volume), 1);
   const priceArea = 1 - CHART_VOLUME_FRACTION;
 
   // y = 0 ở đỉnh khung. Vùng giá chiếm phần trên, khối lượng chiếm dải dưới.
   const py = (v: number) => ((priceMax - v) / range) * priceArea;
 
-  const candles = bars.map((bar, i) => {
+  const candles = visible.map((bar, i) => {
     const bodyTop = Math.max(bar.open, bar.close);
     const bodyBottom = Math.min(bar.open, bar.close);
     return {
-      x: bars.length > 1 ? i / (bars.length - 1) : 0.5,
+      x: visible.length > 1 ? i / (visible.length - 1) : 0.5,
       highY: py(bar.high),
       lowY: py(bar.low),
       bodyTopY: py(bodyTop),
@@ -257,10 +283,30 @@ function buildCandles(
     };
   });
 
-  const maSeries = sma(bars.map((b) => b.close), 20);
-  const ma20 = maSeries.map((v) => (v == null ? null : py(v)));
+  const sessions = visible.map((bar, i) => {
+    // Phiên liền trước có thể nằm ngoài khung (dữ liệu khởi động) — vẫn dùng được.
+    const prevBar = visibleStart + i > 0 ? bars[visibleStart + i - 1] : null;
+    return {
+      date: bar.date.toISOString().slice(0, 10),
+      open: bar.open,
+      high: bar.high,
+      low: bar.low,
+      close: bar.close,
+      volume: bar.volume,
+      changePct:
+        prevBar && prevBar.close > 0 ? ((bar.close - prevBar.close) / prevBar.close) * 100 : null,
+    };
+  });
 
-  return { candles, ma20, priceMin, priceMax };
+  const toY = (v: number | null) => (v == null ? null : py(v));
+  return {
+    candles,
+    ma20: ma20Raw.map(toY),
+    ma50: ma50Raw.map(toY),
+    sessions,
+    priceMin,
+    priceMax,
+  };
 }
 
 export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
@@ -287,7 +333,9 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     stopZone?.high,
     ...targets.map((t) => t.price),
   ].filter((v): v is number => v != null && Number.isFinite(v));
-  const chart = bars.length >= 2 ? buildCandles(bars, extraLevels) : null;
+  const visibleStart =
+    input.chartSessions != null ? Math.max(0, bars.length - Math.max(input.chartSessions, 2)) : 0;
+  const chart = bars.length >= 2 ? buildCandles(bars, visibleStart, extraLevels) : null;
   const priceMin = chart?.priceMin ?? 0;
   const priceMax = chart?.priceMax ?? 1;
   const range = priceMax - priceMin || 1;
@@ -482,8 +530,10 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     candles: chart?.candles ?? [],
     priceMin: chart?.priceMin ?? null,
     priceMax: chart?.priceMax ?? null,
-    candleDates: chart ? bars.map((b) => b.date.toISOString().slice(0, 10)) : [],
+    candleDates: chart ? chart.sessions.map((sess) => sess.date) : [],
     ma20: chart?.ma20 ?? [],
+    ma50: chart?.ma50 ?? [],
+    sessions: chart?.sessions ?? [],
     zoneBand: band,
     stopZoneBand,
     stopY: stop != null && chart != null ? py(stop) : null,

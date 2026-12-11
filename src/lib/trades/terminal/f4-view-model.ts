@@ -430,8 +430,8 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
     openSummary:
       openRows.length === 0
         ? ""
-        : `· ${fmtNum(openRows.length, 0)} VỊ THẾ${
-            riskPct != null ? ` · RỦI RO ${fmtPct(riskPct, 1)} NAV` : ""
+        : `${fmtNum(openRows.length, 0)} vị thế${
+            riskPct != null ? ` · rủi ro ${fmtPct(riskPct, 1)} NAV` : ""
           }`,
     closedRows,
     closedEmptyReason:
