@@ -565,10 +565,14 @@ describe("danh mục theo dõi", () => {
 });
 
 describe("kế hoạch phiên mai", () => {
-  it("liệt kê mã theo dõi kèm lý do, rồi tới điều kiện kích hoạt và thứ cần tránh", () => {
-    const plan = buildF1ViewModel(input()).plan;
+  it("liệt kê mã theo dõi một dòng, không nhắc lại câu điều kiện chờ", () => {
+    const model = buildF1ViewModel(input());
+    const plan = model.plan;
     expect(plan[0]).toMatchObject({ n: "1", title: "Theo dõi FPT" });
-    expect(plan[0].note).toContain("133,5");
+    expect(plan[0].note).not.toContain("133,5");
+    for (const row of model.nearMiss) {
+      if (row.waitFor) expect(plan.some((p) => p.note.includes(row.waitFor))).toBe(false);
+    }
     expect(plan.at(-2)?.title).toBe("Điều kiện kích hoạt");
     expect(plan.at(-1)?.title).toBe("Cần tránh");
   });

@@ -510,13 +510,15 @@ function buildPlan(cockpit: DecisionCockpitDto): F1PlanRow[] {
   const rows: F1PlanRow[] = [];
 
   const symbols = t.watchSymbols.value;
-  symbols.forEach((symbol, i) => {
+  // Điều kiện chờ của từng mã đã nằm ở "Đáng theo dõi" (mở khi bấm) — kế hoạch
+  // chỉ liệt kê mã, không nhắc lại nguyên văn câu điều kiện.
+  if (symbols.length > 0) {
     rows.push({
-      n: String(i + 1),
-      title: `Theo dõi ${symbol}`,
-      note: t.watchReasons[symbol] ?? "Chờ điều kiện vào lệnh.",
+      n: "1",
+      title: `Theo dõi ${symbols.join(", ")}`,
+      note: "Điều kiện chờ từng mã: bấm vào mã ở “Đáng theo dõi”.",
     });
-  });
+  }
 
   if (symbols.length === 0 && t.watchNote.value) {
     rows.push({ n: "1", title: "Không có mã nào để theo dõi", note: t.watchNote.value });
