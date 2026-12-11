@@ -9,6 +9,7 @@ import type {
   F1ViewModel,
 } from "@/lib/dashboard/terminal/f1-view-model";
 import { GAP, fmtNum, fmtPct, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
 import { Drawer, KeyValues } from "../drawer";
 
@@ -297,7 +298,7 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
               Chi tiết bộ quét
             </h2>
             <span className="lt-more lt-num">
-              {model.funnel.map((f) => fmtNum(f.value, 0)).join(" → ") || GAP} · xem →
+              {formatFunnelSummary(model.funnel, (n) => fmtNum(n, 0)) || GAP} · xem →
             </span>
           </div>
         </button>

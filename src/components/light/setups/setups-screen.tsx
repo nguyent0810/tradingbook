@@ -175,6 +175,7 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
           sub="Mạnh hơn VN-Index nhưng chưa đủ tiêu chí."
           rows={model.rsWatch}
           emptyReason={model.rsWatchEmptyReason ?? "Không có mã nào."}
+          plainStatus
         />
       </div>
 
@@ -182,7 +183,7 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
       <Drawer
         open={current?.kind === "scan"}
         title="Đường ống bộ quét"
-        subtitle={model.scanId ? `Lần quét ${model.scanId.slice(0, 12)}… · ${model.scanLabel}` : "Chưa có lần quét"}
+        subtitle={model.scanId ? `Lần quét ${model.scanLabel}` : "Chưa có lần quét"}
         onClose={close}
       >
         <KeyValues
@@ -252,12 +253,14 @@ function WatchCard({
   sub,
   rows,
   emptyReason,
+  plainStatus = false,
 }: {
   id: string;
   title: string;
   sub: string;
   rows: F2NearMissRow[];
   emptyReason: string;
+  plainStatus?: boolean;
 }) {
   return (
     <section className="lt-card lt-card--flush lt-su-half" aria-labelledby={id}>
@@ -277,7 +280,11 @@ function WatchCard({
             <li key={r.symbol} className="lt-item">
               <Link href={symbolHref(r.symbol)} className="lt-su-link">
                 <span className="lt-item__sym">{r.symbol}</span>
-                <span className="lt-item__main" style={{ color: r.statusColor }}>
+                <span
+                  className={plainStatus ? "lt-item__main lt-su-reason" : "lt-item__main"}
+                  title={plainStatus ? r.status : undefined}
+                  style={plainStatus ? undefined : { color: r.statusColor }}
+                >
                   {r.status}
                 </span>
                 <span className="lt-item__end lt-num" style={{ color: r.rsColor }}>
