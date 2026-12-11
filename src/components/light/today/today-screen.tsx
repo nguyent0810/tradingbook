@@ -72,6 +72,9 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
   const { verdict, index } = model;
   const pillClass = verdict.untrusted ? "lt-pill" : (LEVEL_PILL[verdict.level] ?? "lt-pill");
   const universe = model.funnel[0]?.value ?? null;
+  // Nhãn trạng thái chỉ có nghĩa khi các dòng khác nhau; giống nhau ở mọi dòng
+  // thì là nhiễu và chiếm chỗ của giá trên điện thoại.
+  const showWatchState = new Set(model.watch.map((w) => w.state)).size > 1;
   const lastFunnel = model.funnel[model.funnel.length - 1] ?? null;
 
   return (
@@ -228,7 +231,6 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
                   <span className="lt-item__sym">{row.symbol}</span>
                   <span className="lt-item__main">
                     <span style={{ color: row.statusColor }}>{row.status}</span>
-                    <div className="lt-item__note">Chờ: {row.waitFor}</div>
                   </span>
                   <span className="lt-item__end lt-num" style={{ color: "var(--lt-muted)" }}>
                     {row.distancePct == null ? GAP : `cách vùng ${fmtPct(row.distancePct)}`}
@@ -255,12 +257,14 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
             <ul className="lt-list">
               {model.watch.map((w) => (
                 <li key={w.symbol} className="lt-item">
-                  <Link href={symbolHref(w.symbol)} style={{ display: "grid", gridTemplateColumns: "72px minmax(0,1fr) auto 18px", gap: 12, alignItems: "center", padding: "12px 24px", color: "inherit", textDecoration: "none" }}>
+                  <Link href={symbolHref(w.symbol)} className={`lt-watch-row${showWatchState ? " lt-watch-row--state" : ""}`}>
                     <span className="lt-item__sym">{w.symbol}</span>
-                    <span className="lt-item__main" style={{ color: w.stateColor }}>
-                      {w.state}
-                    </span>
-                    <span className="lt-item__end">
+                    {showWatchState ? (
+                      <span className="lt-item__main" style={{ color: w.stateColor }}>
+                        {w.state}
+                      </span>
+                    ) : null}
+                    <span className="lt-item__end lt-watch-row__price">
                       <Price value={w.close} /> <Change value={w.changePct} />
                     </span>
                     <Chevron />
