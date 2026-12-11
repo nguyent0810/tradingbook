@@ -364,7 +364,7 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
         {index.error ? <div className="lt-banner lt-banner--error"><code>{index.error}</code></div> : null}
       </Drawer>
 
-      <Drawer open={open?.kind === "scan"} title="Chi tiết bộ quét" subtitle={model.scanRunId ? `Lần quét ${model.scanRunId}` : "Chưa có lần quét"} onClose={close}>
+      <Drawer open={open?.kind === "scan"} title="Chi tiết bộ quét" subtitle={model.scanRunId ? "Lần quét gần nhất" : "Chưa có lần quét"} onClose={close}>
         <div>
           <h3 className="lt-section-title">Phễu</h3>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
