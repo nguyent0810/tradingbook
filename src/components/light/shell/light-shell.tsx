@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { logout } from "@/app/actions/auth";
+import { AccountMenu } from "./account-menu";
 import { LightNav } from "./light-nav";
 import { SymbolSearch } from "./symbol-search";
 
@@ -41,15 +41,8 @@ export function LightShell({
           </Suspense>
           <div className="lt-top__end">
             <SymbolSearch />
-            {/* ≤ 640px: email ẩn, Đăng xuất chuyển vào màn Cài đặt (SignOutCard). */}
-            <span className="lt-top__email" title={email}>
-              {email}
-            </span>
-            <form action={logout} className="lt-top__signout">
-              <button type="submit" className="lt-btn lt-btn--ghost" data-testid="nav-signout">
-                Đăng xuất
-              </button>
-            </form>
+            {/* ≤ 640px: menu ẩn, Đăng xuất nằm trong màn Cài đặt (SignOutCard). */}
+            <AccountMenu email={email} />
           </div>
         </div>
       </header>

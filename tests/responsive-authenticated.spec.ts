@@ -86,7 +86,7 @@ test.describe("Khung di động — thanh trên một hàng, thanh đáy", () =>
 
       // Email và Đăng xuất không còn ở thanh trên.
       await expect(header.getByTestId("nav-signout")).toBeHidden();
-      await expect(header.locator(".lt-top__email")).toBeHidden();
+      await expect(header.getByTestId("account-menu-button")).toBeHidden();
     });
 
     test(`thanh đáy: 4 mục, vùng chạm ≥ 44px, aria-current @ ${vp.name}`, async ({ page }) => {
@@ -182,14 +182,20 @@ test.describe("Khung di động — thanh trên một hàng, thanh đáy", () =>
 });
 
 test.describe("Khung máy tính — giữ nguyên", () => {
-  test("thanh trên có 4 mục, ô tìm, email và Đăng xuất @ 1440", async ({ page }) => {
+  test("thanh trên có 4 mục, ô tìm, menu tài khoản @ 1440", async ({ page }) => {
     await openRoute(page, ROUTES[0], { width: 1440, height: 900 });
     const header = page.locator("header.lt-top");
     await expect(header.getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
     await expect(header.locator("#lt-symbol-search")).toBeVisible();
     await expect(header.getByRole("button", { name: "Tìm mã cổ phiếu" })).toBeHidden();
-    await expect(header.locator(".lt-top__email")).toBeVisible();
+    const menuButton = header.getByTestId("account-menu-button");
+    await expect(menuButton).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    await menuButton.click();
     await expect(header.getByTestId("nav-signout")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(header.getByTestId("nav-signout")).toBeHidden();
+    await expect(menuButton).toBeFocused();
     const headerBox = await header.boundingBox();
     expect(headerBox!.height).toBeLessThanOrEqual(72);
   });
@@ -201,7 +207,7 @@ test.describe("Khung máy tính — giữ nguyên", () => {
       expect(headerBox, "thiếu thanh trên").not.toBeNull();
       // Một hàng ≈ 60px; trước #39 gói thành hai hàng (~109px ở 768).
       expect(headerBox!.height).toBeLessThanOrEqual(72);
-      await expect(page.getByTestId("nav-signout")).toBeVisible();
+      await expect(page.getByTestId("account-menu-button")).toBeVisible();
     });
   }
 

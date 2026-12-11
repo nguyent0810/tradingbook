@@ -83,6 +83,12 @@ describe("tiền đồng", () => {
     expect(fmtVndCompact(892_000)).toBe("892.000 ₫");
   });
 
+  it("giá trị tiền bằng 0 hiện không dấu", () => {
+    expect(fmtVndSigned(0)).toBe("0 ₫");
+    expect(fmtVndSigned(-0)).toBe("0 ₫");
+    expect(fmtVndCompactSigned(0)).toBe("0 ₫");
+  });
+
   it("fmtVndCompactSigned thêm dấu vào bản rút gọn", () => {
     expect(fmtVndCompactSigned(48_200_000)).toBe("+48,2 tr ₫");
     expect(fmtVndCompactSigned(-16_200_000)).toBe("-16,2 tr ₫");

@@ -288,4 +288,10 @@ describe("trạng thái rỗng", () => {
     expect(model.openEmptyReason).toContain("Thiết lập (F2)");
     expect(model.openSummary).toBe("");
   });
+
+  it("tóm tắt vị thế mở viết thường, không dấu · ở đầu", () => {
+    const model = buildF4ViewModel(input());
+    expect(model.openSummary).toMatch(/^\d+ vị thế/);
+    expect(model.openSummary).not.toMatch(/VỊ THẾ|RỦI RO/);
+  });
 });

@@ -154,11 +154,64 @@
   font-size: 13px;
   color: var(--lt-muted);
 }
-.lt-top__email {
-  max-width: 180px;
+/* Menu tài khoản (máy tính / máy tính bảng). */
+.lt-account {
+  position: relative;
+}
+.lt-account__btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lt-line);
+  background: var(--lt-accent-soft);
+  color: var(--lt-accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lt-account__btn[aria-expanded="true"] {
+  background: var(--lt-sunken);
+}
+.lt-account__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 220px;
+  max-width: 320px;
+  padding: 6px;
+  background: var(--lt-surface);
+  border: 1px solid var(--lt-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(26, 29, 33, 0.12);
+  z-index: 30;
+}
+.lt-account__email {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--lt-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  border-bottom: 1px solid var(--lt-line-soft);
+  margin-bottom: 4px;
+}
+.lt-account__item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lt-ink) !important;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.lt-account__item:hover {
+  background: var(--lt-sunken);
+  text-decoration: none !important;
 }
 /* Biểu tượng mục và nút kính lúp chỉ dùng ≤ 640px (thanh đáy, thanh trên một hàng). */
 .lt-nav__icon,
@@ -201,15 +254,16 @@
   .lt-top__end {
     gap: 8px;
   }
-  .lt-top__email {
-    display: none;
-  }
   .lt-search input {
     width: 88px;
   }
   .lt-brand {
     white-space: nowrap;
   }
+}
+/* Tab/anchor tới phần tử không bị thanh trên dính che. */
+:root:has(.lt-root) {
+  scroll-padding-top: 72px;
 }
 /*
  * ≤ 640px: thanh trên một hàng (thương hiệu · nút tìm), email và Đăng xuất ẩn
@@ -231,8 +285,7 @@
   .lt-top__end {
     gap: 0;
   }
-  .lt-top__email,
-  .lt-top__signout {
+  .lt-account {
     display: none;
   }
 
