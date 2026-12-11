@@ -16,6 +16,7 @@ import { bindingCapName, evaluateLogCaps } from "@/lib/trades/risk-caps";
 import { DEFAULT_TARGET_R, findTargetByR, type TargetR } from "@/lib/trades/trade-suggestion";
 import { ticketWorstCaseLossVnd } from "@/lib/trades/worst-case-risk";
 import { SuggestionEvidence } from "@/components/terminal/suggestion-evidence";
+import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
 export type OrderTicketTarget = {
   setupId: string;
@@ -183,6 +184,7 @@ export function OrderTicketModal({
           <input type="hidden" name="setupId" value={target.setupId} />
 
           <div className="tm-modal__body">
+            <RiskLockNotice />
             {preview == null ? (
               <div className="tm-state">
                 <span className="tm-state__title">Đang nạp gợi ý lệnh…</span>

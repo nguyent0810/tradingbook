@@ -8,6 +8,8 @@ import { getTradingAccountEquityVnd } from "@/lib/trading-account-risk-config";
 import { buildF4ViewModel, type TradeRecord } from "@/lib/trades/terminal/f4-view-model";
 import { BookScreen } from "@/components/light/book/book-screen";
 import { BookSkeleton } from "@/components/light/book/book-skeleton";
+import { loadRiskLockState } from "@/lib/risk-locks/load-lock-state";
+import { toRiskLockView } from "@/lib/risk-locks/view";
 // terminal-f4.css: form dời stop / đóng lệnh / ghi chú (f4-modal__*) vẫn dùng lại.
 import "@/styles/terminal-f4.css";
 import "@/styles/light-book.css";
@@ -40,7 +42,8 @@ async function BookContent() {
   const openTrades = trades.filter((t) => t.status === "OPEN");
   const closedTrades = trades.filter((t) => t.status === "CLOSED");
 
-  const [marks, equityVnd] = await Promise.all([
+  // Khoá rủi ro (ADR 0005): không bao giờ ném — đọc lỗi thì trả trạng thái khoá kèm lý do.
+  const [marks, equityVnd, riskLock] = await Promise.all([
     loadOpenPositionMarks(prisma, openTrades.map((t) => t.symbol)).catch((e) => {
       console.error("[book] position marks failed:", e);
       errors.push(`loadOpenPositionMarks → ${String(e)}`);
@@ -56,6 +59,7 @@ async function BookContent() {
       errors.push(`getTradingAccountEquityVnd → ${String(e)}`);
       return null;
     }),
+    loadRiskLockState(session.userId),
   ]);
 
   // `loadOpenPositionMarks()` tự bắt lỗi bên trong và không bao giờ ném, nên hai
@@ -113,6 +117,7 @@ async function BookContent() {
       model={model}
       loadError={errors.length > 0 ? errors.join("\n") : null}
       exitNotesById={exitNotesById}
+      riskLock={toRiskLockView(riskLock)}
     />
   );
 }

@@ -17,6 +17,8 @@ model User {
 
   trades          Trade[]
   tradingSettings UserTradingSettings?
+  riskLockEvents  RiskLockEvent[]
+  haltReviews     HaltReview[]
 
   @@map("users")
 }
@@ -140,6 +142,50 @@ model TradeStopChange {
 
   @@index([tradeId, changedAt])
   @@map("trade_stop_changes")
+}
+
+/// Append-only log of risk-lock events on the tuition account (#29, ADR 0005): every
+/// kill-switch engage and reopen, and the first time the -15% hard cap is reached.
+/// Never updated or deleted by the app. A HARD_CAP_REACHED row keeps the account
+/// closed even if the capital setting is later changed.
+model RiskLockEvent {
+  id        String            @id @default(cuid())
+  userId    String            @map("user_id")
+  kind      RiskLockEventKind
+  /// Written reason. Required (non-empty) for KILL_SWITCH_RELEASED.
+  reason    String?           @db.Text
+  /// Numbers at the time of the event (drawdown, equity, peak) - audit only.
+  detail    Json?
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("risk_lock_events")
+}
+
+enum RiskLockEventKind {
+  KILL_SWITCH_ENGAGED
+  KILL_SWITCH_RELEASED
+  HARD_CAP_REACHED
+}
+
+/// Halt review (#29, ADR 0005): written cause and adjustment recorded after a soft
+/// halt. Lifts the halt only when it postdates the lock and every trade closed since
+/// the lock carries a discipline label. Append-only.
+model HaltReview {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  cause      String    @db.Text
+  adjustment String    @db.Text
+  /// The soft-halt lock time this review answered - audit only.
+  lockedAt   DateTime? @map("locked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("halt_reviews")
 }
 
 enum Direction {
