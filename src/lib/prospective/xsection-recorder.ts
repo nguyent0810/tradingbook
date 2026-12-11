@@ -38,6 +38,12 @@ export const XSECTION_MODULE_PATHS = [
 ] as const;
 export type XSectionHypothesis = "H-A" | "H-B1" | "H-B2";
 export const XSECTION_HYPOTHESES: readonly XSectionHypothesis[] = ["H-A", "H-B1", "H-B2"];
+/**
+ * Hypotheses still recorded prospectively. Preregistration §10: after the historical result,
+ * recording continues only for H-A and for H-B hypotheses with a CANDIDATE verdict.
+ * XSECTION-RESULTS.md (#26): H-B1 and H-B2 are DATA NO-GO, so only H-A remains.
+ */
+export const RECORDED_XSECTION_HYPOTHESES: readonly XSectionHypothesis[] = ["H-A"];
 
 /** Candidate window: sessions within the last this-many calendar days of their month. */
 export const CANDIDATE_WINDOW_DAYS = 7;

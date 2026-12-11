@@ -241,3 +241,10 @@ describe("outcomes", () => {
     expect(readFileSync(xsOutcomesPath(dir), "utf-8").split("\n").filter(Boolean)).toHaveLength(1);
   });
 });
+
+describe("recorded hypotheses after #26", () => {
+  it("records only H-A: H-B1 and H-B2 closed as DATA NO-GO (XSECTION-RESULTS.md)", async () => {
+    const { RECORDED_XSECTION_HYPOTHESES } = await import("./xsection-recorder");
+    expect([...RECORDED_XSECTION_HYPOTHESES]).toEqual(["H-A"]);
+  });
+});

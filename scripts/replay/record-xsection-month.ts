@@ -1,5 +1,5 @@
 /**
- * Monthly xsection decision recorder (H-A, H-B1, H-B2) - XSECTION-PREREGISTRATION.md §10.
+ * Monthly xsection decision recorder (H-A only since #26; H-B1/H-B2 closed) - XSECTION-PREREGISTRATION.md §10.
  *
  * Writes `<dir>/xsection/decisions.ndjson` in the registry worktree, append-only and
  * idempotent. Does nothing (exit 0) outside the last 7 calendar days of a month; inside it records a CANDIDATE (final ex post).
@@ -17,6 +17,7 @@ import { computeXSectionRanking } from "../../src/lib/research/xsection-ranking"
 import {
   XSECTION_MODULE_PATHS,
   buildDecisionRows,
+  RECORDED_XSECTION_HYPOTHESES,
   countedByCohort,
   assignCohorts,
   decideAction,
@@ -113,7 +114,7 @@ async function main(): Promise<void> {
     lastInputBarDate: lastInputBarDate!,
     inputBarCount: stockBars + indexBars.length,
     moduleBlobHashes,
-  });
+  }).filter((r) => RECORDED_XSECTION_HYPOTHESES.includes(r.hypothesis));
 
   const before = readXDecisions(dir);
   const res = appendXDecisions(rows, dir);
