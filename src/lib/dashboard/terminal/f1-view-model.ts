@@ -132,8 +132,22 @@ export type F1WatchRow = {
   symbol: string;
   state: string;
   stateColor: Tone;
+  /** Thứ tự vòng đời để sắp xếp cột trạng thái (Mới < Theo dõi < Sẵn sàng). */
+  stateRank: number;
   close: number | null;
   changePct: number | null;
+  /** RS20 so với VN-Index; `null` khi mã không nằm trong lần nạp RS. */
+  rs20: number | null;
+  rsColor: Tone;
+};
+
+/**
+ * Cột nào của bảng danh mục có ít nhất một ô có số. Cột không có dữ liệu ở mọi
+ * dòng thì ẩn hẳn — không dựng một cột toàn `—`.
+ */
+export type F1WatchColumns = {
+  changePct: boolean;
+  rs20: boolean;
 };
 
 export type F1EvidenceRow = {
@@ -160,6 +174,7 @@ export type F1ViewModel = {
   index: F1IndexPanel;
   plan: F1PlanRow[];
   watch: F1WatchRow[];
+  watchColumns: F1WatchColumns;
   watchTruncated: boolean;
   evidence: F1EvidenceRow[];
   scanRunId: string | null;
@@ -254,6 +269,11 @@ export type F1ViewModelInput = {
    * rồi lặng lẽ ra `—` cho mọi hàng dù truy vấn có dữ liệu thật.
    */
   latestCloseBySymbolId: Map<string, number>;
+  /**
+   * Giá đóng phiên liền trước phiên của `latestCloseBySymbolId`, cùng khoá
+   * `symbolId`, cùng một truy vấn. Thiếu thì cột "% ngày" là gap.
+   */
+  prevCloseBySymbolId?: Map<string, number>;
   watchTruncated: boolean;
   /** Tổng vũ trụ đã quét — mẫu số của phễu. */
   universeScanned: number | null;
@@ -538,20 +558,38 @@ function buildPlan(cockpit: DecisionCockpitDto): F1PlanRow[] {
   return rows;
 }
 
+const LIFECYCLE_RANK: Record<string, number> = { NEW: 0, WATCHING: 1, READY: 2 };
+
 function buildWatch(input: F1ViewModelInput): F1WatchRow[] {
-  return input.watchItems.map((item) => ({
-    symbol: item.symbol,
-    state: lifecycleShortLabel(item.lifecycleStatus),
-    stateColor: lifecycleTone(item.lifecycleStatus),
-    close: finite(input.latestCloseBySymbolId.get(item.symbolId)),
-    // Danh mục theo dõi chỉ có giá đóng gần nhất, không có phiên liền trước —
-    // để gap thay vì tính biến động từ dữ liệu không có.
-    changePct: null,
-  }));
+  return input.watchItems.map((item) => {
+    const close = finite(input.latestCloseBySymbolId.get(item.symbolId));
+    const prev = finite(input.prevCloseBySymbolId?.get(item.symbolId));
+    // Biến động chỉ tính khi có CẢ hai phiên; thiếu phiên trước thì gap, không 0%.
+    const changePct = close != null && prev != null ? sessionChangePct([prev, close]) : null;
+    const rs20 = finite(input.rsDiagnosticsBySymbol?.[item.symbol]?.rs20SpreadPct);
+    return {
+      symbol: item.symbol,
+      state: lifecycleShortLabel(item.lifecycleStatus),
+      stateColor: lifecycleTone(item.lifecycleStatus),
+      stateRank: LIFECYCLE_RANK[item.lifecycleStatus] ?? -1,
+      close,
+      changePct,
+      rs20,
+      rsColor: rsTone(rs20),
+    };
+  });
+}
+
+function watchColumns(rows: F1WatchRow[]): F1WatchColumns {
+  return {
+    changePct: rows.some((r) => r.changePct != null),
+    rs20: rows.some((r) => r.rs20 != null),
+  };
 }
 
 export function buildF1ViewModel(input: F1ViewModelInput): F1ViewModel {
   const { cockpit } = input;
+  const watch = buildWatch(input);
 
   return {
     verdict: buildVerdict(cockpit, input.liveGate1, input.prospectiveN),
@@ -579,7 +617,8 @@ export function buildF1ViewModel(input: F1ViewModelInput): F1ViewModel {
     funnel: buildFunnel(input),
     index: buildIndex(input),
     plan: buildPlan(cockpit),
-    watch: buildWatch(input),
+    watch,
+    watchColumns: watchColumns(watch),
     watchTruncated: input.watchTruncated,
     evidence: cockpit.evidence.map((chip) => ({
       id: chip.id,
