@@ -105,31 +105,31 @@ export type F3ViewModel = {
 
 const CLASS_UI: Record<AgentClassOrUnknown, { label: string; color: string }> = {
   AI: { label: "LLM", color: "var(--tm-ceil)" },
-  HUMAN: { label: "NGƯỜI", color: "var(--tm-floor)" },
-  BENCHMARK: { label: "CHUẨN", color: "var(--tm-text-soft)" },
+  HUMAN: { label: "Người", color: "var(--tm-floor)" },
+  BENCHMARK: { label: "Chuẩn", color: "var(--tm-text-soft)" },
   // Tra trượt hoặc truy vấn hỏng ⇒ gap. Mặc định về "LLM" sẽ hiển thị sai một
   // tác tử NGƯỜI thành máy — sai nghiêm trọng trên màn so kè người vs tác tử.
   UNKNOWN: { label: "—", color: "var(--tm-text-faint)" },
 };
 
 const BATTLE_STATUS_UI: Record<string, { label: string; color: string }> = {
-  OPEN: { label: "ĐANG CHẠY", color: "var(--tm-accent)" },
+  OPEN: { label: "Đang chạy", color: "var(--tm-accent)" },
   RESOLVED: { label: "XONG", color: "var(--tm-up)" },
-  ARCHIVED: { label: "LƯU TRỮ", color: "var(--tm-text-faint)" },
+  ARCHIVED: { label: "Lưu trữ", color: "var(--tm-text-faint)" },
 };
 
 /** Kết quả coi là "thắng" của một quyết định trong trận. */
 const WINNING_VERDICTS = new Set(["CORRECT_BUY", "CORRECT_AVOID", "CORRECT_RISK"]);
 
 const VERDICT_UI: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "CHỜ", color: "var(--tm-text-faint)" },
-  OPEN: { label: "ĐANG MỞ", color: "var(--tm-accent)" },
-  NEUTRAL: { label: "HOÀ", color: "var(--tm-ref)" },
-  CORRECT_BUY: { label: "MUA ĐÚNG", color: "var(--tm-up)" },
-  CORRECT_AVOID: { label: "TRÁNH ĐÚNG", color: "var(--tm-up)" },
-  CORRECT_RISK: { label: "CHẶN RỦI RO ĐÚNG", color: "var(--tm-up)" },
-  WRONG_BUY: { label: "MUA SAI", color: "var(--tm-down)" },
-  WRONG_AVOID: { label: "TRÁNH SAI", color: "var(--tm-down)" },
+  PENDING: { label: "Chờ", color: "var(--tm-text-faint)" },
+  OPEN: { label: "Đang mở", color: "var(--tm-accent)" },
+  NEUTRAL: { label: "Hoà", color: "var(--tm-text-faint)" },
+  CORRECT_BUY: { label: "Mua đúng", color: "var(--tm-up)" },
+  CORRECT_AVOID: { label: "Tránh đúng", color: "var(--tm-up)" },
+  CORRECT_RISK: { label: "Chặn rủi ro đúng", color: "var(--tm-up)" },
+  WRONG_BUY: { label: "Mua sai", color: "var(--tm-down)" },
+  WRONG_AVOID: { label: "Tránh sai", color: "var(--tm-down)" },
 };
 
 function finite(value: number | null | undefined): number | null {
@@ -265,7 +265,7 @@ export function buildF3ViewModel(input: F3ViewModelInput): F3ViewModel {
         const agentClass: AgentClass =
           decision.agent?.agentClass === "HUMAN" ? "HUMAN" : "AI";
         const verdictUi = VERDICT_UI[outcome?.verdict ?? "PENDING"] ?? {
-          label: outcome?.verdict ?? "CHỜ",
+          label: outcome?.verdict ?? "Chờ",
           color: "var(--tm-text-faint)",
         };
         return {
@@ -309,7 +309,7 @@ export function buildF3ViewModel(input: F3ViewModelInput): F3ViewModel {
 
   const humanLog: F3HumanRow[] = input.humanCalls.map((call) => ({
     id: call.id,
-    tag: call.kind === "override" ? "GHI ĐÈ" : "ĐỒNG Ý",
+    tag: call.kind === "override" ? "Ghi đè" : "Đồng ý",
     tagColor: call.kind === "override" ? "var(--tm-accent)" : "var(--tm-up)",
     message: `${call.symbol} · ${call.action}${call.reasoning ? ` — ${call.reasoning}` : ""}`,
   }));

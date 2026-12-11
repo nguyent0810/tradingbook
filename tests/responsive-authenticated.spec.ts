@@ -194,6 +194,17 @@ test.describe("Khung máy tính — giữ nguyên", () => {
     expect(headerBox!.height).toBeLessThanOrEqual(72);
   });
 
+  for (const width of [641, 768, 1000]) {
+    test(`thanh trên máy tính bảng giữ một hàng @ ${width}`, async ({ page }) => {
+      await openRoute(page, ROUTES[0], { width, height: 900 });
+      const headerBox = await page.locator("header.lt-top").boundingBox();
+      expect(headerBox, "thiếu thanh trên").not.toBeNull();
+      // Một hàng ≈ 60px; trước #39 gói thành hai hàng (~109px ở 768).
+      expect(headerBox!.height).toBeLessThanOrEqual(72);
+      await expect(page.getByTestId("nav-signout")).toBeVisible();
+    });
+  }
+
   test("thẻ Đăng xuất trong Cài đặt ẩn @ 1440", async ({ page }) => {
     await openRoute(page, ROUTES[4], { width: 1440, height: 900 });
     await expect(page.getByTestId("settings-signout")).toBeHidden();

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Drawer, KeyValues } from "@/components/light/drawer";
 import { Sparkline } from "@/components/terminal/sparkline";
-import { GAP, fmtNum, fmtPct, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import type {
   F3AgentRow,
   F3BattleDetail,
@@ -30,7 +30,7 @@ function Chevron() {
 
 function Signed({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value) }}>
       {fmtPctSigned(value)}
     </span>
   );

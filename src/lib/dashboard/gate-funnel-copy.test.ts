@@ -63,7 +63,7 @@ describe("buildVerdictUxCopy", () => {
         "PASS"
       ),
     });
-    expect(copy.headline).toBe("THỊ TRƯỜNG THUẬN");
+    expect(copy.headline).toBe("Thị trường thuận");
     expect(copy.subtitle).toMatch(/chưa kiểm chứng/i);
     expect(copy.subtitle).toMatch(/không phải chỉ dẫn giao dịch/i);
     expect(copy.persistedLevelNote).toMatch(/NORMAL/);

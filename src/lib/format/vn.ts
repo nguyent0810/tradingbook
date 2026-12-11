@@ -208,6 +208,23 @@ export function priceToneVar(value: Num): string {
   }
 }
 
+/**
+ * MỘT quy tắc màu cho mọi giá trị có dấu ở giao diện sáng (lãi/lỗ, % đổi, R, RS):
+ * dương ⇒ xanh, âm ⇒ đỏ, **0 và thiếu dữ liệu ⇒ xám trung tính**. Vàng chỉ dành
+ * cho cảnh báo thật — không bao giờ cho số 0. Khác `priceToneVar()` (quy ước bảng
+ * giá VN: 0 = tham chiếu vàng, còn dùng ở màn terminal cũ).
+ */
+export function valueToneVar(value: Num): string {
+  switch (priceDirection(value)) {
+    case "up":
+      return "var(--tm-up)";
+    case "down":
+      return "var(--tm-down)";
+    default:
+      return "var(--tm-text-faint)";
+  }
+}
+
 /** Class màu tương ứng hướng giá (định nghĩa trong styles/terminal.css). */
 export function priceToneClass(value: Num): string {
   switch (priceDirection(value)) {

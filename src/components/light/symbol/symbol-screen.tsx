@@ -5,7 +5,7 @@ import { useState, type CSSProperties } from "react";
 import { dateLabels, legendItems, priceTicks, type LegendKey } from "@/lib/symbol/terminal/chart-axis";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
 import type { VerdictUxLevel } from "@/lib/dashboard/decision-cockpit-dto";
-import { GAP, fmtNum, fmtPctSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import type { F7ViewModel } from "@/lib/symbol/terminal/f7-view-model";
 import { Drawer, KeyValues } from "../drawer";
 
@@ -25,21 +25,21 @@ type Open = "chart" | "plan" | "quote" | "tech" | "history" | null;
 
 /** Nhãn của view model là chữ in hoa kiểu terminal — đổi sang chữ thường dễ đọc. */
 const LABEL: Record<string, string> = {
-  "MỞ CỬA": "Mở cửa",
-  "CAO NHẤT": "Cao nhất",
-  "THẤP NHẤT": "Thấp nhất",
-  "THAM CHIẾU": "Tham chiếu",
-  TRẦN: "Trần",
-  SÀN: "Sàn",
-  "KL KHỚP": "Khối lượng khớp",
+  "Mở cửa": "Mở cửa",
+  "Cao nhất": "Cao nhất",
+  "Thấp nhất": "Thấp nhất",
+  "Tham chiếu": "Tham chiếu",
+  "Trần": "Trần",
+  "Sàn": "Sàn",
+  "KL khớp": "Khối lượng khớp",
   GTGD: "Giá trị giao dịch",
   "GTGD 20N": "GTGD bình quân 20 phiên",
-  "KHỐI NGOẠI": "Khối ngoại ròng",
-  PHIÊN: "Phiên",
-  "SỨC KHOẺ": "Sức khoẻ thiết lập",
+  "Khối ngoại": "Khối ngoại ròng",
+  "Phiên": "Phiên",
+  "Sức khoẻ": "Sức khoẻ thiết lập",
   "RS20 vs VNINDEX": "RS20 so với VN-Index",
   "KL vs B/Q 20N": "Khối lượng so với BQ 20 phiên",
-  "SỐ PHIÊN NỀN": "Số phiên nền",
+  "Số phiên nền": "Số phiên nền",
 };
 
 function label(key: string): string {
@@ -58,7 +58,7 @@ function sentence(text: string): string {
 }
 
 /** Ô bảng giá hiện trên thẻ; phần còn lại nằm trong ngăn chi tiết. */
-const QUOTE_SUMMARY = ["THAM CHIẾU", "TRẦN", "SÀN", "GTGD 20N"];
+const QUOTE_SUMMARY = ["Tham chiếu", "Trần", "Sàn", "GTGD 20N"];
 
 function Chevron() {
   return (
@@ -222,7 +222,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </div>
           <div className="lt-sy-price">
             <span className="lt-num lt-sy-price__v">{fmtNum(model.close, 2)}</span>
-            <span className="lt-num" style={{ color: priceToneVar(model.changePct), fontWeight: 600 }}>
+            <span className="lt-num" style={{ color: valueToneVar(model.changePct), fontWeight: 600 }}>
               {fmtPctSigned(model.changePct)}
             </span>
           </div>

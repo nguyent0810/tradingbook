@@ -8,7 +8,7 @@ import {
   ManualTradeModal,
   PositionModal,
 } from "@/components/book/terminal/f4-modals";
-import { GAP, fmtNum, fmtPct, fmtPctSigned, fmtVndCompactSigned, priceToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, fmtVndCompactSigned, valueToneVar } from "@/lib/format/vn";
 import type {
   F4ClosedRow,
   F4Kpi,
@@ -39,7 +39,7 @@ type Open =
 /** Modal thao tác (dùng lại form của F4 — server action không đổi). */
 type Modal = { kind: "manual" } | { kind: "manage"; id: string } | { kind: "note"; id: string } | null;
 
-const RISK_KEY = "RỦI RO ĐANG MỞ";
+const RISK_KEY = "Rủi ro đang mở";
 const LOG_PREVIEW = 5;
 
 /** "LÃI/LỖ THÁNG" → "Lãi/lỗ tháng": nhãn KPI của view model viết hoa kiểu terminal. */
@@ -75,7 +75,7 @@ function Chevron() {
 
 function Tone({ value, children }: { value: number | null; children: React.ReactNode }) {
   return (
-    <span className="lt-num" style={{ color: priceToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value) }}>
       {children}
     </span>
   );

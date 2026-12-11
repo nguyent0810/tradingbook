@@ -169,11 +169,11 @@ describe("formatScannerReasonShort", () => {
 describe("formatFunnelSummary", () => {
   it("labels every step", () => {
     const steps = [
-      { key: "VŨ TRỤ ĐÃ QUÉT", value: 281 },
-      { key: "LỌC TRẠNG THÁI", value: 281 },
-      { key: "KHẢ NĂNG GIAO DỊCH", value: 67 },
-      { key: "SUÝT ĐẠT", value: 5 },
-      { key: "ĐẠT CỔNG 2 · A/B", value: 0 },
+      { key: "Vũ trụ đã quét", value: 281 },
+      { key: "Lọc trạng thái", value: 281 },
+      { key: "Khả năng giao dịch", value: 67 },
+      { key: "Suýt đạt", value: 5 },
+      { key: "Đạt cổng 2 · A/B", value: 0 },
     ];
     expect(formatFunnelSummary(steps, String)).toBe(
       "Đã quét 281 → Qua lọc trạng thái 281 → Đủ thanh khoản 67 → Suýt đạt 5 → Đạt Hạng A/B 0"
@@ -181,7 +181,7 @@ describe("formatFunnelSummary", () => {
   });
 
   it("shows a gap for a missing value and is empty for no steps", () => {
-    expect(formatFunnelSummary([{ key: "SUÝT ĐẠT", value: null }], String)).toBe("Suýt đạt —");
+    expect(formatFunnelSummary([{ key: "Suýt đạt", value: null }], String)).toBe("Suýt đạt —");
     expect(formatFunnelSummary([], String)).toBe("");
   });
 });

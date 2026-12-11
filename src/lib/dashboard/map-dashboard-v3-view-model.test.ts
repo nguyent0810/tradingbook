@@ -199,7 +199,7 @@ describe("mapDashboardV3ViewModel — TRADE + candidates", () => {
     );
 
     expect(vm.decision.mode).toBe("TRADE");
-    expect(vm.decision.stanceLabel).toBe("THỊ TRƯỜNG THUẬN");
+    expect(vm.decision.stanceLabel).toBe("Thị trường thuận");
     expect(vm.decision.primaryReason).toMatch(/không phải chỉ dẫn giao dịch/i);
     expect(vm.radar.qualified.length).toBeGreaterThan(0);
     expect(vm.radar.mapDots.some((d) => d.symbol === "FPT" && d.status === "qualified")).toBe(

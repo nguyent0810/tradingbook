@@ -42,7 +42,7 @@ describe("buildScanLog", () => {
 
   it("ghi mức Cổng 1 với tông màu tương ứng", () => {
     expect(buildScanLog(input()).find((r) => r.message.startsWith("Cổng 1"))).toMatchObject({
-      message: "Cổng 1 = CẢNH BÁO",
+      message: "Cổng 1 = Cảnh báo",
       tone: "warn",
     });
     expect(
@@ -61,7 +61,7 @@ describe("buildScanLog", () => {
   });
 
   it("ghi mã ĐẠT tách theo hạng", () => {
-    const passed = buildScanLog(input()).filter((r) => r.message.startsWith("ĐẠT:"));
+    const passed = buildScanLog(input()).filter((r) => r.message.startsWith("Đạt:"));
     expect(passed).toHaveLength(2);
     expect(passed[0].message).toContain("FPT (A · 92,4)");
     expect(passed[1].message).toContain("VCB (B · 79,2)");
@@ -69,7 +69,7 @@ describe("buildScanLog", () => {
 
   it("không có mã nào đạt thì nói rõ 0 kèm số ứng viên đã chấm", () => {
     const rows = buildScanLog(input({ surfaced: [] }));
-    const line = rows.find((r) => r.message.startsWith("ĐẠT:"));
+    const line = rows.find((r) => r.message.startsWith("Đạt:"));
     expect(line?.message).toContain("0 mã");
     expect(line?.tone).toBe("warn");
   });
