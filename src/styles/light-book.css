@@ -59,3 +59,19 @@
     gap: 2px;
   }
 }
+
+/* Khoá rủi ro: một thông điệp trạng thái + một việc tiếp theo. */
+.lt-bk-lock__lead {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+.lt-bk-lock__action {
+  display: inline-block;
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+a.lt-bk-lock__action {
+  color: var(--lt-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
