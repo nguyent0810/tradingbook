@@ -289,6 +289,7 @@ export async function createTradeFromSetup(
       entryPrice: confirmedEntryPrice,
       quantity: lot.quantity,
       stopLoss: stopKvnd,
+      initialStopLoss: stopKvnd,
       takeProfit: takeProfitKvnd,
       // Giá trị vị thế phải khớp khối lượng thực ghi.
       positionSize: lot.quantity * confirmedEntryPrice * 1000,
@@ -379,7 +380,11 @@ export async function closeTrade(
     direction: trade.direction,
     entryPrice: trade.entryPrice,
     latestClose: exitPrice,
-    stopLoss: trade.stopLoss,
+    // R is measured against the stop the trade was PLANNED with, so a stop moved
+    // later cannot flatter the result. EXPLICIT LEGACY FALLBACK: trades logged
+    // before #22 have no `initialStopLoss`; for them the current stop is the only
+    // stop on record, so use it.
+    stopLoss: trade.initialStopLoss ?? trade.stopLoss,
     takeProfit: trade.takeProfit,
   });
   const outcome = realizedPnl > 0 ? "WIN" : realizedPnl < 0 ? "LOSS" : "BREAKEVEN";
@@ -394,7 +399,9 @@ export async function closeTrade(
       rMultiple,
       outcome,
       exitReason: exitReason || null,
-      exitDiscipline: exitDiscipline || null,
+      // Lowering the stop mid-trade is a rule violation regardless of what the
+      // trader ticks at close (#22).
+      exitDiscipline: trade.stopLoosenedAt ? "RULE_VIOLATION" : exitDiscipline || null,
       exitNote: exitNote || null,
     },
   });
@@ -619,6 +626,7 @@ export async function createManualTrade(
       entryPrice,
       quantity,
       stopLoss,
+      initialStopLoss: stopLoss,
       takeProfit: takeProfit === "" || takeProfit == null ? null : takeProfit,
       fees,
       notes: notes || null,
@@ -721,9 +729,10 @@ const UpdateStopSchema = z.object({
 /**
  * Dời cắt lỗ của một vị thế đang mở.
  *
- * Chỉ đổi đúng một trường; giá vào, khối lượng và chốt lời giữ nguyên. Cắt lỗ
- * phải thấp hơn giá vào — một "cắt lỗ" nằm trên giá vào không phải cắt lỗ mà là
- * lệnh chốt lời đặt nhầm ô, và ghi nó vào sẽ làm mọi phép tính R sai dấu.
+ * Giá vào, khối lượng và chốt lời giữ nguyên. Mỗi lần đổi ghi một dòng
+ * `TradeStopChange` bất biến cùng giao dịch; hạ cắt lỗ (nới rủi ro) gắn cờ
+ * `stopLoosenedAt`. Cho phép trailing stop bằng/cao hơn giá vào (#22); R tính theo
+ * `initialStopLoss` nên không sai dấu.
  */
 export async function updateTradeStopLoss(
   _prevState: TradeActionState,
@@ -745,30 +754,71 @@ export async function updateTradeStopLoss(
 
   const trade = await prisma.trade.findFirst({
     where: { id: tradeId, userId: session.userId },
-    select: { id: true, symbol: true, status: true, entryPrice: true },
+    select: {
+      id: true,
+      symbol: true,
+      status: true,
+      direction: true,
+      stopLoss: true,
+      initialStopLoss: true,
+    },
   });
   if (!trade) return { message: "Không tìm thấy lệnh." };
   if (trade.status !== "OPEN") {
     return { message: "Chỉ dời được cắt lỗ của lệnh đang mở." };
   }
-  if (stopLoss >= trade.entryPrice) {
-    return {
-      errors: {
-        stopLoss: [
-          `Cắt lỗ phải thấp hơn giá vào (${trade.entryPrice.toLocaleString("vi-VN")} nghìn ₫).`,
-        ],
-      },
-    };
+  // Trailing stops legitimately sit at or above the entry price once the trade is
+  // in profit, so there is deliberately no `stopLoss < entryPrice` check here
+  // (the entry-time paths still require it). There is no latest-price sanity
+  // rule on this path today either; none is invented here.
+  if (trade.stopLoss != null && stopLoss === trade.stopLoss) {
+    return { message: "Cắt lỗ không đổi." };
   }
 
-  await prisma.trade.update({ where: { id: trade.id }, data: { stopLoss } });
+  // Loosening = moving the stop AWAY from price: lower for LONG, higher for SHORT.
+  // (Every creation path today logs LONG; this stays direction-aware so a SHORT
+  // can never be mis-flagged the day one exists.)
+  const loosening =
+    trade.stopLoss != null &&
+    (trade.direction === "SHORT" ? stopLoss > trade.stopLoss : stopLoss < trade.stopLoss);
+  const firstStop = trade.stopLoss == null;
+  const now = new Date();
+
+  // History row and the stop move commit together or not at all.
+  await prisma.$transaction(async (tx) => {
+    await tx.tradeStopChange.create({
+      data: {
+        tradeId: trade.id,
+        fromPrice: trade.stopLoss,
+        toPrice: stopLoss,
+        changedAt: now,
+        reason: firstStop ? "INITIAL" : loosening ? "LOOSENED" : "TIGHTENED",
+        isLoosening: loosening,
+      },
+    });
+    await tx.trade.update({
+      where: { id: trade.id },
+      data: {
+        stopLoss,
+        // No initial stop yet: a legacy trade freezes the stop it is about to lose;
+        // a stop-less trade (unknown risk, ADR 0005) takes the first stop entered
+        // as its planned stop.
+        ...(trade.initialStopLoss == null
+          ? { initialStopLoss: trade.stopLoss ?? stopLoss }
+          : {}),
+        ...(loosening ? { stopLoosenedAt: now } : {}),
+      },
+    });
+  });
 
   revalidatePath("/book");
   revalidatePath("/dashboard");
 
   return {
     success: true,
-    message: `Đã cập nhật cắt lỗ ${trade.symbol} → ${stopLoss.toLocaleString("vi-VN")} nghìn ₫.`,
+    message:
+      `Đã cập nhật cắt lỗ ${trade.symbol} → ${stopLoss.toLocaleString("vi-VN")} nghìn ₫.` +
+      (loosening ? " Hạ cắt lỗ là nới rủi ro — lệnh bị gắn cờ vi phạm kỷ luật." : ""),
   };
 }
 

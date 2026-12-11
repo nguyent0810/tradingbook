@@ -72,6 +72,11 @@ model Trade {
   healthLevelAtEntry   SetupHealthLevel?         @map("health_level_at_entry")
   healthScoreAtEntry   Int?                      @map("health_score_at_entry")
   stopLoss             Float?                    @map("stop_loss")
+  /// Stop at entry, never rewritten. R at close is measured against this (#22); null on
+  /// trades logged before it existed, which fall back to the current `stopLoss`.
+  initialStopLoss      Float?                    @map("initial_stop_loss")
+  /// Set the first time the stop is lowered (risk loosened). Forces RULE_VIOLATION at close.
+  stopLoosenedAt       DateTime?                 @map("stop_loosened_at")
   takeProfit           Float?                    @map("take_profit")
   positionSize         Float?                    @map("position_size")
   setupSnapshot        Json?                     @map("setup_snapshot")
@@ -94,6 +99,7 @@ model Trade {
   setupCandidate SetupCandidate?  @relation(fields: [setupId], references: [id], onDelete: SetNull)
   setupOutcomes  SetupOutcome[]
   healthLogs     TradeHealthLog[]
+  stopChanges    TradeStopChange[]
 
   @@index([userId])
   @@index([setupId])
@@ -118,6 +124,22 @@ model TradeHealthLog {
 
   @@index([tradeId, checkedAt])
   @@map("trade_health_logs")
+}
+
+/// Append-only history of every stop move on a trade (#22). Never updated or deleted by the app.
+model TradeStopChange {
+  id          String   @id @default(cuid())
+  tradeId     String   @map("trade_id")
+  trade       Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  fromPrice   Float?   @map("from_price")
+  toPrice     Float    @map("to_price")
+  changedAt   DateTime @default(now()) @map("changed_at")
+  reason      String?
+  /// True when the move lowered the stop (loosened risk).
+  isLoosening Boolean  @default(false) @map("is_loosening")
+
+  @@index([tradeId, changedAt])
+  @@map("trade_stop_changes")
 }
 
 enum Direction {
