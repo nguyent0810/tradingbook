@@ -13,7 +13,8 @@ export const POSITION_SIZING_DEFAULTS = {
   maxPortfolioExposurePct: 0.7,
   maxPerTradeExposurePct: 0.2,
   baseRiskPerTradePct: 0.01,
-  liquidityCapPct: 0.1,
+  /** ADR 0005: 2% of ADV (was 10%). The 1% warning of ADR 0004 stays. */
+  liquidityCapPct: 0.02,
 } as const;
 
 export type PositionSizingQuality = "A" | "B";

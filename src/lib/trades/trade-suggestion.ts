@@ -98,7 +98,7 @@ const LIQUIDITY_REFERENCE_FRAC = 0.01;
 /**
  * Once a size exists, the liquidity risk fires when the position value is more
  * than this share of the 20-session average traded value (#11 story 15). It
- * sits well under the liquidity cap setting (10% by default), which only stops
+ * sits well under the liquidity cap setting (2% by default, ADR 0005), which only stops
  * the size from being absurd; exiting 1% of a day's value on a limit-down
  * session, when bids thin out, can already take more than one session.
  */
@@ -291,6 +291,8 @@ export type TradeSuggestionSizingInput = {
 
 /** An open journal trade as Tổng rủi ro mở reads it. Prices kVND. */
 export type OpenTradeRisk = {
+  /** For the sector cap (ADR 0005); absent where sectors are not counted. */
+  symbol?: string | null;
   entryKvnd: number;
   /** Null when the trade has no stop: its risk is unknown, never 0. */
   stopKvnd: number | null;
@@ -305,7 +307,7 @@ export type OpenTradeRisk = {
  * the trade has no stop. A stop so far above entry that even a full gap below it
  * stays above entry has no risk left: 0, never negative, so it cannot offset others.
  */
-function openTradeRiskVnd(t: OpenTradeRisk, asOf: Date): number | null {
+export function openTradeRiskVnd(t: OpenTradeRisk, asOf: Date): number | null {
   if (t.stopKvnd == null || !Number.isFinite(t.stopKvnd)) return null;
   const band = bandPct(resolveExchange(t.exchange, asOf).exchange) / 100;
   const lossKvndPerShare = Math.max(0, t.entryKvnd - t.stopKvnd * (1 - band));

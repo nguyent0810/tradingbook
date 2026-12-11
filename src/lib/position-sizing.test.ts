@@ -202,7 +202,7 @@ describe("mặc định định cỡ dùng chung", () => {
       maxPortfolioExposurePct: 0.7,
       maxPerTradeExposurePct: 0.2,
       baseRiskPerTradePct: 0.01,
-      liquidityCapPct: 0.1,
+      liquidityCapPct: 0.02, // ADR 0005
     });
   });
 });

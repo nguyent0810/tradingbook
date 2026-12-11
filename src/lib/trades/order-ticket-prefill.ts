@@ -10,6 +10,7 @@
 import type { Exchange } from "@/lib/market/exchange-rules";
 import {
   DEFAULT_TARGET_R,
+  type OpenTradeRisk,
   type TargetR,
   type TradeSuggestionResult,
   type TradeSuggestionSizingInput,
@@ -23,7 +24,10 @@ import { logTradeShareCeiling, type LogTradeCeiling, type LogTradeCeilingInput }
  * The ticket carries it so it can show the ceiling live, with the rule and the
  * inputs `createTradeFromSetup` uses, before anything is sent.
  */
-export type TicketCeilingContext = Omit<LogTradeCeilingInput, "entryKvnd" | "stopKvnd">;
+export type TicketCeilingContext = Omit<LogTradeCeilingInput, "entryKvnd" | "stopKvnd"> & {
+  /** Open journal trades, for the hard caps of ADR 0005 (open risk, sector). */
+  openTrades: readonly OpenTradeRisk[];
+};
 
 /** The server's share ceiling at the entry and stop on the ticket. */
 export function ticketShareCeiling(
@@ -99,6 +103,7 @@ export function buildOrderTicketPrefill(input: OrderTicketPrefillInput): OrderTi
         maxPortfolioExposurePct: sizing.maxPortfolioExposurePct,
         liquidityCapPct: sizing.liquidityCapPct,
         currentExposureVnd: sizing.currentExposureVnd,
+        openTrades: sizing.openTrades,
         tier: input.tier,
         exchange: s.exchange,
         advVnd: input.advVnd,

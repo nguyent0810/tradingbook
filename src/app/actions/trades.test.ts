@@ -28,6 +28,7 @@ const loadTerminalVerdict = vi.hoisted(() => vi.fn());
 const getTradingAccountEquityVnd = vi.hoisted(() => vi.fn());
 const getPositionSizingConfig = vi.hoisted(() => vi.fn());
 const loadSetupTradeSuggestion = vi.hoisted(() => vi.fn());
+const loadOpenTrades = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/session", () => ({ getSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -43,7 +44,7 @@ vi.mock("@/lib/trading-account-risk-config", () => ({
   getTradingAccountEquityVnd,
   getPositionSizingConfig,
 }));
-vi.mock("@/lib/trades/load-screen-trade-suggestions", () => ({ loadSetupTradeSuggestion }));
+vi.mock("@/lib/trades/load-screen-trade-suggestions", () => ({ loadSetupTradeSuggestion, loadOpenTrades }));
 
 const { previewTradeLevelsForSetup, createTradeFromSetup } = await import("./trades");
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   // 1% risk; per-trade cap 100% so the risk budget binds, as in the fixture.
   getPositionSizingConfig.mockResolvedValue({ riskPerTradePct: 0.01, maxPositionPct: 1, liquidityCapPct: 0.1 });
   loadSetupTradeSuggestion.mockImplementation(async ({ verdictLevel }) => loaded(verdictLevel));
+  loadOpenTrades.mockResolvedValue({ value: [], error: null });
 });
 
 afterEach(() => {
@@ -195,6 +197,38 @@ describe("createTradeFromSetup — logs what the ticket showed, checked by the s
   it("refuses more than its own worst-case ceiling (the bare stop distance would allow 6,200)", async () => {
     const state = await createTradeFromSetup(undefined, form({ ...suggested, confirmedQuantity: "6200" }));
     expect(state?.errors?.confirmedQuantity?.[0]).toContain("3.300");
+    expect(tradeCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses when an open trade has no stop (unknown risk, ADR 0005)", async () => {
+    loadOpenTrades.mockResolvedValue({
+      value: [{ symbol: "ZZZ", entryKvnd: 20, stopKvnd: null, quantity: 100, exchange: "HOSE" }],
+      error: null,
+    });
+    const state = await createTradeFromSetup(undefined, form(suggested));
+    expect(state?.message).toContain("chưa có cắt lỗ");
+    expect(tradeCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses the third open position in a sector (ADR 0005)", async () => {
+    setupFindUnique.mockResolvedValue({
+      ...WORKED_CANDIDATE,
+      close: 20,
+      breakoutLevel: 20.2,
+      rankScore: 1,
+      symbol: { symbol: "TCB", exchange: "HOSE" },
+    });
+    const bank = (symbol: string) => ({ symbol, entryKvnd: 20, stopKvnd: 18.6, quantity: 100, exchange: "HOSE" });
+    loadOpenTrades.mockResolvedValue({ value: [bank("ACB"), bank("VCB")], error: null });
+    const state = await createTradeFromSetup(undefined, form(suggested));
+    expect(state?.message).toContain("cùng ngành");
+    expect(tradeCreate).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the open trades cannot be read", async () => {
+    loadOpenTrades.mockResolvedValue({ value: null, error: "db down" });
+    const state = await createTradeFromSetup(undefined, form(suggested));
+    expect(state?.message).toContain("db down");
     expect(tradeCreate).not.toHaveBeenCalled();
   });
 

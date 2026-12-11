@@ -8,6 +8,7 @@ import { getSession } from "@/lib/session";
 import { loadSetupTradeSuggestion } from "@/lib/trades/load-screen-trade-suggestions";
 import { buildOrderTicketPrefill, type OrderTicketPrefillResult } from "@/lib/trades/order-ticket-prefill";
 import { DEFAULT_TARGET_R, findTargetByR } from "@/lib/trades/trade-suggestion";
+import { checkLogTimeCaps } from "@/lib/trades/log-time-caps";
 import { checkConfirmedQuantity, logTradeShareCeiling } from "@/lib/trades/reference-size";
 import type { TradeSuggestionSnapshot } from "@/lib/trades/trade-suggestion-snapshot";
 import { resolveExchange } from "@/lib/market/exchange-rules";
@@ -267,6 +268,24 @@ export async function createTradeFromSetup(
     return { errors: { confirmedQuantity: [lot.message] } };
   }
 
+  // Trần cứng ADR 0005: tổng rủi ro mở (gồm đệm gap) và số vị thế mỗi ngành.
+  // `equityVnd` đã được kiểm khác null ở trần khối lượng ở trên.
+  const caps = await checkLogTimeCaps({
+    userId: session.userId,
+    equityVnd: equityVnd ?? 0,
+    newTrade: {
+      symbol: setup.symbol.symbol,
+      exchange: setup.symbol.exchange,
+      entryKvnd: confirmedEntryPrice,
+      stopKvnd,
+      quantity: lot.quantity,
+    },
+  });
+  if (!caps.ok) return { message: caps.error };
+  if (caps.verdict.blocks.length > 0) {
+    return { message: caps.verdict.blocks.map((b) => b.message).join(" ") };
+  }
+
   const entryLocationVsZone =
     confirmedEntryPrice > setup.pullbackZoneHigh
       ? "ABOVE_ZONE"
@@ -318,7 +337,9 @@ export async function createTradeFromSetup(
 
   return {
     success: true,
-    message: `Đã ghi lệnh ${trade.symbol} — ${lot.quantity.toLocaleString("vi-VN")} cp @ ${confirmedEntryPrice.toLocaleString("vi-VN")} nghìn ₫.`,
+    message:
+      `Đã ghi lệnh ${trade.symbol} — ${lot.quantity.toLocaleString("vi-VN")} cp @ ${confirmedEntryPrice.toLocaleString("vi-VN")} nghìn ₫.` +
+      (caps.verdict.warnings.length > 0 ? ` ${caps.verdict.warnings.join(" ")}` : ""),
   };
 }
 
@@ -615,6 +636,17 @@ export async function createManualTrade(
     };
   }
 
+  // Trần cứng ADR 0005 đọc TRƯỚC khi ghi (lệnh mới chưa nằm trong sổ). Lệnh tay là
+  // lệnh đã khớp: không chặn, chỉ cảnh báo — cùng cách trần khối lượng ADR 0004.
+  const capWarnings = await manualCapWarnings({
+    userId: session.userId,
+    symbol,
+    exchange: stockSymbol.exchange,
+    entryKvnd: entryPrice,
+    stopKvnd: stopLoss,
+    quantity,
+  });
+
   const trade = await prisma.trade.create({
     data: {
       userId: session.userId,
@@ -656,8 +688,46 @@ export async function createManualTrade(
     success: true,
     message:
       `Đã ghi lệnh thủ công ${trade.symbol} — ${quantity.toLocaleString("vi-VN")} cp @ ${entryPrice.toLocaleString("vi-VN")} nghìn ₫.` +
-      (overLimit ? ` ${overLimit}` : ""),
+      (overLimit ? ` ${overLimit}` : "") +
+      (capWarnings.length > 0 ? ` ${capWarnings.join(" ")}` : ""),
   };
+}
+
+/**
+ * Cảnh báo (không chặn) khi lệnh tay đã khớp làm vượt trần cứng ADR 0005. Không đủ
+ * dữ liệu (chưa đặt vốn, đọc sổ hỏng) ⇒ im lặng, như `describeManualSizeOverrun`.
+ */
+async function manualCapWarnings(p: {
+  userId: string;
+  symbol: string;
+  exchange: string | null;
+  entryKvnd: number;
+  stopKvnd: number;
+  quantity: number;
+}): Promise<string[]> {
+  try {
+    const equityVnd = await getTradingAccountEquityVnd(p.userId);
+    if (equityVnd == null || !Number.isFinite(equityVnd) || equityVnd <= 0) return [];
+    const caps = await checkLogTimeCaps({
+      userId: p.userId,
+      equityVnd,
+      newTrade: {
+        symbol: p.symbol,
+        exchange: p.exchange,
+        entryKvnd: p.entryKvnd,
+        stopKvnd: p.stopKvnd,
+        quantity: p.quantity,
+      },
+    });
+    if (!caps.ok) return [];
+    const over = caps.verdict.blocks.map(
+      (b) => `Lưu ý: ${b.message} Lệnh vẫn được ghi vì đã khớp ngoài hệ thống.`
+    );
+    return [...over, ...caps.verdict.warnings];
+  } catch (e) {
+    console.error("[trades] manual cap check failed:", e);
+    return [];
+  }
 }
 
 /**
