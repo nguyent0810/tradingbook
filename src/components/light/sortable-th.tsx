@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 /**
  * Ô tiêu đề cột bấm để sắp xếp. Dùng <button> nên bàn phím (Enter/Space) hoạt động;
- * `aria-sort` đặt trên <th>. Kiểu: lớp `lt-sort-btn` trong light-setups.css.
+ * `aria-sort` đặt trên <th>. Kiểu: lớp `lt-sort-btn` trong light.css.
  */
 export function SortableTh({
   label,
@@ -22,7 +22,7 @@ export function SortableTh({
       <button type="button" className="lt-sort-btn" onClick={onSort}>
         {label}
         <span aria-hidden="true" className="lt-sort-btn__ind">
-          {sort === "ascending" ? "▲" : sort === "descending" ? "▼" : ""}
+          {sort === "ascending" ? "↑" : sort === "descending" ? "↓" : "↕"}
         </span>
       </button>
     </th>

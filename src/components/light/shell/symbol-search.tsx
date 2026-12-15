@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SYMBOL_COMMAND_PATTERN, symbolHref } from "@/lib/terminal/nav";
 
@@ -15,6 +15,12 @@ export function SymbolSearch() {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [seenPath, setSeenPath] = useState(pathname);
+  // Đổi trang (bấm mục điều hướng, liên kết mã...) thì đóng hàng tìm kiếm di động.
+  const synced = syncOpenWithPath(open, seenPath, pathname);
+  if (synced.path !== seenPath) setSeenPath(synced.path);
+  if (synced.open !== open) setOpen(synced.open);
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const symbol = value.trim().toUpperCase();
@@ -98,4 +104,14 @@ export function SymbolSearch() {
       </form>
     </div>
   );
+}
+
+/** Hàng tìm kiếm đang mở thì đóng khi đường dẫn đổi; trả cả đường dẫn đã thấy. */
+export function syncOpenWithPath(
+  open: boolean,
+  seenPath: string,
+  pathname: string,
+): { open: boolean; path: string } {
+  if (pathname === seenPath) return { open, path: seenPath };
+  return { open: false, path: pathname };
 }

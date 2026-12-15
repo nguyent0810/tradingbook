@@ -58,6 +58,25 @@ describe("phần trăm và R", () => {
 
   it("fmtPctSigned thêm dấu, 2 chữ số", () => {
     expect(fmtPctSigned(-1.02)).toBe("-1,02%");
+    expect(fmtPctSigned(1.62)).toBe("+1,62%");
+  });
+
+  it("fmtPctSigned: giá trị làm tròn về 0 thì không dấu", () => {
+    expect(fmtPctSigned(0)).toBe("0,00%");
+    expect(fmtPctSigned(-0)).toBe("0,00%");
+    expect(fmtPctSigned(0.001)).toBe("0,00%");
+    expect(fmtPctSigned(-0.001)).toBe("0,00%");
+    expect(fmtPctSigned(0.004)).toBe("0,00%");
+    expect(fmtPctSigned(0.01)).toBe("+0,01%");
+    expect(fmtPctSigned(-0.01)).toBe("-0,01%");
+    expect(fmtPctSigned(null)).toBe(GAP);
+  });
+
+  it("valueToneVar với digits: số làm tròn về 0 thì xám", () => {
+    expect(valueToneVar(0.001, 2)).toBe("var(--tm-text-faint)");
+    expect(valueToneVar(-0.001, 2)).toBe("var(--tm-text-faint)");
+    expect(valueToneVar(0.01, 2)).toBe("var(--tm-up)");
+    expect(valueToneVar(-0.01, 2)).toBe("var(--tm-down)");
   });
 
   it("fmtR gắn hậu tố R", () => {

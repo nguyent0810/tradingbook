@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { F1WatchColumns, F1WatchRow } from "@/lib/dashboard/terminal/f1-view-model";
+import { SortableTh } from "../sortable-th";
 import { fmtNum, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import { symbolHref } from "@/lib/terminal/nav";
 
@@ -79,19 +80,13 @@ export function WatchTable({ rows, columns }: { rows: F1WatchRow[]; columns: F1W
           {cols.map((c) => {
             const active = sort?.key === c.key;
             return (
-              <th
+              <SortableTh
                 key={c.key}
-                scope="col"
+                label={c.label}
                 className={c.numeric ? "lt-wtable__num" : undefined}
-                aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
-              >
-                <button type="button" className="lt-wtable__sort" onClick={() => setSort(nextWatchSort(sort, c.key))}>
-                  {c.label}
-                  <span className="lt-wtable__arrow" aria-hidden="true">
-                    {active ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}
-                  </span>
-                </button>
-              </th>
+                sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+                onSort={() => setSort(nextWatchSort(sort, c.key))}
+              />
             );
           })}
         </tr>
@@ -106,7 +101,7 @@ export function WatchTable({ rows, columns }: { rows: F1WatchRow[]; columns: F1W
             </th>
             <td className="lt-wtable__num lt-num">{fmtNum(w.close, 2)}</td>
             {columns.changePct ? (
-              <td className="lt-wtable__num lt-num" style={{ color: valueToneVar(w.changePct) }}>
+              <td className="lt-wtable__num lt-num" style={{ color: valueToneVar(w.changePct, 2) }}>
                 {fmtPctSigned(w.changePct)}
               </td>
             ) : null}
