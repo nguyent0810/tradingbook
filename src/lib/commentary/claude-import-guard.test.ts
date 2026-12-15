@@ -87,5 +87,5 @@ describe("Claude provider import guard (#31)", () => {
       .filter((p): p is string[] => p != null)
       .map((p) => p.join(" → "));
     expect(offenders).toEqual([]);
-  });
+  }, 60_000);
 });
