@@ -169,6 +169,9 @@ enum RiskLockEventKind {
   KILL_SWITCH_ENGAGED
   KILL_SWITCH_RELEASED
   HARD_CAP_REACHED
+  /// Audit only (#32, ADR 0006): a capital CORRECTION voided a recorded HARD_CAP_REACHED.
+  /// detail carries hardCapEventId, correctionId and correctsEventId. Never read by the replay.
+  HARD_CAP_VOIDED
 }
 
 /// Halt review (#29, ADR 0005): written cause and adjustment recorded after a soft

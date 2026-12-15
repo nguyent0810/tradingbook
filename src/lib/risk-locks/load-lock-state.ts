@@ -99,7 +99,8 @@ export async function loadRiskLockInputs(
       })),
       reviews,
       killSwitchEvents: events
-        .filter((e) => e.kind !== "HARD_CAP_REACHED")
+        // Chỉ sự kiện kill switch; HARD_CAP_REACHED / HARD_CAP_VOIDED là dấu vết trần cứng.
+        .filter((e) => e.kind === "KILL_SWITCH_ENGAGED" || e.kind === "KILL_SWITCH_RELEASED")
         .map((e) => ({
           kind: e.kind === "KILL_SWITCH_ENGAGED" ? ("ENGAGED" as const) : ("RELEASED" as const),
           at: e.createdAt,
@@ -111,7 +112,7 @@ export async function loadRiskLockInputs(
 }
 
 /** Lúc chạm trần ghi trong `detail.reachedAt`; thiếu thì lấy lúc ghi (luôn ≥ lúc chạm). */
-function reachedAtOf(e: { createdAt: Date; detail: unknown }): Date {
+export function reachedAtOf(e: { createdAt: Date; detail: unknown }): Date {
   const raw =
     e.detail && typeof e.detail === "object" && "reachedAt" in e.detail
       ? (e.detail as { reachedAt?: unknown }).reachedAt

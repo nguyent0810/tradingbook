@@ -13,7 +13,7 @@ import {
   TradingParamsCard,
 } from "@/components/light/settings/settings-forms";
 import { KeyValues } from "@/components/light/drawer";
-import { correctableCapitalEvent, netDepositsOf } from "@/lib/risk-locks/capital-ledger";
+import { correctableCapitalEvents, netDepositsOf } from "@/lib/risk-locks/capital-ledger";
 import "@/styles/light-settings.css";
 
 export const metadata: Metadata = {
@@ -72,7 +72,7 @@ async function SettingsContent() {
 
   // Vốn hiển thị là vốn nạp ròng theo sổ nạp/rút (#32); sổ trống thì dùng giá trị cũ.
   const ledgerNet = capitalEvents.length > 0 ? netDepositsOf(capitalEvents) : null;
-  const correctable = correctableCapitalEvent(capitalEvents, new Date());
+  const correctables = correctableCapitalEvents(capitalEvents, new Date());
 
   return (
     <div className="lt-page" data-testid="f5-settings">
@@ -92,14 +92,14 @@ async function SettingsContent() {
             }}
             capital={{
               hasLedger: capitalEvents.length > 0,
-              correctable: correctable
-                ? {
-                    kind: correctable.event.kind,
-                    amountVnd: correctable.event.amountVnd,
-                    recordedAt: correctable.event.createdAt.toISOString(),
-                    deadline: correctable.deadline.toISOString(),
-                  }
-                : null,
+              correctables: correctables.map((c) => ({
+                id: c.event.id,
+                kind: c.event.kind,
+                amountVnd: c.event.amountVnd,
+                effectiveAmountVnd: c.effectiveAmountVnd,
+                recordedAt: c.event.createdAt.toISOString(),
+                deadline: c.deadline.toISOString(),
+              })),
             }}
           />
           <div className="lt-st-pair">

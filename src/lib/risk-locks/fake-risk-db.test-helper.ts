@@ -75,6 +75,12 @@ export function createFakeRiskDb() {
     haltReview: table("review", []),
     riskLockEvent: table("lock", [], () => ({ reason: null, detail: null })),
     userTradingSettings: table("settings", []),
+    /** Raw SQL is only the per-user advisory lock; recorded so tests can assert it. */
+    rawCalls: [] as { sql: string; values: unknown[] }[],
+    $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]): Promise<number> => {
+      prisma.rawCalls.push({ sql: strings.join("?"), values });
+      return 0;
+    },
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
   return {
@@ -83,6 +89,7 @@ export function createFakeRiskDb() {
       for (const t of [prisma.capitalEvent, prisma.trade, prisma.haltReview, prisma.riskLockEvent, prisma.userTradingSettings]) {
         t.rows.length = 0;
       }
+      prisma.rawCalls.length = 0;
     },
   };
 }

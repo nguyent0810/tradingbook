@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CAPITAL_CORRECTION_WINDOW_MS,
-  correctableCapitalEvent,
+  correctableCapitalEvents,
+  correctablesReversedBy,
   describeLockStateChange,
+  hardCapRecordsVoidedBy,
   isHardCapRecordVoided,
   netDepositsOf,
   planCapitalChange,
@@ -143,7 +145,7 @@ describe("planCapitalChange", () => {
     expect(planCapitalChange({ ...base, events, newNetDepositsVnd: 5e8 })).toEqual({ ok: true, event: null });
   });
 
-  it("CORRECTION → the difference, dated at the corrected event, needs a reason, latest event only, within 24h", () => {
+  it("CORRECTION → the difference, dated at the corrected event, needs a reason, within 24h of recording", () => {
     const initial = ev({ id: "a", kind: "INITIAL", amountVnd: 5e8, atMs: MON - 30 * DAY });
     const typo = ev({ id: "b", kind: "WITHDRAWAL", amountVnd: -4.7e8, atMs: MON - HOUR });
     const events = [initial, typo];
@@ -165,8 +167,63 @@ describe("planCapitalChange", () => {
   it("a second correction still targets the original event, not the first correction", () => {
     const typo = ev({ id: "b", kind: "DEPOSIT", amountVnd: 1e8, atMs: MON - HOUR });
     const fix1 = ev({ id: "c", kind: "CORRECTION", amountVnd: -5e7, atMs: MON - HOUR, createdAt: new Date(MON - 30 * 60_000), correctsEventId: "b" });
-    expect(correctableCapitalEvent([typo, fix1], new Date(MON))?.event.id).toBe("b");
+    const c = correctableCapitalEvents([typo, fix1], new Date(MON));
+    expect(c.map((x) => x.event.id)).toEqual(["b"]);
+    expect(c[0].effectiveAmountVnd).toBe(5e7);
     expect(netDepositsOf([typo, fix1])).toBe(5e7);
+  });
+
+  it("any non-correction event recorded in the last 24h is correctable, newest first — not only the latest", () => {
+    const initial = ev({ id: "a", kind: "INITIAL", amountVnd: 4.95e8, atMs: MON - 30 * DAY });
+    const typo = ev({ id: "b", kind: "WITHDRAWAL", amountVnd: -4.65e8, atMs: MON - 3 * HOUR });
+    const redo = ev({ id: "c", kind: "DEPOSIT", amountVnd: 4.65e8, atMs: MON - HOUR });
+    const events = [initial, typo, redo];
+    expect(correctableCapitalEvents(events, new Date(MON)).map((x) => x.event.id)).toEqual(["c", "b"]);
+    // Correcting the older typo (not the latest entry) to zero is allowed.
+    expect(
+      planCapitalChange({ ...base, events, mode: "CORRECTION", reason: "gõ nhầm", correctsEventId: "b", newNetDepositsVnd: 9.6e8 })
+    ).toMatchObject({ ok: true, event: { kind: "CORRECTION", amountVnd: 4.65e8, occurredAt: typo.occurredAt, correctsEventId: "b" } });
+    // An event outside the window cannot be named.
+    expect(
+      planCapitalChange({ ...base, events, mode: "CORRECTION", reason: "x", correctsEventId: "a", newNetDepositsVnd: 4e8 })
+    ).toMatchObject({ ok: false, field: "capitalChangeMode" });
+  });
+
+  it("a correction may only move the event toward zero: between 0 and the original amount", () => {
+    const initial = ev({ id: "a", kind: "INITIAL", amountVnd: 1e8, atMs: MON - 30 * DAY });
+    const dep = ev({ id: "b", kind: "DEPOSIT", amountVnd: 1e7, atMs: MON - HOUR });
+    const events = [initial, dep];
+    const corr = (net: number) =>
+      planCapitalChange({ ...base, events, mode: "CORRECTION", reason: "nhầm", correctsEventId: "b", newNetDepositsVnd: net });
+    // 10M → 1,010M: refused, with the allowed net range in the message.
+    const up = corr(1.01e9);
+    expect(up).toMatchObject({ ok: false, field: "accountEquityVnd" });
+    expect(up.ok ? "" : up.message).toMatch(/về phía 0[\s\S]*100\.000\.000 ₫ – 110\.000\.000 ₫/);
+    // Past zero (deposit becomes a withdrawal): refused.
+    expect(corr(9.9e7)).toMatchObject({ ok: false, field: "accountEquityVnd" });
+    // Toward zero, and to zero: allowed.
+    expect(corr(1.05e8)).toMatchObject({ ok: true, event: { amountVnd: -5e6 } });
+    expect(corr(1e8)).toMatchObject({ ok: true, event: { amountVnd: -1e7 } });
+    // A withdrawal: corrected amount must stay in [original, 0].
+    const wd = ev({ id: "w", kind: "WITHDRAWAL", amountVnd: -4.7e8, atMs: MON - HOUR });
+    const wEvents = [ev({ id: "i", kind: "INITIAL", amountVnd: 5e8, atMs: MON - 30 * DAY }), wd];
+    const wc = (net: number) =>
+      planCapitalChange({ ...base, events: wEvents, mode: "CORRECTION", reason: "nhầm", newNetDepositsVnd: net });
+    expect(wc(5e8)).toMatchObject({ ok: true, event: { amountVnd: 4.7e8, correctsEventId: "w" } });
+    expect(wc(5.1e8)).toMatchObject({ ok: false, field: "accountEquityVnd" });
+    expect(wc(2e7)).toMatchObject({ ok: false, field: "accountEquityVnd" });
+    // Bounds are against the ORIGINAL amount, after earlier corrections.
+    const fix1 = ev({ id: "f", kind: "CORRECTION", amountVnd: 4.7e8, atMs: MON - HOUR, createdAt: new Date(MON - 30 * 60_000), correctsEventId: "w" });
+    expect(
+      planCapitalChange({ ...base, events: [...wEvents, fix1], mode: "CORRECTION", reason: "nhầm", newNetDepositsVnd: 5.1e8 })
+    ).toMatchObject({ ok: false });
+  });
+
+  it("correctablesReversedBy flags an entry the new value would (partly) undo", () => {
+    const c = [{ effectiveAmountVnd: -4.65e8 }, { effectiveAmountVnd: 1e7 }, { effectiveAmountVnd: 0 }];
+    expect(correctablesReversedBy(c, 4.65e8)).toEqual([0]);
+    expect(correctablesReversedBy(c, -1e6)).toEqual([1]);
+    expect(correctablesReversedBy(c, 0)).toEqual([]);
   });
 });
 
@@ -187,6 +244,18 @@ describe("isHardCapRecordVoided", () => {
     const after = ev({ id: "e", amountVnd: 1e8, atMs: MON + 3 * HOUR });
     const fixAfter = ev({ id: "f", kind: "CORRECTION", amountVnd: -1e8, atMs: MON + 3 * HOUR, createdAt: new Date(MON + 4 * HOUR), correctsEventId: "e" });
     expect(isHardCapRecordVoided(record, [typo, after, fixAfter])).toBe(false);
+  });
+});
+
+describe("hardCapRecordsVoidedBy", () => {
+  it("returns only the records this correction voids (not already voided, not after the cap)", () => {
+    const typo = ev({ id: "b", kind: "WITHDRAWAL", amountVnd: -4.7e8, atMs: MON });
+    const r1 = { id: "h1", createdAt: new Date(MON + HOUR), reachedAt: new Date(MON + HOUR) };
+    const fix = ev({ id: "c", kind: "CORRECTION", amountVnd: 4.7e8, atMs: MON, createdAt: new Date(MON + 2 * HOUR), correctsEventId: "b" });
+    expect(hardCapRecordsVoidedBy([r1], [typo], fix).map((r) => r.id)).toEqual(["h1"]);
+    // Already voided by an earlier correction: not reported again.
+    const fix0 = { ...fix, id: "c0", amountVnd: 1, createdAt: new Date(MON + 90 * 60_000) };
+    expect(hardCapRecordsVoidedBy([r1], [typo, fix0], fix)).toEqual([]);
   });
 });
 

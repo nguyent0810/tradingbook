@@ -75,6 +75,15 @@ describe("guardRealMoneyTradeCreation", () => {
     if (!g.ok) expect(g.state.status).toBe("KILL_SWITCH");
   });
 
+  it("a HARD_CAP_VOIDED audit row is not read as a kill-switch event", async () => {
+    eventFindMany.mockResolvedValue([
+      { kind: "KILL_SWITCH_ENGAGED", createdAt: MON, reason: null },
+      { kind: "HARD_CAP_VOIDED", createdAt: new Date(MON.getTime() + 1000), reason: "x", detail: null },
+    ]);
+    const s = await loadRiskLockState("u1", { now: new Date(MON.getTime() + 2000) });
+    expect(s.status).toBe("KILL_SWITCH");
+  });
+
   it("fails closed when a read throws", async () => {
     tradeFindMany.mockRejectedValue(new Error("db down"));
     const g = await guardRealMoneyTradeCreation("u1");

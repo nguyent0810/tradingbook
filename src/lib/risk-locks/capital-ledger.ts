@@ -12,8 +12,12 @@ import { toRiskLockView } from "./view";
  * con số sai) mà bằng một CORRECTION: số chênh mang đúng `occurredAt` của sự kiện
  * bị sửa, nên khi phát lại hai dòng cộng gộp tại cùng một mốc và triệt tiêu như
  * thể số sai chưa từng có. Để bản sửa không thành cửa sau gỡ khoá thật:
- * - chỉ sửa được sự kiện nạp/rút GẦN NHẤT (không phải một bản sửa);
- * - chỉ trong {@link CAPITAL_CORRECTION_WINDOW_MS} kể từ lúc sự kiện đó được ghi;
+ * - chỉ sửa được một sự kiện nạp/rút/ban đầu (không phải một bản sửa) GHI trong
+ *   {@link CAPITAL_CORRECTION_WINDOW_MS} vừa qua — bất kỳ sự kiện nào trong cửa sổ,
+ *   không chỉ sự kiện gần nhất, để gõ nhầm rồi nhập lại số đúng vẫn sửa được;
+ * - bản sửa chỉ được đưa số tiền của sự kiện đó VỀ PHÍA 0: số sau sửa nằm giữa 0
+ *   và số gốc (cùng dấu hoặc bằng 0, trị tuyệt đối không lớn hơn). Phần vượt quá là
+ *   tiền thật vào/ra, phải ghi thành nạp/rút có mốc bây giờ;
  * - bắt buộc có lý do bằng chữ; bản sửa nằm trong sổ, không xoá được.
  */
 
@@ -46,22 +50,55 @@ export function netDepositsOf(events: readonly Pick<CapitalEventRow, "amountVnd"
   return events.reduce((sum, e) => sum + e.amountVnd, 0);
 }
 
+/** Một sự kiện còn sửa được như nhập nhầm. */
+export type CorrectableCapitalEvent = {
+  event: CapitalEventRow;
+  /** Số tiền sau mọi bản sửa đã ghi cho nó. */
+  effectiveAmountVnd: number;
+  /** Hết hạn sửa: lúc ghi + {@link CAPITAL_CORRECTION_WINDOW_MS}. */
+  deadline: Date;
+};
+
 /**
- * Sự kiện nạp/rút gần nhất còn sửa được, hoặc null. Bản sửa không tự sửa được:
- * sửa tiếp thì vẫn nhắm vào sự kiện gốc (cửa sổ tính từ lúc sự kiện gốc được ghi).
+ * Mọi sự kiện nạp/rút/ban đầu còn sửa được, mới ghi nhất trước. Bản sửa không tự
+ * sửa được: sửa tiếp thì vẫn nhắm vào sự kiện gốc (cửa sổ tính từ lúc sự kiện gốc
+ * được ghi).
  */
-export function correctableCapitalEvent(
-  events: readonly CapitalEventRow[],
-  now: Date
-): { event: CapitalEventRow; deadline: Date } | null {
-  const latest = events
+export function correctableCapitalEvents(events: readonly CapitalEventRow[], now: Date): CorrectableCapitalEvent[] {
+  return events
     .filter((e) => e.kind !== "CORRECTION")
-    .slice()
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-  if (!latest) return null;
-  const deadline = new Date(latest.createdAt.getTime() + CAPITAL_CORRECTION_WINDOW_MS);
-  if (now.getTime() > deadline.getTime()) return null;
-  return { event: latest, deadline };
+    .map((event) => ({
+      event,
+      effectiveAmountVnd:
+        event.amountVnd +
+        events.filter((c) => c.kind === "CORRECTION" && c.correctsEventId === event.id).reduce((s, c) => s + c.amountVnd, 0),
+      deadline: new Date(event.createdAt.getTime() + CAPITAL_CORRECTION_WINDOW_MS),
+    }))
+    .filter((c) => now.getTime() <= c.deadline.getTime())
+    .sort((a, b) => b.event.createdAt.getTime() - a.event.createdAt.getTime());
+}
+
+/**
+ * Khoảng số tiền mà một bản sửa được đưa sự kiện về: giữa 0 và số gốc.
+ */
+export function correctionBounds(original: number): { min: number; max: number } {
+  return { min: Math.min(0, original), max: Math.max(0, original) };
+}
+
+/**
+ * Các sự kiện còn sửa được mà một lần đổi vốn `deltaVnd` (đang định ghi thành
+ * nạp/rút) sẽ đảo lại ít nhất một phần — dấu hiệu người dùng đang sửa một lần gõ
+ * nhầm bằng nạp/rút, cách không gỡ được lỗ đã đo trên con số nhầm.
+ */
+export function correctablesReversedBy(
+  correctables: readonly { effectiveAmountVnd: number }[],
+  deltaVnd: number
+): number[] {
+  const out: number[] = [];
+  correctables.forEach((c, i) => {
+    if (deltaVnd !== 0 && c.effectiveAmountVnd !== 0 && Math.sign(c.effectiveAmountVnd) !== Math.sign(deltaVnd)) out.push(i);
+  });
+  return out;
 }
 
 function vnd(n: number): string {
@@ -70,7 +107,14 @@ function vnd(n: number): string {
 
 export type CapitalChangePlan =
   | { ok: true; event: NewCapitalEvent | null }
-  | { ok: false; field: "capitalChangeMode" | "capitalReason"; message: string };
+  | { ok: false; field: "capitalChangeMode" | "capitalReason" | "accountEquityVnd"; message: string };
+
+const KIND_LABEL: Record<CapitalEventKind, string> = {
+  INITIAL: "vốn nạp ban đầu",
+  DEPOSIT: "lần nạp",
+  WITHDRAWAL: "lần rút",
+  CORRECTION: "bản sửa",
+};
 
 /**
  * Biến "vốn nạp ròng mới" nhập ở Cài đặt thành sự kiện cần ghi (null = không đổi).
@@ -78,7 +122,13 @@ export type CapitalChangePlan =
  * - Sổ trống: INITIAL, mốc là lệnh sớm nhất hoặc bây giờ, lấy cái sớm hơn — cùng
  *   quy tắc với backfill của migration, để mọi lệnh đã có được đo trên vốn này.
  * - FLOW: DEPOSIT/WITHDRAWAL bằng phần chênh, mốc là `now`.
- * - CORRECTION: phần chênh, mốc là `occurredAt` của sự kiện được sửa.
+ * - CORRECTION: phần chênh, mốc là `occurredAt` của sự kiện được sửa
+ *   (`correctsEventId`, mặc định là sự kiện còn sửa được ghi gần nhất). Bị từ chối
+ *   nếu số sau sửa của sự kiện đó ra ngoài khoảng giữa 0 và số gốc
+ *   ({@link correctionBounds}): phần vượt quá là nạp/rút thật, ghi ở chế độ FLOW.
+ *
+ * Không kiểm tra phát lại: việc từ chối một sự kiện làm sổ không tính được nằm ở
+ * server action (cần lệnh đã đóng).
  */
 export function planCapitalChange(p: {
   events: readonly CapitalEventRow[];
@@ -87,6 +137,7 @@ export function planCapitalChange(p: {
   reason: string;
   now: Date;
   earliestTradeAt: Date | null;
+  correctsEventId?: string | null;
 }): CapitalChangePlan {
   const reason = p.reason.trim();
   const current = netDepositsOf(p.events);
@@ -113,17 +164,37 @@ export function planCapitalChange(p: {
   if (delta === 0) return { ok: true, event: null };
 
   if (p.mode === "CORRECTION") {
-    const target = correctableCapitalEvent(p.events, p.now);
+    const correctables = correctableCapitalEvents(p.events, p.now);
+    const target = p.correctsEventId
+      ? correctables.find((c) => c.event.id === p.correctsEventId)
+      : correctables[0];
     if (!target) {
       return {
         ok: false,
         field: "capitalChangeMode",
-        message:
-          "Không còn lần nhập vốn nào sửa được: chỉ lần nhập gần nhất, trong 24 giờ kể từ lúc ghi, mới được sửa như nhập nhầm. Thay đổi này cần ghi thành nạp hoặc rút từ bây giờ.",
+        message: p.correctsEventId
+          ? "Lần nhập vốn được chọn không còn sửa được: chỉ lần nạp/rút ghi trong 24 giờ qua mới sửa được như nhập nhầm. Thay đổi này cần ghi thành nạp hoặc rút từ bây giờ."
+          : "Không còn lần nhập vốn nào sửa được: chỉ lần nạp/rút ghi trong 24 giờ qua mới sửa được như nhập nhầm. Thay đổi này cần ghi thành nạp hoặc rút từ bây giờ.",
       };
     }
     if (!reason) {
       return { ok: false, field: "capitalReason", message: "Sửa nhập nhầm cần lý do bằng chữ." };
+    }
+    const original = target.event.amountVnd;
+    const corrected = Math.round(target.effectiveAmountVnd + delta);
+    const { min, max } = correctionBounds(original);
+    if (corrected < min || corrected > max) {
+      const others = current - target.effectiveAmountVnd;
+      const lo = Math.round(others + min);
+      const hi = Math.round(others + max);
+      return {
+        ok: false,
+        field: "accountEquityVnd",
+        message:
+          `Bản sửa nhập nhầm chỉ được đưa ${KIND_LABEL[target.event.kind]} ${vnd(original)} về phía 0 (từ 0 đến ${vnd(original)}), ` +
+          `nên vốn nạp ròng sau bản sửa phải trong khoảng ${vnd(lo)} – ${vnd(hi)}. ` +
+          `Phần vượt quá là tiền thật vào/ra: sửa tới giới hạn đó, rồi ghi phần còn lại thành một lần nạp hoặc rút từ bây giờ.`,
+      };
     }
     return {
       ok: true,
@@ -169,6 +240,19 @@ export function isHardCapRecordVoided(
     const target = byId.get(c.correctsEventId);
     return target != null && target.occurredAt.getTime() <= record.reachedAt.getTime();
   });
+}
+
+/**
+ * Các mốc trần cứng mà bản sửa `correction` (vừa ghi) làm mất cơ sở — tức chưa mất
+ * cơ sở trước nó, và mất sau nó. Dùng để ghi dấu vết kiểm toán HARD_CAP_VOIDED.
+ */
+export function hardCapRecordsVoidedBy<R extends { createdAt: Date; reachedAt: Date }>(
+  records: readonly R[],
+  ledgerBefore: readonly CapitalEventRow[],
+  correction: CapitalEventRow
+): R[] {
+  const after = [...ledgerBefore, correction];
+  return records.filter((r) => !isHardCapRecordVoided(r, ledgerBefore) && isHardCapRecordVoided(r, after));
 }
 
 /**

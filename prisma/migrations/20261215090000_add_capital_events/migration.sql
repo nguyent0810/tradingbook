@@ -3,6 +3,10 @@
 -- Nothing is dropped, renamed or retyped; "user_trading_settings"."account_equity_vnd"
 -- stays (position sizing still reads it) but the risk locks stop reading it.
 
+-- AlterEnum: audit row written when a capital CORRECTION voids a recorded hard cap.
+-- Not used in this migration, so ADD VALUE is safe inside the migration transaction.
+ALTER TYPE "RiskLockEventKind" ADD VALUE 'HARD_CAP_VOIDED';
+
 -- CreateEnum
 CREATE TYPE "CapitalEventKind" AS ENUM ('INITIAL', 'DEPOSIT', 'WITHDRAWAL', 'CORRECTION');
 
@@ -42,6 +46,10 @@ ALTER TABLE "capital_events" ADD CONSTRAINT "capital_events_corrects_event_id_fk
 -- computed (that value applied as the opening deposit before all history), so the
 -- migration changes no lock state. Users with no trades get the row's created_at.
 -- Rows with NULL or non-positive capital get no event (the env fallback still applies).
+--
+-- created_at is the settings row's updated_at (when that capital was last entered), not
+-- CURRENT_TIMESTAMP: a correction may only target an event recorded in the last 24 hours,
+-- and the backfilled opening deposit must not become correctable just because of deploy.
 INSERT INTO "capital_events" ("id", "user_id", "kind", "amount_vnd", "occurred_at", "reason", "created_at")
 SELECT
     'capinit_' || s."id",
@@ -56,6 +64,6 @@ SELECT
         )
     ),
     'Vốn nạp ban đầu, chuyển từ vốn tài khoản trong Cài đặt khi bật sổ nạp/rút vốn (#32).',
-    CURRENT_TIMESTAMP
+    s."updated_at"
 FROM "user_trading_settings" s
 WHERE s."account_equity_vnd" IS NOT NULL AND s."account_equity_vnd" > 0;

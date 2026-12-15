@@ -4,8 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/session";
 import { parsePositiveMoney } from "@/lib/trading-account-risk-config";
-import { describeLockStateChange, netDepositsOf, planCapitalChange } from "@/lib/risk-locks/capital-ledger";
-import { loadRiskLockState } from "@/lib/risk-locks/load-lock-state";
+import {
+  describeLockStateChange,
+  hardCapRecordsVoidedBy,
+  planCapitalChange,
+  type CapitalEventRow,
+} from "@/lib/risk-locks/capital-ledger";
+import { loadRiskLockState, reachedAtOf } from "@/lib/risk-locks/load-lock-state";
 
 /** Optional whole-percent field (e.g. "0.75" = 0.75%) — blank means "use the system default". */
 function optionalPercentField(label: string) {
@@ -46,6 +51,7 @@ const TradingSettingsSchema = z.object({
   liquidityCapPct: optionalPercentField("Trần thanh khoản"),
   capitalChangeMode: z.enum(["FLOW", "CORRECTION"]).catch("FLOW"),
   capitalReason: z.string().max(2000, "Lý do quá dài.").catch(""),
+  capitalCorrectsEventId: z.string().trim().max(200).nullish().catch(null),
   confirmLockChange: z.string().nullish(),
 });
 
@@ -62,6 +68,7 @@ export type TradingSettingsState =
         description: string;
         accountEquityVnd: string;
         capitalChangeMode: "FLOW" | "CORRECTION";
+        capitalCorrectsEventId: string | null;
       };
     }
   | undefined;
@@ -85,6 +92,7 @@ export async function updateTradingSettings(
     liquidityCapPct: formData.get("liquidityCapPct"),
     capitalChangeMode: formData.get("capitalChangeMode") ?? "FLOW",
     capitalReason: formData.get("capitalReason") ?? "",
+    capitalCorrectsEventId: formData.get("capitalCorrectsEventId"),
     confirmLockChange: formData.get("confirmLockChange"),
   });
 
@@ -135,16 +143,35 @@ export async function updateTradingSettings(
     reason: parsed.data.capitalReason,
     now,
     earliestTradeAt,
+    correctsEventId: parsed.data.capitalChangeMode === "CORRECTION" ? parsed.data.capitalCorrectsEventId || null : null,
   });
   if (!plan.ok) return { errors: { [plan.field]: [plan.message] } };
   const capitalEvent = plan.event;
 
-  if (capitalEvent && parsed.data.confirmLockChange !== "1") {
+  if (capitalEvent) {
     const [before, after] = await Promise.all([
       loadRiskLockState(userId, { now }),
       loadRiskLockState(userId, { now, extraCapitalEvents: [capitalEvent] }),
     ]);
-    const description = describeLockStateChange(before, after);
+    // Một sự kiện làm sổ không phát lại được (vốn ≤ 0 tại một mốc, lệnh đóng trước
+    // mốc nạp đầu tiên, lệnh lỗ vượt vốn) sẽ để khoá ở "không tính được" mãi mãi,
+    // vì sổ append-only. Từ chối thẳng, không cho xác nhận. Sổ ĐANG hỏng thì không
+    // chặn ở đây, để một lần đổi vốn còn sửa được nó.
+    if (after.unavailable != null && before.unavailable == null) {
+      const equityNow = before.metrics?.equityVnd;
+      return {
+        errors: {
+          accountEquityVnd: [
+            `Không lưu được: sau thay đổi này sổ vốn không tính được (${after.unavailable}) — khoá rủi ro sẽ đứng ở “không tính được” vĩnh viễn. ` +
+              (equityNow != null
+                ? `Vốn hiện có theo sổ (vốn nạp ròng cộng lãi lỗ đã thực hiện) là ${Math.round(equityNow).toLocaleString("vi-VN")} ₫; lần rút không được bằng hoặc vượt con số đó. `
+                : "") +
+              "Kiểm tra lại số vừa nhập.",
+          ],
+        },
+      };
+    }
+    const description = parsed.data.confirmLockChange === "1" ? null : describeLockStateChange(before, after);
     if (description) {
       return {
         message: "Chưa lưu: thay đổi vốn này đổi trạng thái khoá rủi ro, cần xác nhận.",
@@ -152,19 +179,62 @@ export async function updateTradingSettings(
           description,
           accountEquityVnd: String(formData.get("accountEquityVnd") ?? ""),
           capitalChangeMode: parsed.data.capitalChangeMode,
+          capitalCorrectsEventId: capitalEvent.correctsEventId,
         },
       };
     }
   }
 
-  const expectedNet = netDepositsOf(events);
+  const expectedIds = events.map((e) => e.id).sort().join(",");
   try {
     await prisma.$transaction(async (tx) => {
       if (capitalEvent) {
-        // Kiểm tra lạc quan: sổ phải còn đúng như lúc tính phần chênh.
-        const rows = await tx.capitalEvent.findMany({ where: { userId }, select: { amountVnd: true } });
-        if (rows.length !== events.length || Math.round(netDepositsOf(rows)) !== Math.round(expectedNet)) throw new LedgerMovedError();
-        await tx.capitalEvent.create({ data: { userId, ...capitalEvent } });
+        // Khoá theo người dùng cho tới hết giao dịch: hai lần lưu đồng thời ở READ
+        // COMMITTED đều có thể đọc sổ cũ rồi cùng ghi. Với khoá này, lần sau chờ lần
+        // trước commit rồi mới đọc lại sổ, và thấy nó đã đổi.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        const rows: CapitalEventRow[] = await tx.capitalEvent.findMany({
+          where: { userId },
+          select: {
+            id: true,
+            kind: true,
+            amountVnd: true,
+            occurredAt: true,
+            reason: true,
+            correctsEventId: true,
+            createdAt: true,
+          },
+        });
+        if (rows.map((r) => r.id).sort().join(",") !== expectedIds) throw new LedgerMovedError();
+        const created: CapitalEventRow = await tx.capitalEvent.create({ data: { userId, ...capitalEvent } });
+
+        // Bản sửa làm mất cơ sở một mốc trần cứng đã ghi: để lại dấu vết kiểm toán.
+        if (created.kind === "CORRECTION") {
+          const records = (
+            await tx.riskLockEvent.findMany({
+              where: { userId, kind: "HARD_CAP_REACHED" },
+              select: { id: true, createdAt: true, detail: true },
+            })
+          ).map((r) => ({ id: r.id, createdAt: r.createdAt, reachedAt: reachedAtOf(r) }));
+          for (const r of hardCapRecordsVoidedBy(records, rows, created)) {
+            await tx.riskLockEvent.create({
+              data: {
+                userId,
+                kind: "HARD_CAP_VOIDED",
+                reason:
+                  `Mốc trần cứng ${r.id} (chạm lúc ${r.reachedAt.toISOString()}) mất cơ sở: bản sửa nhập nhầm ${created.id} ` +
+                  `sửa lần nhập vốn ${created.correctsEventId} có hiệu lực trước lúc chạm trần. Lý do sửa: ${created.reason}`,
+                detail: {
+                  hardCapEventId: r.id,
+                  reachedAt: r.reachedAt.toISOString(),
+                  correctionId: created.id,
+                  correctsEventId: created.correctsEventId,
+                  correctionAmountVnd: created.amountVnd,
+                },
+              },
+            });
+          }
+        }
       }
       await tx.userTradingSettings.upsert({
         where: { userId },

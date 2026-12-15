@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeRiskDb } from "@/lib/risk-locks/fake-risk-db.test-helper";
 
@@ -301,5 +303,137 @@ describe("confirmation before an equity change that changes lock state", () => {
     expect(r?.needsConfirmation?.description).toMatch(/hiện tại là “Tạo lệnh tiền thật đang mở”, sau khi lưu sẽ là “Trần lỗ cứng/);
     expect(db.capitalEvent.rows).toHaveLength(1);
     expect(db.userTradingSettings.rows[0]).toMatchObject({ accountEquityVnd: 500_000_000 });
+  });
+});
+
+describe("review follow-ups (#32)", () => {
+  const voidRows = () => db.riskLockEvent.rows.filter((r) => r.kind === "HARD_CAP_VOIDED");
+
+  it("a withdrawal that would take replayed equity to ≤ 0 is refused outright, even with the confirmation flag", async () => {
+    await openTrade("aaa", T0 - 72 * HOUR);
+    at(T0 - 72 * HOUR);
+    await saveConfirmed("100000000");
+    // 20 → 16: −4 × 10.000 = −40 tr ₫ on 100M — equity 60M.
+    at(T0);
+    await close("aaa", "16");
+    const before = await loadRiskLockState(USER);
+    expect(before.unavailable).toBeNull();
+
+    at(T0 + HOUR);
+    for (const extra of [{}, { confirmLockChange: "1" }] as Record<string, string>[]) {
+      const r = await updateTradingSettings(undefined, settingsForm("30000000", extra));
+      expect(r?.success).toBeUndefined();
+      expect(r?.needsConfirmation).toBeUndefined();
+      expect(r?.errors?.accountEquityVnd?.[0]).toMatch(/Không lưu được[\s\S]*không tính được[\s\S]*60\.000\.000 ₫/);
+    }
+    expect(db.capitalEvent.rows).toHaveLength(1);
+    expect(db.userTradingSettings.rows[0]).toMatchObject({ accountEquityVnd: 100_000_000 });
+    expect((await loadRiskLockState(USER)).status).toBe(before.status);
+  });
+
+  it("a correction cannot push a recent deposit UP to void a real hard cap; toward zero is allowed but the replay keeps the cap", async () => {
+    await openTrade("aaa", T0 - 72 * HOUR);
+    at(T0 - 72 * HOUR);
+    await saveConfirmed("100000000");
+    at(T0);
+    expect((await updateTradingSettings(undefined, settingsForm("110000000")))?.success).toBe(true); // deposit 10M
+    // 20 → 18,3: −1,7 × 10.000 = −17 tr ₫ on 110M = −15,45%.
+    at(T0 + HOUR);
+    await close("aaa", "18.3");
+    expect(hardCapRows()).toHaveLength(1);
+
+    at(T0 + 2 * HOUR);
+    const up = await updateTradingSettings(
+      undefined,
+      settingsForm("1010000000", { capitalChangeMode: "CORRECTION", capitalReason: "nạp thật là 910 triệu", confirmLockChange: "1" })
+    );
+    expect(up?.errors?.accountEquityVnd?.[0]).toMatch(/về phía 0/);
+    expect(db.capitalEvent.rows).toHaveLength(2);
+    expect(voidRows()).toHaveLength(0);
+    expect((await loadRiskLockState(USER)).status).toBe("HARD_CAP");
+
+    // Correcting the deposit to zero is allowed (toward zero). It voids the recorded
+    // cap — audited — but the replay still reaches it (−17M on 100M), so it stays.
+    const down = await saveConfirmed("100000000", { capitalChangeMode: "CORRECTION", capitalReason: "không nạp lần đó" });
+    expect(down.final?.success).toBe(true);
+    expect(voidRows()).toHaveLength(1);
+    expect((await loadRiskLockState(USER)).status).toBe("HARD_CAP");
+    expect((await guardRealMoneyTradeCreation(USER)).ok).toBe(false);
+    expect(hardCapRows()).toHaveLength(2); // re-recorded by the next user action
+  });
+
+  it("495M → typo 30M → −4.5M hard cap → re-entered 495M as a deposit → correcting the typo withdrawal later still clears it", async () => {
+    await openTrade("hhv", T0 - 48 * HOUR);
+    at(T0 - 48 * HOUR);
+    await saveConfirmed("495000000");
+    at(T0);
+    await updateTradingSettings(undefined, settingsForm("30000000")); // typo, recorded as a withdrawal
+    const typo = db.capitalEvent.rows.at(-1)!;
+    expect(typo).toMatchObject({ kind: "WITHDRAWAL", amountVnd: -465_000_000 });
+    at(T0 + HOUR);
+    await close("hhv", "19.55"); // −4,5M on 30M: −15%
+    expect(hardCapRows()).toHaveLength(1);
+
+    // Re-entering the right value in FLOW mode records a deposit; the cap remains.
+    at(T0 + 2 * HOUR);
+    expect((await updateTradingSettings(undefined, settingsForm("495000000")))?.success).toBe(true);
+    const redo = db.capitalEvent.rows.at(-1)!;
+    expect(redo).toMatchObject({ kind: "DEPOSIT", amountVnd: 465_000_000 });
+    expect((await loadRiskLockState(USER)).status).toBe("HARD_CAP");
+
+    // The typo is no longer the latest entry, but it is still within 24h: correct it to zero.
+    at(T0 + 3 * HOUR);
+    const fix = await saveConfirmed("960000000", {
+      capitalChangeMode: "CORRECTION",
+      capitalCorrectsEventId: String(typo.id),
+      capitalReason: "Gõ thiếu số: không có lần rút nào.",
+    });
+    expect(fix.first?.needsConfirmation?.capitalCorrectsEventId).toBe(typo.id);
+    expect(fix.final?.success).toBe(true);
+    const correction = db.capitalEvent.rows.at(-1)!;
+    expect(correction).toMatchObject({ kind: "CORRECTION", amountVnd: 465_000_000, occurredAt: new Date(T0), correctsEventId: typo.id });
+    expect((await loadRiskLockState(USER)).status).toBe("OPEN");
+    expect(await guardRealMoneyTradeCreation(USER)).toEqual({ ok: true });
+    expect(voidRows()).toHaveLength(1);
+    expect(voidRows()[0]).toMatchObject({
+      detail: expect.objectContaining({ hardCapEventId: hardCapRows()[0].id, correctionId: correction.id, correctsEventId: typo.id }),
+    });
+    expect(String(voidRows()[0].reason)).toContain(String(correction.id));
+
+    // Then the duplicate deposit, also within 24h, is corrected to zero: net back to 495M, still open.
+    at(T0 + 4 * HOUR);
+    const fix2 = await saveConfirmed("495000000", {
+      capitalChangeMode: "CORRECTION",
+      capitalCorrectsEventId: String(redo.id),
+      capitalReason: "Lần nạp đó chỉ là nhập lại số đúng.",
+    });
+    expect(fix2.final?.success).toBe(true);
+    const s = await loadRiskLockState(USER);
+    expect(s.status).toBe("OPEN");
+    expect(s.metrics?.equityVnd).toBe(490_500_000);
+  });
+
+  it("takes a per-user advisory lock inside the transaction before re-reading the ledger", async () => {
+    at(T0);
+    await saveConfirmed("500000000");
+    const raw = vi.spyOn(db, "$executeRaw");
+    const read = vi.spyOn(db.capitalEvent, "findMany");
+    at(T0 + 48 * HOUR);
+    expect((await updateTradingSettings(undefined, settingsForm("600000000")))?.success).toBe(true);
+    expect(db.rawCalls.at(-1)).toEqual({ sql: expect.stringContaining("pg_advisory_xact_lock(hashtext("), values: [USER] });
+    const lockOrder = raw.mock.invocationCallOrder[0];
+    expect(read.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(lockOrder);
+    raw.mockRestore();
+    read.mockRestore();
+  });
+
+  it("the migration backfills INITIAL with created_at = the settings row's updated_at, not deploy time", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "prisma/migrations/20261215090000_add_capital_events/migration.sql"),
+      "utf8"
+    );
+    const insert = sql.slice(sql.indexOf('INSERT INTO "capital_events"'));
+    expect(insert).toContain('s."updated_at"');
+    expect(insert).not.toContain("CURRENT_TIMESTAMP");
   });
 });
