@@ -1556,3 +1556,46 @@ model LabTelemetryEvent {
   @@index([eventType, createdAt(sort: Desc)])
   @@map("lab_telemetry_events")
 }
+
+/// Who wrote a session commentary (#31). Lower-case on purpose: the issue and
+/// the UI speak of "ai" / "algorithm".
+enum SessionCommentarySource {
+  ai
+  algorithm
+}
+
+/// Nhận định phiên (#31): one per trading session. Written only by the cron
+/// path (`src/lib/commentary/run-session-commentary.ts`); pages only read it.
+/// Never written from invalid or stale input, so a bad run cannot overwrite a good row.
+model SessionCommentary {
+  sessionDate    DateTime                @id @map("session_date") @db.Date
+  text           String
+  source         SessionCommentarySource
+  generatedAt    DateTime                @default(now()) @map("generated_at")
+  model          String?
+  inputTokens    Int?                    @map("input_tokens")
+  outputTokens   Int?                    @map("output_tokens")
+  fallbackReason String?                 @map("fallback_reason")
+  /// The sanitized numeric input the text was written from (audit trail).
+  inputJson      Json                    @map("input_json")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  @@map("session_commentaries")
+}
+
+/// One row per HTTP attempt against the Claude API for session commentary (#31).
+/// `CLAUDE_DAILY_CALL_BUDGET` counts these per Vietnam calendar day.
+model SessionCommentaryAiCall {
+  id           String   @id @default(cuid())
+  sessionDate  DateTime @map("session_date") @db.Date
+  calledAt     DateTime @default(now()) @map("called_at")
+  model        String
+  outcome      String
+  httpStatus   Int?     @map("http_status")
+  requestId    String?  @map("request_id")
+  inputTokens  Int?     @map("input_tokens")
+  outputTokens Int?     @map("output_tokens")
+
+  @@index([calledAt])
+  @@map("session_commentary_ai_calls")
+}

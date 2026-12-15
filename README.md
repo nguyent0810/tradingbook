@@ -82,6 +82,28 @@ The **tradability** layer (`src/lib/scanner/`) compares each stock’s latest da
 
 Run unit tests: `npm test` (Vitest).
 
+## Session commentary (Nhận định phiên, #31) — optional Claude API
+
+The Today screen shows one short paragraph describing the latest session. It is written once per session by the **last step of `/api/cron/daily-scan`** (after the scan, so the data is in place). A failure in this step never fails the scan. To run it on its own, call `GET /api/cron/session-commentary` with `Authorization: Bearer <CRON_SECRET>` (not scheduled in `vercel.json`).
+
+- **No key set (default):** the rule-based provider writes the text (`source = algorithm`). Nothing else to configure.
+- **Key set:** the Claude API writes it (`source = ai`). On any failure (bad key, no credit, timeout, refusal, cut-off output, or text that fails `BANNED_IMPERATIVE_PATTERNS`) the job falls back to the rule-based text and logs the reason.
+- The UI always shows the source ("Nhận định AI" / "Nhận định tự động") and "Chưa kiểm chứng". With no row it shows "Chưa có nhận định".
+- Invalid, stale (stalled-import flag) or weekend data: no call and no write, so the previous row is kept.
+- A session that already has an AI row is never sent to the API again. Each HTTP attempt is logged in `session_commentary_ai_calls` and counts against the daily budget.
+
+Server-side env vars (Vercel → Project → Settings → Environment Variables; never `NEXT_PUBLIC_*`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | unset | Turns AI commentary on. Unset = rule-based only. Never logged. |
+| `CLAUDE_MODEL` | `claude-opus-5-5` | Model id. `claude-sonnet-5-5` or `claude-haiku-5-5` cost less. |
+| `CLAUDE_DAILY_CALL_BUDGET` | `5` | Most API attempts per Vietnam calendar day, retries included. `0` turns AI calls off. |
+| `CLAUDE_MAX_TOKENS` | `800` | `max_tokens` per request. |
+| `CLAUDE_TIMEOUT_MS` | `60000` | Per-request timeout in milliseconds. |
+
+Retries: at most 2, with backoff, and only for HTTP 429/500/529. 400/401/403 and credit errors fall back at once.
+
 ## Local UI verification (`/setups`)
 
 Do **not** mark `/setups` manual QA as **pass** until all of the following are done (after optional demo seed: `npx tsx scripts/seed-demo-setup-candidate.ts`):
