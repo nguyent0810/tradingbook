@@ -8,7 +8,8 @@ import { RISK_LOCK_THRESHOLDS as T, VN_UTC_OFFSET_MS } from "./thresholds";
  * hồ. Không tính được thì KHOÁ kèm lý do (fail closed), không bao giờ mở.
  *
  * Cách tính: phát lại theo thứ tự thời gian mọi lệnh đóng và mọi review.
- * - Vốn = vốn nạp ròng + tổng lãi lỗ ròng (sau phí) của lệnh đã đóng.
+ * - Vốn tại t = tổng nạp/rút trong sổ vốn có mốc ≤ t + tổng lãi lỗ ròng (sau phí)
+ *   của lệnh đóng tới t (#32). Nạp/rút giữ nguyên drawdown và lỗ tuần tính theo %.
  * - Đỉnh vốn = vốn lớn nhất từng đạt, ghi tại mốc nạp ban đầu và mỗi lần đóng lệnh.
  * - Lỗ tuần = lãi lỗ của lệnh đóng trong tuần (thứ Hai–Chủ nhật, giờ VN) / vốn
  *   cuối tuần trước (tuần đầu: vốn nạp).
@@ -43,10 +44,25 @@ export type KillSwitchEventInput = {
   reason: string | null;
 };
 
+/** Một dòng tiền của sổ nạp/rút vốn (#32): số tiền có dấu, áp vào vốn tại `occurredAt`. */
+export type CapitalFlowInput = {
+  occurredAt: Date;
+  /** Đồng, có dấu: dương = nạp, âm = rút. */
+  amountVnd: number;
+};
+
 export type RiskLockInput = {
   now: Date;
-  /** Vốn nạp ròng (đồng). null = chưa có — không tính được vốn. */
-  netDepositsVnd: number | null;
+  /**
+   * Sổ nạp/rút vốn (#32, ADR 0006). Khi có, đây là nguồn vốn nạp duy nhất: mỗi
+   * dòng áp vào vốn tại đúng thời điểm của nó, không co giãn lịch sử.
+   */
+  capitalEvents?: readonly CapitalFlowInput[];
+  /**
+   * Dạng rút gọn cũ: một khoản nạp duy nhất áp trước mọi lịch sử. Chỉ dùng khi
+   * không có `capitalEvents` (biến môi trường dự phòng, test). null = chưa có vốn.
+   */
+  netDepositsVnd?: number | null;
   closedTrades: readonly ClosedTradeInput[];
   reviews: readonly HaltReviewInput[];
   killSwitchEvents: readonly KillSwitchEventInput[];
@@ -208,6 +224,9 @@ function resolveKillSwitch(events: readonly KillSwitchEventInput[]): RiskLockSta
 /** Mở đầu lý do fail closed khi một lệnh lãi/lỗ vượt 100% vốn trước nó. */
 export const ANOMALOUS_TRADE_REASON_PREFIX = "dữ liệu lệnh bất thường (đơn vị?)";
 
+/** Dòng nạp/rút làm vốn không dương: dữ liệu sổ sai, khoá kèm lý do. */
+class FlowError extends Error {}
+
 export function computeRiskLockState(input: RiskLockInput): RiskLockState {
   let killSwitch: RiskLockState["killSwitch"];
   try {
@@ -220,6 +239,7 @@ export function computeRiskLockState(input: RiskLockInput): RiskLockState {
   try {
     return computeInner(input, killSwitch);
   } catch (e) {
+    if (e instanceof FlowError) return unavailableState(e.message, killSwitch, input.hardCapRecordedAt);
     return unavailableState(`lỗi khi tính (${String(e)}).`, killSwitch, input.hardCapRecordedAt);
   }
 }
@@ -228,9 +248,40 @@ export function computeRiskLockState(input: RiskLockInput): RiskLockState {
 export const MISSING_CAPITAL_REASON =
   "chưa có vốn tài khoản học phí trong Cài đặt (F5) — thiếu vốn nạp để đo drawdown và lỗ tuần.";
 
+/**
+ * Gom sổ nạp/rút thành các dòng tiền theo thời điểm (cùng mốc thì cộng gộp — một
+ * bản sửa nhập nhầm mang đúng mốc của sự kiện nó sửa nên triệt tiêu tại chỗ).
+ * null = sổ có dòng hỏng.
+ */
+function normalizeFlows(input: RiskLockInput): { atMs: number; amount: number }[] | null {
+  if (input.capitalEvents == null) {
+    const d = input.netDepositsVnd;
+    if (d == null) return [];
+    if (!Number.isFinite(d)) return null;
+    return [{ atMs: Number.NEGATIVE_INFINITY, amount: Math.round(d) }];
+  }
+  const byAt = new Map<number, number>();
+  for (const e of input.capitalEvents) {
+    if (!validDate(e.occurredAt) || !Number.isFinite(e.amountVnd)) return null;
+    const at = e.occurredAt.getTime();
+    byAt.set(at, (byAt.get(at) ?? 0) + e.amountVnd);
+  }
+  return [...byAt.entries()]
+    .map(([atMs, amount]) => ({ atMs, amount: Math.round(amount) }))
+    .filter((f) => f.amount !== 0)
+    .sort((a, b) => a.atMs - b.atMs);
+}
+
 function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitch"]): RiskLockState {
-  const deposits = input.netDepositsVnd;
-  if (deposits == null || !Number.isFinite(deposits) || deposits <= 0) {
+  const flows = normalizeFlows(input);
+  if (flows == null) {
+    return unavailableState(
+      "sổ nạp/rút vốn có dòng thiếu thời điểm hoặc số tiền.",
+      killSwitch,
+      input.hardCapRecordedAt
+    );
+  }
+  if (flows.length === 0 || flows[0].amount <= 0) {
     return unavailableState(
       MISSING_CAPITAL_REASON,
       killSwitch,
@@ -254,8 +305,8 @@ function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitc
     );
   }
 
-  // Làm tròn về đồng: các phép so ngưỡng dưới đây là số nguyên, chính xác tại ngưỡng.
-  const D = Math.round(deposits);
+  // Làm tròn về đồng: các phép so ngưỡng dưới đây là số nguyên, chính xác tại ngưỡng
+  // (đỉnh vốn chỉ thành số lẻ khi có nạp/rút sau mốc đầu, xem `applyFlow`).
   const trades = input.closedTrades
     .map((t) => ({ ...t, closedAt: t.closedAt as Date, pnl: Math.round(t.realizedPnlVnd as number) }))
     .sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -264,11 +315,42 @@ function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitc
     .slice()
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
-  let equity = D;
-  let peak = D;
+  let equity = 0;
+  let peak = 0;
   let weekStartMs: number | null = null;
-  let weekBase = D;
+  let weekBase = 0;
   let weekPnl = 0;
+  let fi = 0;
+
+  /**
+   * Nạp/rút điều chỉnh vốn TỪ thời điểm của nó trở đi và không phải lãi lỗ (ADR
+   * 0005, ADR 0006). Đỉnh vốn, vốn đầu tuần và lãi lỗ tuần được nhân cùng hệ số
+   * vốn sau / vốn trước, nên drawdown và lỗ tuần tính theo % KHÔNG đổi tại mốc
+   * nạp/rút: nạp thêm không xoá được drawdown đã có, rút ra không tạo drawdown.
+   * Khoá đã chạm trước mốc đó giữ nguyên vì phát lại không bao giờ quay lại.
+   */
+  const applyFlow = (f: { atMs: number; amount: number }) => {
+    const before = equity;
+    const after = equity + f.amount;
+    if (!(after > 0)) {
+      const when = Number.isFinite(f.atMs) ? ` lúc ${vnDate(new Date(f.atMs))}` : "";
+      throw new FlowError(`vốn sau dòng nạp/rút${when} (${vnd(f.amount)}) không dương (${vnd(after)}).`);
+    }
+    if (before <= 0) {
+      peak = after;
+    } else {
+      const k = after / before;
+      peak *= k;
+      if (weekStartMs != null && Number.isFinite(f.atMs) && vnWeekStart(new Date(f.atMs)).getTime() === weekStartMs) {
+        weekBase *= k;
+        weekPnl *= k;
+      }
+    }
+    equity = after;
+  };
+  const applyFlowsUpTo = (ms: number) => {
+    while (fi < flows.length && flows[fi].atMs <= ms) applyFlow(flows[fi++]);
+  };
   let countersSince: Date | null = null;
   /** Lệnh đóng sau mốc đếm, theo thứ tự — cho chuỗi thua và cửa sổ 10 lệnh. */
   let counted: { pnl: number; discipline: string | null }[] = [];
@@ -303,6 +385,16 @@ function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitc
     // Review ghi trước thời điểm lệnh này đóng thì áp trước nó.
     while (ri < reviews.length && reviews[ri].createdAt.getTime() < t.closedAt.getTime()) {
       tryReview(reviews[ri++]);
+    }
+    // Nạp/rút có mốc tới (và đúng) lúc lệnh đóng thì áp trước lệnh.
+    applyFlowsUpTo(t.closedAt.getTime());
+
+    if (equity <= 0) {
+      return unavailableState(
+        `lệnh ${t.symbol} đóng lúc ${vnDate(t.closedAt)}, trước mốc nạp vốn đầu tiên trong sổ nạp/rút vốn.`,
+        killSwitch,
+        input.hardCapRecordedAt
+      );
     }
 
     // Kiểm tra hợp lý: một lệnh lãi/lỗ quá 100% vốn trước nó gần như chắc là sai
@@ -360,6 +452,7 @@ function computeInner(input: RiskLockInput, killSwitch: RiskLockState["killSwitc
     }
   }
   while (ri < reviews.length) tryReview(reviews[ri++]);
+  applyFlowsUpTo(Number.POSITIVE_INFINITY);
 
   // Số liệu tại `now`: sang tuần mới thì lỗ tuần về 0 trên vốn hiện tại.
   const nowWeek = vnWeekStart(input.now).getTime();

@@ -30,7 +30,7 @@ function Chevron() {
 
 function Signed({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: valueToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value, 2) }}>
       {fmtPctSigned(value)}
     </span>
   );

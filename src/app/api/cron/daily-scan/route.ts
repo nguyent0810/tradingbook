@@ -9,6 +9,10 @@ import {
   refreshRsNearMissSnapshot,
   type RefreshRsNearMissSnapshotResult,
 } from "@/lib/scanner/gate2/rs-near-miss-snapshot";
+import {
+  runSessionCommentaryFromEnv,
+  type CommentaryRunResult,
+} from "@/lib/commentary/run-session-commentary";
 
 function logNearMissSnapshot(r: RefreshRsNearMissSnapshotResult): void {
   if (r.written) {
@@ -20,6 +24,32 @@ function logNearMissSnapshot(r: RefreshRsNearMissSnapshotResult): void {
 
 /** Vercel / Node ceiling — scanner loops DB-heavy symbols (requires Hobby limits awareness). */
 export const maxDuration = 300;
+
+/** Commentary must finish this long before `maxDuration`, so it never times the scan out. */
+const COMMENTARY_HEADROOM_MS = 20_000;
+
+/**
+ * Final, failure-isolated step (#31): Nhận định phiên for the session the scan
+ * just covered. Runs after the scan so the data is there; it is idempotent
+ * (dedupe per session) so the backup cron run is harmless. It cannot fail the
+ * scan: the runner never throws and this wrapper catches anything else.
+ */
+async function runCommentaryStep(started: number): Promise<CommentaryRunResult> {
+  const deadlineMs = started + maxDuration * 1000 - COMMENTARY_HEADROOM_MS;
+  // The DB reads and the write also take time: leave them out entirely when the
+  // scan has already used the function's budget.
+  if (Date.now() > deadlineMs - 10_000) {
+    return { status: "skipped", reason: "deadline", sessionDate: null };
+  }
+  try {
+    const result = await runSessionCommentaryFromEnv(prisma, { deadlineMs });
+    console.info("[cron daily-scan] session commentary", result);
+    return result;
+  } catch (e) {
+    console.error("[cron daily-scan] session commentary step failed (scan unaffected)", String(e));
+    return { status: "error", error: String(e) };
+  }
+}
 
 /**
  * GET — invoked by Vercel Cron (backup) or GitHub Actions after bar import.
@@ -84,6 +114,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       logNearMissSnapshot(nearMissSnapshot);
       if (nearMissSnapshot.written) revalidateTag("daily-scan", { expire: 0 });
     }
+    const commentary = await runCommentaryStep(started);
     console.info("[cron daily-scan] skipped", {
       ...result.summaryJson,
       nearMissSnapshot: nearMissSnapshot === "present" ? "present" : nearMissSnapshot.written,
@@ -91,7 +122,13 @@ export async function GET(request: Request): Promise<NextResponse> {
       databaseUrlHint: dbHint,
     });
     return NextResponse.json(
-      { ok: true, kind: result.kind, databaseUrlHint: dbHint, ...result.summaryJson },
+      {
+        ok: true,
+        kind: result.kind,
+        databaseUrlHint: dbHint,
+        ...result.summaryJson,
+        commentary: commentary.status,
+      },
       { status: 200 }
     );
   }
@@ -110,6 +147,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       ? result.summaryJson
       : {};
 
+  const commentary = await runCommentaryStep(started);
+
   console.info("[cron daily-scan] completed", {
     kind: result.kind,
     scanRunId: summary.scanRunId,
@@ -127,6 +166,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       kind: result.kind,
       databaseUrlHint: dbHint,
       ...summary,
+      commentary: commentary.status,
     },
     { status: 200 }
   );

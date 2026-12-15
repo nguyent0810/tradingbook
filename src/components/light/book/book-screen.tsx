@@ -73,9 +73,9 @@ function Chevron() {
   );
 }
 
-function Tone({ value, children }: { value: number | null; children: React.ReactNode }) {
+function Tone({ value, digits, children }: { value: number | null; digits?: number; children: React.ReactNode }) {
   return (
-    <span className="lt-num" style={{ color: valueToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value, digits) }}>
       {children}
     </span>
   );
@@ -315,7 +315,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookSc
                 },
                 { k: "Chốt lời", v: fmtNum(position.takeProfit, 2) },
                 { k: "Lãi/lỗ chưa thực hiện", v: <Tone value={position.unrealizedVnd}>{fmtVndCompactSigned(position.unrealizedVnd)}</Tone> },
-                { k: "Theo %", v: <Tone value={position.unrealizedPct}>{fmtPctSigned(position.unrealizedPct)}</Tone> },
+                { k: "Theo %", v: <Tone value={position.unrealizedPct} digits={2}>{fmtPctSigned(position.unrealizedPct)}</Tone> },
                 { k: "Bội số R", v: <Tone value={position.rMultiple}>{fmtR(position.rMultiple)}</Tone> },
                 {
                   k: "Sức khoẻ",

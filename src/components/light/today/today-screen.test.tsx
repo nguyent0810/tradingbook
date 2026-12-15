@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { F1ViewModel } from "@/lib/dashboard/terminal/f1-view-model";
 import { TodayScreen } from "./today-screen";
+import { toSessionCommentaryView } from "@/lib/commentary/commentary-view";
 
 const MODEL: F1ViewModel = {
   verdict: {
@@ -150,7 +151,7 @@ describe("TodayScreen — bảng danh mục theo dõi (màn rộng)", () => {
     const html = render(MODEL);
     expect(html).toContain('data-testid="watch-table"');
     for (const label of ["Mã", "Giá", "RS20", "Trạng thái"]) {
-      expect(html).toMatch(new RegExp(`<th scope="col"[^>]*aria-sort="none"[^>]*><button type="button" class="lt-wtable__sort">${label}`));
+      expect(html).toMatch(new RegExp(`<th scope="col"[^>]*aria-sort="none"[^>]*><button type="button" class="lt-sort-btn">${label}`));
     }
     // Danh sách di động vẫn còn, CSS chọn cái nào hiện theo bề rộng.
     expect(html).toContain("lt-watch-list");
@@ -185,5 +186,39 @@ describe("TodayScreen — thẻ rỗng và cột vô nghĩa", () => {
   it("có khoảng cách thì vẫn hiện cột cách vùng", () => {
     const html = render(MODEL);
     expect(html).toContain("cách vùng");
+  });
+});
+
+describe("TodayScreen — nhận định phiên (#31)", () => {
+  const card = (html: string) => {
+    const start = html.indexOf('data-testid="session-commentary"');
+    return html.slice(start, html.indexOf("</section>", start));
+  };
+
+  it("không có bản ghi thì hiện “Chưa có nhận định”, không để trống", () => {
+    const html = renderToStaticMarkup(<TodayScreen model={MODEL} stale={null} loadError={null} />);
+    expect(card(html)).toContain("Chưa có nhận định");
+  });
+
+  it.each([
+    ["ai", "Nhận định AI"],
+    ["algorithm", "Nhận định tự động"],
+  ] as const)("nguồn %s: nhãn nguồn và “Chưa kiểm chứng” luôn đi kèm", (source, label) => {
+    const commentary = toSessionCommentaryView({
+      sessionDate: new Date("2026-12-14T00:00:00.000Z"),
+      text: "VN-Index tăng 0,83%.",
+      source,
+    });
+    const html = card(
+      renderToStaticMarkup(
+        <TodayScreen model={MODEL} stale={null} loadError={null} commentary={commentary} />
+      )
+    );
+    expect(html).toContain(label);
+    expect(html).toContain("Chưa kiểm chứng");
+    expect(html).toContain("VN-Index tăng 0,83%.");
+    expect(html).toContain("Phiên 14/12/2026");
+    // Nhãn trung tính, không tô màu cảnh báo (PLAYBOOK §9b).
+    expect(html).not.toContain("lt-pill--warn");
   });
 });

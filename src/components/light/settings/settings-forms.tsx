@@ -12,9 +12,10 @@ import {
   type ProfileState,
 } from "@/app/actions/profile";
 import { Drawer } from "@/components/light/drawer";
-import { fmtNum, fmtPct, fmtVndCompact } from "@/lib/format/vn";
+import { fmtNum, fmtPct, fmtSessionStamp, fmtVnd, fmtVndCompact } from "@/lib/format/vn";
 import { POSITION_SIZING_DEFAULTS, computePositionSizing } from "@/lib/position-sizing";
 import { parseSettingsField, parseSettingsPositive } from "@/lib/settings/parse-settings-field";
+import { correctablesReversedBy, correctionBounds } from "@/lib/risk-locks/capital-ledger";
 
 /**
  * Bản nhẹ của các form Cài đặt (thay `settings/terminal/f5-forms.tsx`).
@@ -55,8 +56,34 @@ function Feedback({ state }: { state: TradingSettingsState | ProfileState }) {
   );
 }
 
+/** Một lần nhập vốn còn sửa được như nhập nhầm (ghi trong 24 giờ qua). */
+export type CorrectableCapitalSummary = {
+  id: string;
+  kind: "INITIAL" | "DEPOSIT" | "WITHDRAWAL" | "CORRECTION";
+  /** Số gốc lúc ghi. */
+  amountVnd: number;
+  /** Số sau các bản sửa đã ghi. */
+  effectiveAmountVnd: number;
+  recordedAt: string;
+  deadline: string;
+};
+
+/** Sổ nạp/rút vốn (#32) như màn Cài đặt cần: có sổ chưa, và những lần nhập nào còn sửa được (mới nhất trước). */
+export type CapitalLedgerSummary = {
+  hasLedger: boolean;
+  correctables: CorrectableCapitalSummary[];
+};
+
+const CAPITAL_KIND_LABEL: Record<CorrectableCapitalSummary["kind"], string> = {
+  INITIAL: "vốn nạp ban đầu",
+  DEPOSIT: "lần nạp",
+  WITHDRAWAL: "lần rút",
+  CORRECTION: "bản sửa",
+};
+
 export function TradingParamsCard({
   initial,
+  capital = { hasLedger: false, correctables: [] },
 }: {
   initial: {
     accountEquityVnd: number | null;
@@ -64,6 +91,7 @@ export function TradingParamsCard({
     maxPositionPct: number | null;
     liquidityCapPct: number | null;
   };
+  capital?: CapitalLedgerSummary;
 }) {
   const [state, formAction, pending] = useActionState<TradingSettingsState, FormData>(
     updateTradingSettings,
@@ -78,12 +106,44 @@ export function TradingParamsCard({
     liquidityCapPct: asPct(initial.liquidityCapPct),
   };
   const [values, setValues] = useState(initialValues);
+  const [capitalMode, setCapitalMode] = useState<"FLOW" | "CORRECTION">("FLOW");
+  const [capitalReason, setCapitalReason] = useState("");
+  const [capitalTargetId, setCapitalTargetId] = useState<string | null>(null);
 
   // Cùng bộ phân tích với server: dấu chấm là thập phân, dấu phẩy là phân cách nghìn.
   const equity = parseSettingsPositive(values.accountEquityVnd);
   const riskPct = parseSettingsField(values.riskPerTradePct) ?? FALLBACK.riskPerTradePct;
   const maxTradePct = parseSettingsField(values.maxPositionPct) ?? FALLBACK.maxPositionPct;
   const liquidityPct = parseSettingsField(values.liquidityCapPct) ?? FALLBACK.liquidityCapPct;
+
+  const initialEquity = initial.accountEquityVnd;
+  const equityDelta =
+    equity != null && initialEquity != null && capital.hasLedger ? Math.round(equity - initialEquity) : null;
+  const equityChanged = equityDelta != null && equityDelta !== 0;
+  const correctables = capital.correctables;
+  const mode = correctables.length > 0 ? capitalMode : "FLOW";
+  const target = correctables.find((c) => c.id === capitalTargetId) ?? correctables[0] ?? null;
+  const targetId = mode === "CORRECTION" && target ? target.id : null;
+  // Đổi vốn ngược chiều một lần nhập còn sửa được: nhiều khả năng là sửa gõ nhầm.
+  const reversed =
+    equityDelta != null ? correctablesReversedBy(correctables, equityDelta).map((i) => correctables[i]) : [];
+  // Khoảng vốn nạp ròng mà một bản sửa của `target` được phép đưa tới (về phía 0).
+  const targetRange =
+    target && initialEquity != null
+      ? (() => {
+          const { min, max } = correctionBounds(target.amountVnd);
+          const others = initialEquity - target.effectiveAmountVnd;
+          return { lo: others + min, hi: others + max };
+        })()
+      : null;
+  // Xác nhận của server chỉ còn hiệu lực khi người dùng gửi lại ĐÚNG giá trị đó.
+  const confirmation =
+    state?.needsConfirmation &&
+    state.needsConfirmation.accountEquityVnd === values.accountEquityVnd &&
+    state.needsConfirmation.capitalChangeMode === mode &&
+    (mode === "FLOW" || state.needsConfirmation.capitalCorrectsEventId === targetId)
+      ? state.needsConfirmation
+      : null;
 
   const sizing =
     equity != null && equity > 0
@@ -105,7 +165,9 @@ export function TradingParamsCard({
     {
       name: "accountEquityVnd",
       label: "Vốn tài khoản",
-      note: "Cơ sở tính khối lượng và % NAV. Bắt buộc. Nhập số thuần, ví dụ 1200000000.",
+      note:
+        "Vốn nạp ròng của tài khoản học phí, cơ sở tính khối lượng và % NAV. Bắt buộc. Nhập số thuần, ví dụ 1200000000. " +
+        "Mỗi lần đổi được ghi vào sổ nạp/rút vốn có ngày, không ghi đè lịch sử.",
       unit: "₫",
     },
     {
@@ -162,6 +224,107 @@ export function TradingParamsCard({
           </div>
         ))}
 
+        {equityChanged ? (
+          <fieldset className="lt-st-preview" data-testid="capital-change">
+            <legend className="lt-st-label">
+              Thay đổi vốn {equityDelta > 0 ? "+" : "−"}
+              {fmtVnd(Math.abs(equityDelta))}
+            </legend>
+            <label className="lt-st-choice">
+              <input
+                type="radio"
+                name="capitalChangeMode"
+                value="FLOW"
+                checked={mode === "FLOW"}
+                onChange={() => setCapitalMode("FLOW")}
+              />
+              <span>
+                <strong>Nạp hoặc rút thực tế</strong>
+                <span className="lt-note">
+                  Ghi thành một lần {equityDelta > 0 ? "nạp" : "rút"} có hiệu lực từ lúc lưu. Drawdown và lỗ tuần
+                  tính theo % giữ nguyên; khoá đã chạm trước đó vẫn giữ.
+                </span>
+              </span>
+            </label>
+            {mode === "FLOW" && reversed.length > 0 ? (
+              <div className="lt-banner" role="note" data-testid="capital-correction-hint">
+                <strong>Đây có phải sửa một lần gõ nhầm?</strong>
+                {`Thay đổi này đảo lại ${CAPITAL_KIND_LABEL[reversed[0].kind]} ${fmtVnd(
+                  Math.abs(reversed[0].amountVnd)
+                )} ghi lúc ${fmtSessionStamp(reversed[0].recordedAt)}. Ghi thành nạp/rút thì mọi lệnh đóng ở giữa vẫn bị đo trên con số cũ, kể cả khoá đã chạm. Nếu con số đó là gõ nhầm, sửa nó tại mốc của nó.`}
+                <button
+                  type="button"
+                  className="lt-btn"
+                  onClick={() => {
+                    setCapitalMode("CORRECTION");
+                    setCapitalTargetId(reversed[0].id);
+                  }}
+                >
+                  Sửa như nhập nhầm
+                </button>
+              </div>
+            ) : null}
+            <label className="lt-st-choice">
+              <input
+                type="radio"
+                name="capitalChangeMode"
+                value="CORRECTION"
+                checked={mode === "CORRECTION"}
+                disabled={correctables.length === 0}
+                onChange={() => setCapitalMode("CORRECTION")}
+              />
+              <span>
+                <strong>Sửa một lần nhập vì nhập nhầm</strong>
+                <span className="lt-note">
+                  {target
+                    ? `Sửa ${CAPITAL_KIND_LABEL[target.kind]} ${fmtVnd(target.amountVnd)} ghi lúc ${fmtSessionStamp(
+                        target.recordedAt
+                      )} ngay tại mốc của nó, nên con số nhầm không để lại drawdown hay khoá. Bản sửa chỉ đưa số đó về phía 0${
+                        targetRange ? ` (vốn nạp ròng từ ${fmtVnd(targetRange.lo)} đến ${fmtVnd(targetRange.hi)})` : ""
+                      }; phần vượt quá là nạp/rút thật. Sửa được tới ${fmtSessionStamp(
+                        target.deadline
+                      )}; bản sửa cần lý do và nằm lại trong sổ.`
+                    : "Không có lần nhập nào sửa được: chỉ lần nạp/rút ghi trong 24 giờ qua mới sửa được như nhập nhầm."}
+                </span>
+              </span>
+            </label>
+            {mode === "CORRECTION" && target ? (
+              <div className="lt-st-stack">
+                <label htmlFor="lt-st-capitalCorrectsEventId" className="lt-st-label">
+                  Lần nhập cần sửa
+                </label>
+                <select
+                  id="lt-st-capitalCorrectsEventId"
+                  className="lt-st-text"
+                  name="capitalCorrectsEventId"
+                  value={target.id}
+                  onChange={(e) => setCapitalTargetId(e.target.value)}
+                >
+                  {correctables.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {`${CAPITAL_KIND_LABEL[c.kind]} ${fmtVnd(c.amountVnd)} · ghi lúc ${fmtSessionStamp(c.recordedAt)}${
+                        c.effectiveAmountVnd !== c.amountVnd ? ` · sau sửa ${fmtVnd(c.effectiveAmountVnd)}` : ""
+                      }`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <div className="lt-st-stack">
+              <label htmlFor="lt-st-capitalReason" className="lt-st-label">
+                Lý do {mode === "CORRECTION" ? "(bắt buộc khi sửa nhập nhầm)" : "(tuỳ chọn)"}
+              </label>
+              <input
+                id="lt-st-capitalReason"
+                className="lt-st-text"
+                name="capitalReason"
+                value={capitalReason}
+                onChange={(e) => setCapitalReason(e.target.value)}
+              />
+            </div>
+          </fieldset>
+        ) : null}
+
         <div className="lt-st-preview">
           <div className="lt-note">
             Xem trước · {PREVIEW.label}: giá vào {fmtNum(PREVIEW.entryKVnd, 2)}, cắt lỗ{" "}
@@ -203,12 +366,29 @@ export function TradingParamsCard({
           )}
         </div>
 
-        <Feedback state={state} />
+        {confirmation ? (
+          <div className="lt-banner" role="alert" data-testid="capital-lock-confirm">
+            <strong>Trạng thái khoá rủi ro sẽ đổi</strong>
+            {confirmation.description}
+            <input type="hidden" name="confirmLockChange" value="1" />
+          </div>
+        ) : (
+          <Feedback state={state?.needsConfirmation ? undefined : state} />
+        )}
         <div className="lt-actions">
           <button type="submit" className="lt-btn lt-btn--primary" disabled={pending}>
-            {pending ? "Đang lưu…" : "Lưu tham số"}
+            {pending ? "Đang lưu…" : confirmation ? "Xác nhận lưu" : "Lưu tham số"}
           </button>
-          <button type="button" className="lt-btn" onClick={() => setValues(initialValues)}>
+          <button
+            type="button"
+            className="lt-btn"
+            onClick={() => {
+              setValues(initialValues);
+              setCapitalMode("FLOW");
+              setCapitalReason("");
+              setCapitalTargetId(null);
+            }}
+          >
             Hoàn tác
           </button>
         </div>

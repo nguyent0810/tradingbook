@@ -11,6 +11,10 @@ import type {
 import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
+import {
+  COMMENTARY_EMPTY_TEXT,
+  type SessionCommentaryView,
+} from "@/lib/commentary/commentary-view";
 import { Drawer, KeyValues } from "../drawer";
 import { WatchTable } from "./watch-table";
 
@@ -20,6 +24,8 @@ export type TodayScreenProps = {
   stale: { sessionLabel: string; consequence: string } | null;
   /** Lỗi nạp từng phần, kèm bằng chứng thật. */
   loadError: string | null;
+  /** Nhận định phiên mới nhất (#31) — `null`/thiếu thì hiện "Chưa có nhận định". */
+  commentary?: SessionCommentaryView | null;
 };
 
 type Open =
@@ -50,7 +56,7 @@ function Price({ value, digits = 2 }: { value: number | null; digits?: number })
 
 function Change({ value }: { value: number | null }) {
   return (
-    <span className="lt-num" style={{ color: valueToneVar(value) }}>
+    <span className="lt-num" style={{ color: valueToneVar(value, 2) }}>
       {fmtPctSigned(value)}
     </span>
   );
@@ -68,7 +74,7 @@ function headline(model: F1ViewModel): string {
  * hoặc vào một dòng để mở ngăn chi tiết. Cùng view model với F1 — chỉ đổi lớp
  * trình bày, không đổi số liệu hay phán quyết.
  */
-export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
+export function TodayScreen({ model, stale, loadError, commentary = null }: TodayScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const { verdict, index } = model;
@@ -168,6 +174,8 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
           </button>
         </section>
       </div>
+
+      <SessionCommentaryCard commentary={commentary} />
 
       {model.setups.length === 0 ? (
         // Rỗng thì một dòng: tiêu đề · lý do · lối sang Thiết lập. Không dựng cả
@@ -472,6 +480,39 @@ export function TodayScreen({ model, stale, loadError }: TodayScreenProps) {
         ) : null}
       </Drawer>
     </div>
+  );
+}
+
+/**
+ * Nhận định phiên (#31). Chỉ hiển thị bản ghi đã lưu; nhãn nguồn và
+ * "Chưa kiểm chứng" luôn đi kèm. Nhãn trung tính (xám): đây không phải cảnh báo.
+ */
+function SessionCommentaryCard({ commentary }: { commentary: SessionCommentaryView | null }) {
+  if (!commentary) {
+    return (
+      <section className="lt-card lt-card--line" aria-labelledby="lt-commentary" data-testid="session-commentary">
+        <h2 id="lt-commentary" className="lt-card__title">
+          Nhận định phiên
+        </h2>
+        <span className="lt-card__line-note">{COMMENTARY_EMPTY_TEXT}</span>
+      </section>
+    );
+  }
+  return (
+    <section className="lt-card" aria-labelledby="lt-commentary" data-testid="session-commentary">
+      <div className="lt-card__head">
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <h2 id="lt-commentary" className="lt-card__title">
+            Nhận định phiên
+          </h2>
+          <span className="lt-pill">{commentary.sourceLabel}</span>
+          <span className="lt-pill">{commentary.verificationLabel}</span>
+        </div>
+        <span className="lt-card__sub">Phiên {commentary.sessionLabel}</span>
+      </div>
+      <p className="lt-lead">{commentary.text}</p>
+      <div className="lt-foot">Mô tả số liệu phiên, không phải chỉ dẫn giao dịch.</div>
+    </section>
   );
 }
 

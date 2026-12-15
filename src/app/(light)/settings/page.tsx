@@ -13,6 +13,7 @@ import {
   TradingParamsCard,
 } from "@/components/light/settings/settings-forms";
 import { KeyValues } from "@/components/light/drawer";
+import { correctableCapitalEvents, netDepositsOf } from "@/lib/risk-locks/capital-ledger";
 import "@/styles/light-settings.css";
 
 export const metadata: Metadata = {
@@ -40,7 +41,7 @@ async function SettingsContent() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [settings, user, systemStatus] = await Promise.all([
+  const [settings, user, systemStatus, capitalEvents] = await Promise.all([
     prisma.userTradingSettings.findUnique({
       where: { userId: session.userId },
       select: {
@@ -55,7 +56,23 @@ async function SettingsContent() {
       select: { name: true, email: true, createdAt: true },
     }),
     loadSystemStatus(),
+    prisma.capitalEvent.findMany({
+      where: { userId: session.userId },
+      select: {
+        id: true,
+        kind: true,
+        amountVnd: true,
+        occurredAt: true,
+        reason: true,
+        correctsEventId: true,
+        createdAt: true,
+      },
+    }),
   ]);
+
+  // Vốn hiển thị là vốn nạp ròng theo sổ nạp/rút (#32); sổ trống thì dùng giá trị cũ.
+  const ledgerNet = capitalEvents.length > 0 ? netDepositsOf(capitalEvents) : null;
+  const correctables = correctableCapitalEvents(capitalEvents, new Date());
 
   return (
     <div className="lt-page" data-testid="f5-settings">
@@ -68,10 +85,21 @@ async function SettingsContent() {
         <div className="lt-st-main">
           <TradingParamsCard
             initial={{
-              accountEquityVnd: settings?.accountEquityVnd ?? null,
+              accountEquityVnd: ledgerNet ?? settings?.accountEquityVnd ?? null,
               riskPerTradePct: settings?.riskPerTradePct ?? null,
               maxPositionPct: settings?.maxPositionPct ?? null,
               liquidityCapPct: settings?.liquidityCapPct ?? null,
+            }}
+            capital={{
+              hasLedger: capitalEvents.length > 0,
+              correctables: correctables.map((c) => ({
+                id: c.event.id,
+                kind: c.event.kind,
+                amountVnd: c.event.amountVnd,
+                effectiveAmountVnd: c.effectiveAmountVnd,
+                recordedAt: c.event.createdAt.toISOString(),
+                deadline: c.deadline.toISOString(),
+              })),
             }}
           />
           <div className="lt-st-pair">

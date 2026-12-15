@@ -40,7 +40,9 @@ export function LightShell({
             <LightNav />
           </Suspense>
           <div className="lt-top__end">
-            <SymbolSearch />
+            <Suspense fallback={null}>
+              <SymbolSearch />
+            </Suspense>
             {/* ≤ 640px: menu ẩn, Đăng xuất nằm trong màn Cài đặt (SignOutCard). */}
             <AccountMenu email={email} />
           </div>

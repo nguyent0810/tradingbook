@@ -1,0 +1,168 @@
+/* Trang Trạng thái & token (giao diện nhẹ, tham chiếu DEV/QA). Chỉ lớp `lt-sts-`; nền dùng light.css. */
+
+/* Hai thẻ cạnh nhau từ 1101px; máy tính bảng và điện thoại xếp chồng. */
+.lt-sts-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* Mẫu skeleton: khối xám cùng màu khung chờ của các màn (loading.tsx). */
+.lt-sts-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lt-sts-skel__row {
+  display: flex;
+  gap: 12px;
+}
+.lt-sts-skel__cell {
+  display: block;
+  min-width: 0;
+  height: 14px;
+  border-radius: 6px;
+  background: #ecece7;
+}
+
+.lt-sts-empties {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.lt-sts-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-sunken);
+}
+.lt-sts-empty__icon {
+  font-size: 20px;
+  line-height: 1;
+  color: var(--lt-muted);
+}
+.lt-sts-empty__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lt-sts-empty__cta {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lt-muted);
+}
+
+.lt-sts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.lt-sts-table th,
+.lt-sts-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--lt-line-soft);
+  overflow-wrap: anywhere;
+}
+.lt-sts-table th:first-child,
+.lt-sts-table td:first-child {
+  padding-left: 24px;
+}
+.lt-sts-table th:last-child,
+.lt-sts-table td:last-child {
+  padding-right: 24px;
+}
+.lt-sts-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lt-muted);
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.lt-sts-table .lt-sts-num {
+  text-align: right;
+}
+.lt-sts-table__key {
+  white-space: nowrap;
+  width: 1%;
+}
+.lt-sts-table__swatch {
+  width: 64px;
+}
+.lt-sts-strong {
+  font-weight: 600;
+  color: var(--lt-ink);
+}
+.lt-sts-muted {
+  color: var(--lt-muted);
+}
+.lt-sts-swatch {
+  display: inline-block;
+  vertical-align: middle;
+  width: 32px;
+  height: 16px;
+  border: 1px solid var(--lt-line);
+  border-radius: 6px;
+}
+
+@media (min-width: 1101px) {
+  .lt-sts-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .lt-sts-empties {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * ≤ 640px: không bảng nào cuộn ngang — mỗi hàng thành một khối, ô xếp dọc;
+ * ô có tiêu đề cột mang nhãn nhỏ (data-label) bên trái giá trị.
+ */
+@media (max-width: 640px) {
+  .lt-sts-empties {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lt-sts-table thead {
+    display: none;
+  }
+  .lt-sts-table,
+  .lt-sts-table tbody,
+  .lt-sts-table tr,
+  .lt-sts-table td {
+    display: block;
+    width: auto;
+  }
+  .lt-sts-table tr {
+    border-top: 1px solid var(--lt-line-soft);
+    padding: 10px 16px;
+  }
+  .lt-sts-table td,
+  .lt-sts-table td:first-child,
+  .lt-sts-table td:last-child {
+    border-top: 0;
+    padding: 2px 0;
+    white-space: normal;
+  }
+  .lt-sts-table .lt-sts-num {
+    text-align: left;
+  }
+  .lt-sts-table td[data-label] {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+  }
+  .lt-sts-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lt-muted);
+  }
+}

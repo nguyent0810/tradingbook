@@ -310,7 +310,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           </div>
           <div className="lt-sy-price">
             <span className="lt-num lt-sy-price__v">{fmtNum(model.close, 2)}</span>
-            <span className="lt-num" style={{ color: valueToneVar(model.changePct), fontWeight: 600 }}>
+            <span className="lt-num" style={{ color: valueToneVar(model.changePct, 2), fontWeight: 600 }}>
               {fmtPctSigned(model.changePct)}
             </span>
           </div>

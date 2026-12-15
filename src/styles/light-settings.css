@@ -170,3 +170,32 @@
     align-self: flex-start;
   }
 }
+
+/* Sổ nạp/rút vốn (#32): chọn nạp/rút thực tế hay sửa nhập nhầm. */
+.lt-st-preview > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+fieldset.lt-st-preview {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.lt-st-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+.lt-st-choice > input {
+  margin-top: 3px;
+}
+.lt-st-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lt-st-choice:has(input:disabled) {
+  color: var(--lt-muted);
+}

@@ -37,8 +37,10 @@ export function healthTone(level: SetupHealthLevelValue | string | null): string
 /** Màu token theo RS20 so với VNINDEX: dương xanh, âm đỏ, 0/thiếu xám (cùng `valueToneVar`). */
 export function rsTone(rs20: number | null | undefined): string {
   if (rs20 == null || !Number.isFinite(rs20)) return "var(--tm-text-faint)";
-  if (rs20 > 0) return "var(--tm-up)";
-  if (rs20 < 0) return "var(--tm-down)";
+  // Theo giá trị đã làm tròn 2 chữ số, khớp fmtPctSigned: 0,001% hiển thị "0,00%" → xám.
+  const r = Math.round(rs20 * 100) / 100;
+  if (r > 0) return "var(--tm-up)";
+  if (r < 0) return "var(--tm-down)";
   return "var(--tm-text-faint)";
 }
 

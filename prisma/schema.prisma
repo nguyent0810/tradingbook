@@ -19,6 +19,7 @@ model User {
   tradingSettings UserTradingSettings?
   riskLockEvents  RiskLockEvent[]
   haltReviews     HaltReview[]
+  capitalEvents   CapitalEvent[]
 
   @@map("users")
 }
@@ -168,6 +169,9 @@ enum RiskLockEventKind {
   KILL_SWITCH_ENGAGED
   KILL_SWITCH_RELEASED
   HARD_CAP_REACHED
+  /// Audit only (#32, ADR 0006): a capital CORRECTION voided a recorded HARD_CAP_REACHED.
+  /// detail carries hardCapEventId, correctionId and correctsEventId. Never read by the replay.
+  HARD_CAP_VOIDED
 }
 
 /// Halt review (#29, ADR 0005): written cause and adjustment recorded after a soft
@@ -186,6 +190,42 @@ model HaltReview {
 
   @@index([userId, createdAt])
   @@map("halt_reviews")
+}
+
+/// Append-only capital ledger of the tuition account (#32, ADR 0006). Equity at time t =
+/// sum of amountVnd with occurredAt <= t + realized P&L of trades closed by t. Never
+/// updated or deleted by the app: a Settings change appends a dated DEPOSIT/WITHDRAWAL
+/// (the difference), and a typo is fixed by appending a CORRECTION of the latest event,
+/// dated at that event's occurredAt so the two net out in the replay.
+/// `UserTradingSettings.accountEquityVnd` is kept in step for position sizing but the
+/// risk locks read only this table.
+model CapitalEvent {
+  id              String           @id @default(cuid())
+  userId          String           @map("user_id")
+  kind            CapitalEventKind
+  /// Signed VND (dong): positive = money in, negative = money out.
+  amountVnd       Float            @map("amount_vnd")
+  /// When the money moved, i.e. where the replay applies it. A CORRECTION carries the
+  /// occurredAt of the event it corrects.
+  occurredAt      DateTime         @map("occurred_at")
+  reason          String           @db.Text
+  /// For CORRECTION: the event whose amount it restates.
+  correctsEventId String?          @map("corrects_event_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  corrects    CapitalEvent?  @relation("CapitalEventCorrection", fields: [correctsEventId], references: [id], onDelete: Cascade)
+  corrections CapitalEvent[] @relation("CapitalEventCorrection")
+
+  @@index([userId, occurredAt])
+  @@map("capital_events")
+}
+
+enum CapitalEventKind {
+  INITIAL
+  DEPOSIT
+  WITHDRAWAL
+  CORRECTION
 }
 
 enum Direction {
@@ -1518,4 +1558,47 @@ model LabTelemetryEvent {
   @@index([jobName, createdAt(sort: Desc)])
   @@index([eventType, createdAt(sort: Desc)])
   @@map("lab_telemetry_events")
+}
+
+/// Who wrote a session commentary (#31). Lower-case on purpose: the issue and
+/// the UI speak of "ai" / "algorithm".
+enum SessionCommentarySource {
+  ai
+  algorithm
+}
+
+/// Nhận định phiên (#31): one per trading session. Written only by the cron
+/// path (`src/lib/commentary/run-session-commentary.ts`); pages only read it.
+/// Never written from invalid or stale input, so a bad run cannot overwrite a good row.
+model SessionCommentary {
+  sessionDate    DateTime                @id @map("session_date") @db.Date
+  text           String
+  source         SessionCommentarySource
+  generatedAt    DateTime                @default(now()) @map("generated_at")
+  model          String?
+  inputTokens    Int?                    @map("input_tokens")
+  outputTokens   Int?                    @map("output_tokens")
+  fallbackReason String?                 @map("fallback_reason")
+  /// The sanitized numeric input the text was written from (audit trail).
+  inputJson      Json                    @map("input_json")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  @@map("session_commentaries")
+}
+
+/// One row per HTTP attempt against the Claude API for session commentary (#31).
+/// `CLAUDE_DAILY_CALL_BUDGET` counts these per Vietnam calendar day.
+model SessionCommentaryAiCall {
+  id           String   @id @default(cuid())
+  sessionDate  DateTime @map("session_date") @db.Date
+  calledAt     DateTime @default(now()) @map("called_at")
+  model        String
+  outcome      String
+  httpStatus   Int?     @map("http_status")
+  requestId    String?  @map("request_id")
+  inputTokens  Int?     @map("input_tokens")
+  outputTokens Int?     @map("output_tokens")
+
+  @@index([calledAt])
+  @@map("session_commentary_ai_calls")
 }
