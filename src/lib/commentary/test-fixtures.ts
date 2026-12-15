@@ -20,7 +20,7 @@ export function rawFacts(over: Partial<CommentaryRawFacts> = {}): CommentaryRawF
       foreignNetValue1d: -458_370_000_000,
       foreignNetValue5d: 120_000_000_000,
       foreignNetValue10d: null,
-      foreignCoveragePct: 97.3,
+      foreignCoveragePct: 0.973,
     },
     breadth: { advancers: 210, decliners: 150, unchanged: 40 },
     ...over,

@@ -14,6 +14,8 @@ describe("buildCommentaryInput", () => {
     expect(r.input.vnindex.closeVsMa50Pct).toBeLessThan(0);
     expect(r.input.gate1.level).toBe("WARNING");
     expect(r.input.foreign.net1dBn).toBe(-458.4);
+    // DB fraction 0.973 → 97.3 percent in the prompt input.
+    expect(r.input.foreign.coveragePct).toBe(97.3);
     expect(r.input.breadth).toEqual({
       advancers: 210,
       decliners: 150,

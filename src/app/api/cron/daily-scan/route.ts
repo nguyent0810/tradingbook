@@ -35,10 +35,14 @@ const COMMENTARY_HEADROOM_MS = 20_000;
  * scan: the runner never throws and this wrapper catches anything else.
  */
 async function runCommentaryStep(started: number): Promise<CommentaryRunResult> {
+  const deadlineMs = started + maxDuration * 1000 - COMMENTARY_HEADROOM_MS;
+  // The DB reads and the write also take time: leave them out entirely when the
+  // scan has already used the function's budget.
+  if (Date.now() > deadlineMs - 10_000) {
+    return { status: "skipped", reason: "deadline", sessionDate: null };
+  }
   try {
-    const result = await runSessionCommentaryFromEnv(prisma, {
-      deadlineMs: started + maxDuration * 1000 - COMMENTARY_HEADROOM_MS,
-    });
+    const result = await runSessionCommentaryFromEnv(prisma, { deadlineMs });
     console.info("[cron daily-scan] session commentary", result);
     return result;
   } catch (e) {

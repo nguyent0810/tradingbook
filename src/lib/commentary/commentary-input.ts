@@ -121,7 +121,9 @@ export function buildCommentaryInput(raw: CommentaryRawFacts, now: Date): Commen
       net1dBn: bn(mc.foreignNetValue1d),
       net5dBn: bn(mc.foreignNetValue5d),
       net10dBn: bn(mc.foreignNetValue10d),
-      coveragePct: num(mc.foreignCoveragePct, 1),
+      // DB stores a 0–1 fraction (compute-market-context.ts); the prompt reads percent.
+      coveragePct:
+        typeof mc.foreignCoveragePct === "number" ? num(mc.foreignCoveragePct * 100, 1) : null,
     },
     breadth,
   };

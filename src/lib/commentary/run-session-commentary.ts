@@ -79,11 +79,26 @@ export function prismaCommentaryStore(prisma: PrismaClient): CommentaryStore {
         fallbackReason: row.fallbackReason,
         inputJson: row.inputJson,
       };
-      await prisma.sessionCommentary.upsert({
-        where: { sessionDate: row.sessionDate },
-        create: { sessionDate: row.sessionDate, ...data },
-        update: data,
+      if (row.source === "ai") {
+        await prisma.sessionCommentary.upsert({
+          where: { sessionDate: row.sessionDate },
+          create: { sessionDate: row.sessionDate, ...data },
+          update: data,
+        });
+        return;
+      }
+      // Algorithm text never replaces an AI row, even if one was written by an
+      // overlapping run after findSource() looked.
+      const updated = await prisma.sessionCommentary.updateMany({
+        where: { sessionDate: row.sessionDate, source: "algorithm" },
+        data,
       });
+      if (updated.count > 0) return;
+      try {
+        await prisma.sessionCommentary.create({ data: { sessionDate: row.sessionDate, ...data } });
+      } catch (e) {
+        if ((e as { code?: unknown }).code !== "P2002") throw e;
+      }
     },
   };
 }

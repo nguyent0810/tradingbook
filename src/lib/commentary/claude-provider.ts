@@ -94,6 +94,8 @@ function errorReason(err: unknown): string {
   if (err instanceof Anthropic.APIError) {
     // Out-of-credit comes back as a 400 whose message mentions the credit balance.
     const msg = `${err.apiMessage ?? ""} ${err.message ?? ""}`.toLowerCase();
+    const type = (err as { type?: unknown }).type;
+    if (err.status === 402 || type === "billing_error") return `credit_exhausted_${err.status ?? "unknown"}`;
     if (err.status === 400 && msg.includes("credit balance")) return "credit_exhausted_400";
     return `api_error_${err.status ?? "unknown"}`;
   }
