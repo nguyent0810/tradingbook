@@ -150,7 +150,7 @@ describe("TodayScreen — bảng danh mục theo dõi (màn rộng)", () => {
     const html = render(MODEL);
     expect(html).toContain('data-testid="watch-table"');
     for (const label of ["Mã", "Giá", "RS20", "Trạng thái"]) {
-      expect(html).toMatch(new RegExp(`<th scope="col"[^>]*aria-sort="none"[^>]*><button type="button" class="lt-wtable__sort">${label}`));
+      expect(html).toMatch(new RegExp(`<th scope="col"[^>]*aria-sort="none"[^>]*><button type="button" class="lt-sort-btn">${label}`));
     }
     // Danh sách di động vẫn còn, CSS chọn cái nào hiện theo bề rộng.
     expect(html).toContain("lt-watch-list");

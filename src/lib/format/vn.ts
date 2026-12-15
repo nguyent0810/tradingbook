@@ -56,9 +56,22 @@ export function fmtPct(value: Num, digits = 1): string {
   return `${nf(digits, digits).format(value)}%`;
 }
 
-/** Phần trăm có dấu: `fmtPctSigned(-0.44, 2)` → "-0,44%". */
+/** Làm tròn theo số chữ số hiển thị; -0 và giá trị nhỏ hơn nửa đơn vị cuối → 0. */
+export function roundToDigits(value: number, digits: number): number {
+  const f = 10 ** digits;
+  const r = Math.round(value * f) / f;
+  return r === 0 ? 0 : r;
+}
+
+/**
+ * Phần trăm có dấu: `fmtPctSigned(-0.44, 2)` → "-0,44%".
+ * Dấu theo giá trị đã làm tròn: 0,001 và -0,001 đều → "0,00%" (không dấu).
+ */
 export function fmtPctSigned(value: Num, digits = 2): string {
-  return fmtSigned(value, digits, "%");
+  if (isGap(value)) return GAP;
+  const rounded = roundToDigits(value, digits);
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
+  return `${sign}${nf(digits, digits).format(Math.abs(rounded))}%`;
 }
 
 /** Bội số R: `fmtR(2.31)` → "+2,31R". */
@@ -217,8 +230,10 @@ export function priceToneVar(value: Num): string {
  * cho cảnh báo thật — không bao giờ cho số 0. Khác `priceToneVar()` (quy ước bảng
  * giá VN: 0 = tham chiếu vàng, còn dùng ở màn terminal cũ).
  */
-export function valueToneVar(value: Num): string {
-  switch (priceDirection(value)) {
+export function valueToneVar(value: Num, digits?: number): string {
+  // `digits`: tô màu theo giá trị đã làm tròn như số hiển thị (0,001 ở 2 chữ số → xám).
+  const v = digits === undefined || isGap(value) ? value : roundToDigits(value, digits);
+  switch (priceDirection(v)) {
     case "up":
       return "var(--tm-up)";
     case "down":
