@@ -43,6 +43,7 @@ import { resolveTerminalVerdict } from "@/lib/terminal/verdict-resolve";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import { loadScreenTradeSuggestions } from "@/lib/trades/load-screen-trade-suggestions";
 import { TodayScreen } from "@/components/light/today/today-screen";
+import { loadLatestSessionCommentary } from "@/lib/commentary/load-latest-commentary";
 import { fmtSessionDate } from "@/lib/format/vn";
 import { timed } from "@/lib/perf/timed";
 import "@/styles/light.css";
@@ -281,8 +282,13 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
 
   // Tier 1 — chỉ phụ thuộc phiên đăng nhập; chạy cùng lúc.
-  const [[regime, marketSnapshot], latestScanResult, activeWatchItemsResult, vnindexHistoryResult] =
-    await Promise.all([
+  const [
+    [regime, marketSnapshot],
+    latestScanResult,
+    activeWatchItemsResult,
+    vnindexHistoryResult,
+    commentaryResult,
+  ] = await Promise.all([
       Promise.all([
         timed("f1 regime", () => getMarketRegimeFromDb("VNINDEX")),
         timed("f1 market-snapshot", () => fetchMarketSessionSnapshot(prisma)),
@@ -290,6 +296,8 @@ export default async function DashboardPage() {
       timed("f1 latest-scan", () => loadLatestScan()),
       timed("f1 watch-items", () => loadActiveWatchItems()),
       timed("f1 vnindex-history", () => fetchVnindexHistoryCached(30)),
+      // Chỉ ĐỌC bản ghi nhận định đã lưu; trang không bao giờ gọi provider (#31).
+      timed("f1 session-commentary", () => loadLatestSessionCommentary(prisma)),
     ]);
 
   const latestScan = latestScanResult.data;
@@ -382,6 +390,7 @@ export default async function DashboardPage() {
       latestClose.error,
       marketSnapshot.error,
       vnindexHistoryResult.error,
+      commentaryResult.error,
       marketContextResult.error,
       rsDiagnostics.error,
       rsNearMiss.error,
@@ -482,5 +491,12 @@ export default async function DashboardPage() {
         }
       : null;
 
-  return <TodayScreen model={model} stale={stale} loadError={dbLoadError} />;
+  return (
+    <TodayScreen
+      model={model}
+      stale={stale}
+      loadError={dbLoadError}
+      commentary={commentaryResult.data}
+    />
+  );
 }
