@@ -19,6 +19,7 @@ model User {
   tradingSettings UserTradingSettings?
   riskLockEvents  RiskLockEvent[]
   haltReviews     HaltReview[]
+  capitalEvents   CapitalEvent[]
 
   @@map("users")
 }
@@ -186,6 +187,42 @@ model HaltReview {
 
   @@index([userId, createdAt])
   @@map("halt_reviews")
+}
+
+/// Append-only capital ledger of the tuition account (#32, ADR 0006). Equity at time t =
+/// sum of amountVnd with occurredAt <= t + realized P&L of trades closed by t. Never
+/// updated or deleted by the app: a Settings change appends a dated DEPOSIT/WITHDRAWAL
+/// (the difference), and a typo is fixed by appending a CORRECTION of the latest event,
+/// dated at that event's occurredAt so the two net out in the replay.
+/// `UserTradingSettings.accountEquityVnd` is kept in step for position sizing but the
+/// risk locks read only this table.
+model CapitalEvent {
+  id              String           @id @default(cuid())
+  userId          String           @map("user_id")
+  kind            CapitalEventKind
+  /// Signed VND (dong): positive = money in, negative = money out.
+  amountVnd       Float            @map("amount_vnd")
+  /// When the money moved, i.e. where the replay applies it. A CORRECTION carries the
+  /// occurredAt of the event it corrects.
+  occurredAt      DateTime         @map("occurred_at")
+  reason          String           @db.Text
+  /// For CORRECTION: the event whose amount it restates.
+  correctsEventId String?          @map("corrects_event_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  corrects    CapitalEvent?  @relation("CapitalEventCorrection", fields: [correctsEventId], references: [id], onDelete: Cascade)
+  corrections CapitalEvent[] @relation("CapitalEventCorrection")
+
+  @@index([userId, occurredAt])
+  @@map("capital_events")
+}
+
+enum CapitalEventKind {
+  INITIAL
+  DEPOSIT
+  WITHDRAWAL
+  CORRECTION
 }
 
 enum Direction {

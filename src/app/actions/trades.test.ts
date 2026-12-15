@@ -46,7 +46,10 @@ vi.mock("@/lib/trading-account-risk-config", () => ({
 }));
 vi.mock("@/lib/trades/load-screen-trade-suggestions", () => ({ loadSetupTradeSuggestion, loadOpenTrades }));
 // Khoá rủi ro (#29) có test riêng ở `trades-risk-lock.test.ts`; ở đây tài khoản luôn mở.
-vi.mock("@/lib/risk-locks/load-lock-state", () => ({ guardRealMoneyTradeCreation: async () => ({ ok: true }) }));
+vi.mock("@/lib/risk-locks/load-lock-state", () => ({
+  guardRealMoneyTradeCreation: async () => ({ ok: true }),
+  loadRiskLockState: async () => ({ hardCap: null }),
+}));
 
 const { previewTradeLevelsForSetup, createTradeFromSetup } = await import("./trades");
 

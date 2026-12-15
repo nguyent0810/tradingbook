@@ -20,7 +20,7 @@ export function parsePositiveMoney(raw: string): number | null {
 }
 
 /** Env-only fallback — used when the user hasn't set a value in Settings yet. */
-function parseTradingAccountEquityVndFromEnv(): number | null {
+export function parseTradingAccountEquityVndFromEnv(): number | null {
   const raw = process.env.TRADING_ACCOUNT_EQUITY_VND;
   if (raw == null) return null;
   return parsePositiveMoney(String(raw));

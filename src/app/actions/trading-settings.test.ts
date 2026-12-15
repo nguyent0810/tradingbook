@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeRiskDb } from "@/lib/risk-locks/fake-risk-db.test-helper";
 import { updateTradingSettings } from "./trading-settings";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
@@ -9,13 +10,15 @@ vi.mock("@/lib/session", () => ({
   getSession: getSessionMock,
 }));
 
-vi.mock("@/lib/prisma", () => ({
-  prisma: {
-    userTradingSettings: {
-      upsert: upsertMock,
-    },
-  },
-}));
+// Sổ vốn và khoá rủi ro chạy thật trên DB giả trong bộ nhớ (xem `capital-ledger.test.ts`);
+// riêng `upsert` của Cài đặt được theo dõi để kiểm tra giá trị ghi.
+vi.mock("@/lib/prisma", async () => {
+  const { fakeRiskDb } = await import("@/lib/risk-locks/fake-risk-db.test-helper");
+  const real = fakeRiskDb.prisma.userTradingSettings.upsert;
+  upsertMock.mockImplementation(real);
+  fakeRiskDb.prisma.userTradingSettings.upsert = upsertMock;
+  return { prisma: fakeRiskDb.prisma };
+});
 
 vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
@@ -27,16 +30,24 @@ function formData(
 ): FormData {
   const fd = new FormData();
   fd.set("accountEquityVnd", accountEquityVnd);
+  // Lần lưu đầu đổi trạng thái khoá (chưa có vốn → mở), nên cần xác nhận; test
+  // xác nhận riêng nằm ở `capital-ledger.test.ts`.
+  fd.set("confirmLockChange", "1");
   if (percentFields.riskPerTradePct != null) fd.set("riskPerTradePct", percentFields.riskPerTradePct);
   if (percentFields.maxPositionPct != null) fd.set("maxPositionPct", percentFields.maxPositionPct);
   if (percentFields.liquidityCapPct != null) fd.set("liquidityCapPct", percentFields.liquidityCapPct);
   return fd;
 }
 
+beforeEach(() => {
+  fakeRiskDb.reset();
+  vi.stubEnv("TRADING_ACCOUNT_EQUITY_VND", "");
+});
 afterEach(() => {
   getSessionMock.mockReset();
-  upsertMock.mockReset();
+  upsertMock.mockClear();
   revalidatePathMock.mockReset();
+  vi.unstubAllEnvs();
 });
 
 describe("updateTradingSettings", () => {
@@ -63,7 +74,6 @@ describe("updateTradingSettings", () => {
 
   it("upserts equity with the percent fields left blank (null — system defaults apply)", async () => {
     getSessionMock.mockResolvedValue({ userId: "u1", email: "a@b.com" });
-    upsertMock.mockResolvedValueOnce({});
 
     const result = await updateTradingSettings(undefined, formData("500,000,000"));
 
@@ -89,7 +99,6 @@ describe("updateTradingSettings", () => {
 
   it("converts whole-percent inputs to decimal fractions before storing", async () => {
     getSessionMock.mockResolvedValue({ userId: "u1", email: "a@b.com" });
-    upsertMock.mockResolvedValueOnce({});
 
     await updateTradingSettings(
       undefined,

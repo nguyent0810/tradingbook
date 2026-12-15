@@ -6,7 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { loadSymbolAdvVnd } from "@/lib/trades/symbol-adv";
 import { getSession } from "@/lib/session";
-import { guardRealMoneyTradeCreation } from "@/lib/risk-locks/load-lock-state";
+import { guardRealMoneyTradeCreation, loadRiskLockState } from "@/lib/risk-locks/load-lock-state";
 import { loadSetupTradeSuggestion } from "@/lib/trades/load-screen-trade-suggestions";
 import { buildOrderTicketPrefill, type OrderTicketPrefillResult } from "@/lib/trades/order-ticket-prefill";
 import { DEFAULT_TARGET_R, findTargetByR } from "@/lib/trades/trade-suggestion";
@@ -438,6 +438,18 @@ export async function closeTrade(
   revalidatePath("/setups");
   revalidatePath("/dashboard");
   revalidatePath("/symbol/[symbol]", "page");
+
+  // Đóng lệnh là thao tác của người dùng: nếu lệnh thua này đưa drawdown chạm trần
+  // lỗ cứng thì ghi HARD_CAP_REACHED NGAY (#32), không đợi lần tạo lệnh kế tiếp —
+  // nếu đợi, một lần nạp/sửa vốn xen giữa có thể khiến mốc đó không bao giờ được ghi.
+  // `loadRiskLockState` không bao giờ ném; lệnh đã đóng xong dù bước này lỗi.
+  const lock = await loadRiskLockState(session.userId, { persistHardCap: true });
+  if (lock.hardCap) {
+    return {
+      success: true,
+      message: `Đã đóng lệnh ${trade.symbol}. Trần lỗ cứng −15% đã chạm: tài khoản học phí đã đóng, tạo lệnh tiền thật mới bị khoá.`,
+    };
+  }
 
   return { success: true, message: `Đã đóng lệnh ${trade.symbol}.` };
 }
