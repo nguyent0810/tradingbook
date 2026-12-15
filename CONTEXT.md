@@ -51,6 +51,10 @@ Thao tác khoá thủ công ngăn mở lệnh tiền thật mới; chỉ mở l�
 Vốn thực hiện lớn nhất từng đạt của tài khoản học phí, ghi nhận khi mỗi lệnh đóng; drawdown của soft halt và trần lỗ cứng đều đo từ đây. Không dùng giá trị đánh dấu thị trường của vị thế đang mở.
 _Avoid_: đỉnh tài sản, vốn mark-to-market
 
+**Sổ vốn** (Capital ledger):
+Sổ append-only các lần nạp, rút và sửa nhập nhầm của tài khoản học phí; vốn tại thời điểm t là tổng các dòng có mốc tới t cộng lãi lỗ đã thực hiện tới t. Nạp/rút có hiệu lực từ mốc của nó trở đi; bản sửa nhập nhầm mang mốc của lần nhập nó sửa (ADR 0006).
+_Avoid_: "vốn trong Cài đặt" như một con số ghi đè
+
 **Review** (Halt review):
 Bản ghi nhật ký tạo sau thời điểm soft halt, có nguyên nhân và điều chỉnh bằng chữ, và mọi lệnh đóng kể từ lần khoá đã được gán nhãn Tuân thủ; chỉ khi đủ điều kiện đó khoá mới mở.
 _Avoid_: "xem lại cho xong", checkpoint kiểm định
