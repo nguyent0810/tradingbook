@@ -10,15 +10,22 @@ export function isTerminal(status: string): boolean {
   return (TERMINAL_STATUSES as readonly string[]).includes(status);
 }
 
-/** Removes the uploaded file from app storage. Never throws. */
-export async function deleteMedia(mediaUrl: string | null | undefined): Promise<void> {
-  if (!mediaUrl) return;
+/**
+ * Removes the uploaded file from app storage. Never throws; returns whether the
+ * file is gone, so callers keep `media_url` (and retry later) when it is not.
+ */
+export async function deleteMedia(mediaUrl: string | null | undefined): Promise<boolean> {
+  if (!mediaUrl) return true;
   try {
     await del(mediaUrl);
+    return true;
   } catch {
-    // Storage hiccup: the next settle pass retries because media_url stays set.
+    return false;
   }
 }
+
+/** A post that never got a publish_id this long after creation was abandoned mid-request. */
+const ORPHAN_AFTER_MS = 60 * 60 * 1000;
 
 export type PostView = {
   id: string;
@@ -59,13 +66,21 @@ function view(p: PostRow): PostView {
  */
 export async function settlePost(post: PostRow): Promise<PostView> {
   if (isTerminal(post.status)) {
-    if (post.mediaUrl) {
-      await deleteMedia(post.mediaUrl);
+    if (post.mediaUrl && (await deleteMedia(post.mediaUrl))) {
       await prisma.tikTokPost.update({ where: { id: post.id }, data: { mediaUrl: null } });
     }
     return view(post);
   }
-  if (!post.publishId) return view(post);
+  if (!post.publishId) {
+    // TikTok never accepted it (the request died between upload and init).
+    if (Date.now() - post.createdAt.getTime() < ORPHAN_AFTER_MS) return view(post);
+    const gone = await deleteMedia(post.mediaUrl);
+    const updated = await prisma.tikTokPost.update({
+      where: { id: post.id },
+      data: { status: "FAILED", failReason: "internal", ...(gone ? { mediaUrl: null } : {}) },
+    });
+    return view(updated);
+  }
 
   const access = await getAccess(post.userId);
   if (!access.ok) return view(post);
@@ -85,11 +100,10 @@ export async function settlePost(post: PostRow): Promise<PostView> {
     }
   }
 
-  const terminal = isTerminal(status);
-  if (terminal) await deleteMedia(post.mediaUrl);
+  const gone = isTerminal(status) && (await deleteMedia(post.mediaUrl));
   const updated = await prisma.tikTokPost.update({
     where: { id: post.id },
-    data: { status, failReason, ...(terminal ? { mediaUrl: null } : {}) },
+    data: { status, failReason, ...(gone ? { mediaUrl: null } : {}) },
   });
   return view(updated);
 }

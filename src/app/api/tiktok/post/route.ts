@@ -41,15 +41,38 @@ export async function POST(request: Request) {
   const videoUrl = publicMediaUrl(draft.blobUrl, session.userId, access.config.siteUrl);
   if (!videoUrl) return NextResponse.json({ error: "invalid_media" }, { status: 400 });
 
+  let creator;
   try {
-    const creator = await queryCreatorInfo(access.accessToken);
-    const errors = validateDraft(draft, creator);
-    if (errors.length > 0) {
-      await deleteMedia(draft.blobUrl);
-      return NextResponse.json({ error: "invalid_post", messages: errors }, { status: 422 });
-    }
+    creator = await queryCreatorInfo(access.accessToken);
+  } catch (err) {
+    await deleteMedia(draft.blobUrl);
+    return NextResponse.json(
+      { error: err instanceof TikTokApiError ? err.code : "tiktok_unreachable" },
+      { status: 502 }
+    );
+  }
+  const errors = validateDraft(draft, creator);
+  if (errors.length > 0) {
+    await deleteMedia(draft.blobUrl);
+    return NextResponse.json({ error: "invalid_post", messages: errors }, { status: 422 });
+  }
 
-    const { publishId } = await initDirectPost(access.accessToken, {
+  // Record the attempt BEFORE asking TikTok, so an accepted post is never left
+  // untracked and its file is never deleted while TikTok is still pulling it.
+  const post = await prisma.tikTokPost.create({
+    data: {
+      userId: session.userId,
+      mediaUrl: draft.blobUrl,
+      title: draft.title,
+      privacyLevel: draft.privacyLevel,
+      status: "INITIALIZING",
+    },
+    select: { id: true },
+  });
+
+  let publishId: string;
+  try {
+    ({ publishId } = await initDirectPost(access.accessToken, {
       title: draft.title,
       privacyLevel: draft.privacyLevel,
       disableComment: !draft.allowComment,
@@ -58,25 +81,21 @@ export async function POST(request: Request) {
       brandOrganic: draft.disclose && draft.yourBrand,
       brandedContent: draft.disclose && draft.brandedContent,
       videoUrl,
-    });
-
-    const post = await prisma.tikTokPost.create({
-      data: {
-        userId: session.userId,
-        publishId,
-        mediaUrl: draft.blobUrl,
-        title: draft.title,
-        privacyLevel: draft.privacyLevel,
-        status: "PROCESSING_DOWNLOAD",
-      },
-      select: { id: true },
-    });
-    return NextResponse.json({ id: post.id });
+    }));
   } catch (err) {
-    await deleteMedia(draft.blobUrl);
-    if (err instanceof TikTokApiError) {
-      return NextResponse.json({ error: err.code }, { status: 502 });
-    }
-    return NextResponse.json({ error: "tiktok_unreachable" }, { status: 502 });
+    // TikTok refused: nothing will pull the file, so it can go now.
+    const code = err instanceof TikTokApiError ? err.code : "tiktok_unreachable";
+    const gone = await deleteMedia(draft.blobUrl);
+    await prisma.tikTokPost.update({
+      where: { id: post.id },
+      data: { status: "FAILED", failReason: code, ...(gone ? { mediaUrl: null } : {}) },
+    });
+    return NextResponse.json({ error: code }, { status: 502 });
   }
+
+  await prisma.tikTokPost.update({
+    where: { id: post.id },
+    data: { publishId, status: "PROCESSING_DOWNLOAD" },
+  });
+  return NextResponse.json({ id: post.id });
 }

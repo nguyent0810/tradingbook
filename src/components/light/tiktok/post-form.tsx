@@ -84,10 +84,12 @@ export function TikTokPostForm({ userId }: { userId: string }) {
   }, [fetchCreator]);
 
   // Giải phóng URL xem trước khi đổi tệp hoặc rời trang.
+  // Phụ thuộc vào chính URL: cập nhật độ dài video không được thu hồi URL đang phát.
+  const previewUrl = selected?.previewUrl ?? null;
   useEffect(() => {
-    if (!selected) return;
-    return () => URL.revokeObjectURL(selected.previewUrl);
-  }, [selected]);
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   // Theo dõi trạng thái bài đăng cho tới khi TikTok xử lý xong.
   const trackingId = phase.kind === "tracking" ? phase.postId : null;

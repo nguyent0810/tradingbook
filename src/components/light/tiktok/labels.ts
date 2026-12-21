@@ -35,7 +35,7 @@ const FAIL_REASON: Record<string, string> = {
 
 export function failReasonLabel(reason: string | null): string | null {
   if (!reason) return null;
-  return FAIL_REASON[reason] ?? `TikTok báo lỗi: ${reason}`;
+  return FAIL_REASON[reason] ?? API_ERROR[reason] ?? `TikTok báo lỗi: ${reason}`;
 }
 
 const API_ERROR: Record<string, string> = {

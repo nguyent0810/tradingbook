@@ -31,31 +31,51 @@ export type AccessResult =
   | { ok: true; accessToken: string; config: TikTokConfig }
   | { ok: false; reason: "not_configured" | "not_connected" | "reconnect_required" };
 
+function isFresh(accessExpiresAt: Date, now: Date): boolean {
+  return accessExpiresAt.getTime() - now.getTime() > REFRESH_MARGIN_MS;
+}
+
 /**
  * A usable access token for the user, refreshing it when it is about to expire.
- * TikTok rotates the refresh token on every refresh, so the new pair is always
- * persisted. A refresh TikTok rejects means the user must connect again.
+ *
+ * TikTok rotates the refresh token on every refresh and the old one dies at
+ * once, so two requests refreshing at the same time would leave one of them
+ * holding a dead token. The refresh therefore runs under a row lock: the second
+ * request waits, re-reads the row, and finds the token the first one stored.
+ * A refresh TikTok rejects means the user must connect again.
  */
 export async function getAccess(userId: string): Promise<AccessResult> {
   const config = getTikTokConfig();
   if (!config) return { ok: false, reason: "not_configured" };
   const account = await prisma.tikTokAccount.findUnique({ where: { userId } });
   if (!account) return { ok: false, reason: "not_connected" };
-
-  const now = new Date();
-  if (account.accessExpiresAt.getTime() - now.getTime() > REFRESH_MARGIN_MS) {
+  if (isFresh(account.accessExpiresAt, new Date())) {
     return { ok: true, accessToken: decryptToken(account.accessTokenEnc), config };
   }
-  if (account.refreshExpiresAt <= now) return { ok: false, reason: "reconnect_required" };
 
-  try {
-    const fresh = await refreshTokens(config, decryptToken(account.refreshTokenEnc));
-    await prisma.tikTokAccount.update({ where: { userId }, data: tokenColumns(fresh, now) });
-    return { ok: true, accessToken: fresh.accessToken, config };
-  } catch (err) {
-    if (err instanceof TikTokOAuthError) return { ok: false, reason: "reconnect_required" };
-    throw err;
-  }
+  return prisma.$transaction(
+    async (tx): Promise<AccessResult> => {
+      await tx.$queryRaw`SELECT id FROM tiktok_accounts WHERE user_id = ${userId} FOR UPDATE`;
+      const locked = await tx.tikTokAccount.findUnique({ where: { userId } });
+      if (!locked) return { ok: false, reason: "not_connected" };
+
+      const now = new Date();
+      if (isFresh(locked.accessExpiresAt, now)) {
+        return { ok: true, accessToken: decryptToken(locked.accessTokenEnc), config };
+      }
+      if (locked.refreshExpiresAt <= now) return { ok: false, reason: "reconnect_required" };
+
+      try {
+        const fresh = await refreshTokens(config, decryptToken(locked.refreshTokenEnc));
+        await tx.tikTokAccount.update({ where: { userId }, data: tokenColumns(fresh, now) });
+        return { ok: true, accessToken: fresh.accessToken, config };
+      } catch (err) {
+        if (err instanceof TikTokOAuthError) return { ok: false, reason: "reconnect_required" };
+        throw err;
+      }
+    },
+    { maxWait: 10_000, timeout: 20_000 }
+  );
 }
 
 /** Revokes at TikTok (best effort) and forgets the tokens locally (always). */
