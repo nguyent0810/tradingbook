@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { deleteSession, getSession } from "@/lib/session";
+import { purgeTikTokData } from "@/lib/tiktok/purge";
 
 export type ProfileState =
   | {
@@ -143,6 +144,8 @@ export async function deleteAccount(
     return { errors: { password: ["Mật khẩu không đúng."] } };
   }
 
+  // Thu hồi quyền trên TikTok và xoá video còn nằm trong kho trước khi xoá dữ liệu.
+  await purgeTikTokData(session.userId);
   await prisma.user.delete({ where: { id: session.userId } });
   await deleteSession();
   redirect("/login");

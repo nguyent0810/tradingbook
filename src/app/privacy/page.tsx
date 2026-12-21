@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const LAST_UPDATED = "2026-07-27";
+const LAST_UPDATED = "2026-12-21";
 
 export default function PrivacyPage() {
   return (
@@ -53,6 +53,16 @@ export default function PrivacyPage() {
                 thống.
               </li>
               <li>
+                <strong>Kết nối TikTok (chỉ khi bạn chủ động kết nối)</strong> — mã định danh
+                tài khoản TikTok (open ID), tên hiển thị, ảnh đại diện, các tuỳ chọn đăng bài
+                của tài khoản, và khoá truy cập do TikTok cấp. Khoá truy cập được mã hoá trước
+                khi lưu. Chúng tôi không nhận và không lưu mật khẩu TikTok của bạn.
+              </li>
+              <li>
+                <strong>Video bạn tải lên để đăng</strong> — tệp video, tiêu đề và các lựa chọn
+                hiển thị bạn nhập cho từng bài đăng.
+              </li>
+              <li>
                 <strong>Cookie phiên đăng nhập</strong> — dùng để giữ bạn ở trạng thái đã đăng
                 nhập; chúng tôi không dùng cookie quảng cáo hay theo dõi bên thứ ba.
               </li>
@@ -67,6 +77,11 @@ export default function PrivacyPage() {
               </li>
               <li>Phát hiện, ngăn chặn sự cố kỹ thuật, gian lận, hoặc truy cập trái phép.</li>
               <li>Cải thiện chất lượng và độ ổn định của nền tảng.</li>
+              <li>
+                Đăng video bạn chọn lên tài khoản TikTok của bạn, đúng theo tiêu đề và chế độ
+                hiển thị bạn đặt, và cho bạn biết trạng thái bài đăng. Việc này chỉ diễn ra khi
+                bạn bấm đăng cho từng video; chúng tôi không tự đăng thay bạn.
+              </li>
             </ul>
             <p>
               Chúng tôi <strong>không</strong> sử dụng dữ liệu giao dịch hay danh mục của bạn cho
@@ -79,6 +94,18 @@ export default function PrivacyPage() {
               dịch vụ (ví dụ: nhà cung cấp lưu trữ máy chủ và cơ sở dữ liệu), theo các thoả thuận
               bảo mật phù hợp — hoặc khi luật pháp yêu cầu. Chúng tôi không chia sẻ dữ liệu cá
               nhân của bạn cho mục đích tiếp thị của bên thứ ba.
+            </p>
+
+            <p>
+              Khi bạn bấm đăng một video lên TikTok, chúng tôi gửi tệp video cùng tiêu đề và các
+              lựa chọn của bạn tới TikTok thông qua API chính thức của TikTok. Từ thời điểm đó,
+              nội dung trên TikTok chịu sự điều chỉnh của{" "}
+              <a href="https://www.tiktok.com/legal/page/row/privacy-policy/en" rel="noreferrer">
+                Chính sách quyền riêng tư của TikTok
+              </a>
+              . Chúng tôi không đọc video, bài đăng, tin nhắn, danh sách người theo dõi hay bất
+              kỳ dữ liệu nào khác trong tài khoản TikTok của bạn, và không dùng dữ liệu TikTok
+              cho quảng cáo.
             </p>
 
             <h2>4. Bảo mật dữ liệu</h2>
@@ -95,6 +122,22 @@ export default function PrivacyPage() {
               Bạn có thể yêu cầu xoá tài khoản và dữ liệu liên quan bất kỳ lúc nào theo thông tin
               liên hệ bên dưới, trừ khi pháp luật yêu cầu lưu giữ lâu hơn.
             </p>
+            <ul>
+              <li>
+                <strong>Video tải lên</strong> chỉ được giữ tạm trong lúc TikTok tải về và xử lý,
+                rồi bị xoá khỏi hệ thống của chúng tôi ngay khi TikTok báo đã đăng xong hoặc thất
+                bại. Chúng tôi chỉ giữ lại tiêu đề, chế độ hiển thị và trạng thái của bài đăng.
+              </li>
+              <li>
+                <strong>Ngắt kết nối TikTok</strong> trong ứng dụng sẽ thu hồi quyền của TradeLog
+                tại TikTok và xoá khoá truy cập đang lưu. Bạn cũng có thể gỡ quyền trong phần cài
+                đặt bảo mật của ứng dụng TikTok.
+              </li>
+              <li>
+                <strong>Xoá tài khoản TradeLog</strong> (mục Cài đặt) xoá toàn bộ dữ liệu trên,
+                gồm cả kết nối TikTok và lịch sử bài đăng.
+              </li>
+            </ul>
 
             <h2>6. Quyền của bạn</h2>
             <p>

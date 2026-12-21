@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LIGHT_NAV, LightNavView, isNavActive } from "./light-nav";
 
 describe("LightNavView", () => {
-  it("một landmark, đủ 4 mục có nhãn chữ, biểu tượng ẩn với trình đọc màn hình", () => {
+  it("một landmark, đủ 5 mục có nhãn chữ, biểu tượng ẩn với trình đọc màn hình", () => {
     const html = renderToStaticMarkup(<LightNavView pathname="/dashboard" />);
     expect(html.match(/<nav /g)).toHaveLength(1);
     expect(html).toContain('aria-label="Điều hướng chính"');
@@ -11,7 +11,7 @@ describe("LightNavView", () => {
       expect(html).toContain(`href="${item.href}"`);
       expect(html).toContain(`<span>${item.label}</span>`);
     }
-    expect(html.match(/class="lt-nav__icon" aria-hidden="true"/g)).toHaveLength(4);
+    expect(html.match(/class="lt-nav__icon" aria-hidden="true"/g)).toHaveLength(5);
   });
 
   it("aria-current chỉ ở mục của trang hiện tại, kể cả trang con", () => {

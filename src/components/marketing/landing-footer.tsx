@@ -30,6 +30,9 @@ export function LandingFooter() {
               <Link href="/#evidence" className="cd-landing-footer__link">
                 Vì sao đáng tin
               </Link>
+              <Link href="/#share" className="cd-landing-footer__link">
+                Chia sẻ video
+              </Link>
             </div>
             <div className="cd-landing-footer__col">
               <span className="cd-landing-footer__col-title">Tài khoản</span>
