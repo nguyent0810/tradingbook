@@ -1,0 +1,146 @@
+/* Màn "Đăng video lên TikTok". Dùng token của light.css, không thêm màu mới. */
+.lt-tk-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .lt-tk-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lt-tk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.lt-tk-creator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lt-tk-creator img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--lt-sunken);
+}
+.lt-tk-creator__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lt-tk-video {
+  width: 100%;
+  max-height: 420px;
+  border-radius: var(--lt-radius-sm);
+  background: #000;
+}
+.lt-tk-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px dashed #c3c7ce;
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-sunken);
+}
+.lt-tk-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lt-tk-fieldset legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.lt-tk-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.lt-tk-check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--lt-accent);
+}
+.lt-tk-check--off {
+  color: var(--lt-muted);
+}
+.lt-tk-sub {
+  margin-left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lt-tk-select {
+  appearance: auto;
+}
+.lt-tk-area {
+  min-height: 96px;
+  resize: vertical;
+  font-variant-numeric: normal;
+}
+.lt-tk-count {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--lt-muted);
+}
+.lt-tk-info {
+  border-radius: var(--lt-radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  background: var(--lt-accent-soft);
+  color: var(--lt-ink-2);
+}
+.lt-tk-consent {
+  font-size: 13px;
+  color: var(--lt-ink-2);
+}
+.lt-tk-consent a {
+  color: var(--lt-accent-ink);
+  text-decoration: underline;
+}
+.lt-tk-progress {
+  width: 100%;
+  height: 8px;
+}
+.lt-tk-posts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lt-tk-posts li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--lt-line-soft);
+}
+.lt-tk-posts li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lt-tk-posts__title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+/* globals.css đặt color-scheme: dark cho toàn trang; ô chọn và danh sách ở đây phải sáng. */
+.lt-tk-stack {
+  color-scheme: light;
+}

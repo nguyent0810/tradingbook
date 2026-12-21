@@ -20,6 +20,8 @@ model User {
   riskLockEvents  RiskLockEvent[]
   haltReviews     HaltReview[]
   capitalEvents   CapitalEvent[]
+  tiktokAccount   TikTokAccount?
+  tiktokPosts     TikTokPost[]
 
   @@map("users")
 }
@@ -1601,4 +1603,46 @@ model SessionCommentaryAiCall {
 
   @@index([calledAt])
   @@map("session_commentary_ai_calls")
+}
+
+/// TikTok account a user connected through Login Kit (OAuth). Tokens are stored
+/// AES-256-GCM encrypted (src/lib/tiktok/token-crypto.ts), never in plaintext.
+/// One TikTok account per app user; disconnecting deletes the row.
+model TikTokAccount {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  openId           String   @map("open_id")
+  displayName      String?  @map("display_name")
+  scope            String
+  accessTokenEnc   String   @map("access_token_enc")
+  refreshTokenEnc  String   @map("refresh_token_enc")
+  accessExpiresAt  DateTime @map("access_expires_at")
+  refreshExpiresAt DateTime @map("refresh_expires_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tiktok_accounts")
+}
+
+/// One Direct Post attempt. `mediaUrl` is the uploaded file in app storage; it is
+/// deleted (and the column nulled) once TikTok reports a terminal status.
+model TikTokPost {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  publishId    String?  @map("publish_id")
+  mediaUrl     String?  @map("media_url")
+  title        String   @default("")
+  privacyLevel String   @map("privacy_level")
+  /// TikTok post status: PROCESSING_DOWNLOAD | PUBLISH_COMPLETE | FAILED.
+  status       String
+  failReason   String?  @map("fail_reason")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("tiktok_posts")
 }

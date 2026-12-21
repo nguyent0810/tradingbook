@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Bốn mục dùng hằng ngày. Các màn khác (chi tiết mã, trạng thái…) mở từ ngữ cảnh. */
+/** Năm mục dùng hằng ngày. Các màn khác (chi tiết mã, trạng thái…) mở từ ngữ cảnh. */
 export const LIGHT_NAV = [
   { href: "/dashboard", label: "Hôm nay", icon: "today" },
   { href: "/setups", label: "Thiết lập", icon: "setups" },
   { href: "/book", label: "Sổ lệnh", icon: "book" },
+  { href: "/tiktok", label: "Đăng video", icon: "share" },
   { href: "/settings", label: "Cài đặt", icon: "settings" },
 ] as const;
 
@@ -31,6 +32,12 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
     <>
       <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
       <path d="M9 9h6M9 13h6" />
+    </>
+  ),
+  share: (
+    <>
+      <rect x="3" y="6" width="13" height="12" rx="2" />
+      <path d="m16 10 5-3v10l-5-3" />
     </>
   ),
   settings: (

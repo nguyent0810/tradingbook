@@ -1,0 +1,37 @@
+import { NextResponse } from "next/server";
+import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { getSession } from "@/lib/session";
+import { isUploadStorageConfigured } from "@/lib/tiktok/config";
+import { userBlobPrefix } from "@/lib/tiktok/media";
+import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES } from "@/lib/tiktok/post-rules";
+
+/**
+ * Issues a short-lived token so the browser can send the video straight to app
+ * storage (request bodies through the server are capped far below video size).
+ * A token is only issued to a signed-in user, for their own folder.
+ */
+export async function POST(request: Request) {
+  if (!isUploadStorageConfigured()) {
+    return NextResponse.json({ error: "storage_not_configured" }, { status: 503 });
+  }
+  const body = (await request.json()) as HandleUploadBody;
+  try {
+    const result = await handleUpload({
+      request,
+      body,
+      onBeforeGenerateToken: async (pathname) => {
+        const session = await getSession();
+        if (!session) throw new Error("unauthorized");
+        if (!pathname.startsWith(userBlobPrefix(session.userId))) throw new Error("forbidden_path");
+        return {
+          allowedContentTypes: [...ACCEPTED_VIDEO_TYPES],
+          maximumSizeInBytes: MAX_VIDEO_BYTES,
+          addRandomSuffix: true,
+        };
+      },
+    });
+    return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "upload_failed" }, { status: 400 });
+  }
+}

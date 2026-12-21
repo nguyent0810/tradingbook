@@ -323,6 +323,34 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Share: user-uploaded video, posted to the user's own TikTok account */}
+        <section className="cd-landing-section" id="share" aria-labelledby="share-title">
+          <div className="cd-landing__container">
+            <p className="cd-landing-section__eyebrow">Chia sẻ</p>
+            <h2 id="share-title" className="cd-landing-section__title">
+              Kể lại hành trình giao dịch của bạn bằng video.
+            </h2>
+            <p className="cd-landing-section__lead">
+              Quay video nhật ký lệnh, bài học rút ra hay góc nhìn thị trường của bạn, rồi đăng thẳng
+              lên tài khoản TikTok của chính bạn ngay trong TradeLog.
+            </p>
+            <ul className="cd-landing-evidence__list">
+              <li className="cd-landing-evidence__item">
+                <svg className="cd-landing-evidence__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                <span><strong>Bạn quyết định mọi thứ</strong> — xem trước video, tự viết tiêu đề, tự chọn ai được xem và tự bấm đăng từng bài.</span>
+              </li>
+              <li className="cd-landing-evidence__item">
+                <svg className="cd-landing-evidence__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                <span><strong>Video giữ nguyên là của bạn</strong> — TradeLog không chèn logo, hình mờ hay chữ quảng cáo.</span>
+              </li>
+              <li className="cd-landing-evidence__item">
+                <svg className="cd-landing-evidence__check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                <span><strong>Ngắt kết nối bất cứ lúc nào</strong> — quyền truy cập bị thu hồi và video tải lên bị xoá sau khi TikTok xử lý xong.</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
         {/* Final CTA */}
         <section className="cd-landing-section" aria-labelledby="cta-title">
           <div className="cd-landing__container">

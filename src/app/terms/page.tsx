@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
-const LAST_UPDATED = "2026-07-27";
+const LAST_UPDATED = "2026-12-21";
 
 export default function TermsPage() {
   return (
@@ -38,8 +38,9 @@ export default function TermsPage() {
             <h2>1. Mô tả dịch vụ</h2>
             <p>
               TradeLog là công cụ nghiên cứu và hỗ trợ quyết định dành cho giao dịch chứng khoán:
-              quét thị trường, phát hiện thiết lập kèm bằng chứng, và mô phỏng chiến lược trong
-              Đấu trường (Arena). TradeLog{" "}
+              quét thị trường, phát hiện thiết lập kèm bằng chứng, mô phỏng chiến lược trong
+              Đấu trường (Arena), và đăng video do bạn tự tải lên tài khoản TikTok của mình.
+              TradeLog{" "}
               <strong>không phải là công ty chứng khoán, không phải cố vấn đầu tư được cấp
               phép</strong>, và <strong>không thực hiện đặt lệnh mua/bán</strong> thay bạn dưới
               bất kỳ hình thức nào.
@@ -75,7 +76,32 @@ export default function TermsPage() {
               </li>
             </ul>
 
-            <h2>5. Giới hạn trách nhiệm</h2>
+            <h2>5. Đăng video lên TikTok</h2>
+            <ul>
+              <li>
+                Bạn có thể kết nối tài khoản TikTok của mình để đăng video do bạn tải lên. Mỗi
+                video chỉ được đăng khi bạn xem trước, tự chọn chế độ hiển thị và bấm đăng.
+              </li>
+              <li>
+                Bạn chịu trách nhiệm về nội dung mình đăng và cam kết có đầy đủ quyền đối với
+                video, hình ảnh và âm nhạc trong đó. Chỉ đăng nội dung gốc của bạn.
+              </li>
+              <li>
+                Khi đăng, bạn đồng ý tuân thủ Điều khoản dịch vụ, Tiêu chuẩn cộng đồng và Xác
+                nhận sử dụng âm nhạc của TikTok; nếu nội dung có yếu tố quảng bá, bạn phải công bố
+                đúng theo Chính sách nội dung thương hiệu của TikTok.
+              </li>
+              <li>
+                Video về chứng khoán bạn đăng là quan điểm cá nhân của bạn, không phải khuyến nghị
+                đầu tư của TradeLog.
+              </li>
+              <li>
+                TradeLog không chèn logo, hình mờ hay chữ quảng cáo vào video của bạn. TikTok có
+                thể từ chối hoặc gỡ bài đăng theo chính sách riêng của TikTok.
+              </li>
+            </ul>
+
+            <h2>6. Giới hạn trách nhiệm</h2>
             <p>
               Dịch vụ được cung cấp &ldquo;nguyên trạng&rdquo;, không có bảo đảm dưới bất kỳ hình
               thức nào. Trong phạm vi pháp luật cho phép, TradeLog không chịu trách nhiệm cho bất
@@ -83,26 +109,28 @@ export default function TermsPage() {
               dựa trên thông tin của nền tảng.
             </p>
 
-            <h2>6. Quyền sở hữu trí tuệ</h2>
+            <h2>7. Quyền sở hữu trí tuệ</h2>
             <p>
               Toàn bộ mã nguồn, giao diện, và thương hiệu TradeLog thuộc quyền sở hữu của chúng
               tôi. Bạn được cấp quyền sử dụng cá nhân, không độc quyền, không được chuyển nhượng.
+              Video bạn tải lên vẫn thuộc về bạn; bạn chỉ cấp cho chúng tôi quyền lưu tạm và
+              chuyển video tới TikTok theo yêu cầu của bạn.
             </p>
 
-            <h2>7. Chấm dứt tài khoản</h2>
+            <h2>8. Chấm dứt tài khoản</h2>
             <p>
               Chúng tôi có thể tạm ngừng hoặc chấm dứt tài khoản vi phạm các điều khoản này. Bạn
               có thể ngừng sử dụng dịch vụ và yêu cầu xoá tài khoản bất kỳ lúc nào.
             </p>
 
-            <h2>8. Thay đổi điều khoản</h2>
+            <h2>9. Thay đổi điều khoản</h2>
             <p>
               Chúng tôi có thể cập nhật các điều khoản này theo thời gian. Ngày cập nhật gần nhất
               được hiển thị ở đầu trang. Việc tiếp tục sử dụng dịch vụ sau khi thay đổi có hiệu
               lực đồng nghĩa bạn chấp nhận điều khoản mới.
             </p>
 
-            <h2>9. Luật áp dụng</h2>
+            <h2>10. Luật áp dụng</h2>
             <p>
               <em>
                 [Cần bổ sung: luật và cơ quan tài phán áp dụng — hiện chưa được xác định cho phiên
@@ -110,7 +138,7 @@ export default function TermsPage() {
               </em>
             </p>
 
-            <h2>10. Liên hệ</h2>
+            <h2>11. Liên hệ</h2>
             <p>
               Nếu bạn có câu hỏi về các điều khoản này, vui lòng liên hệ:{" "}
               <a href="mailto:legal@tradelog.app">legal@tradelog.app</a>{" "}
