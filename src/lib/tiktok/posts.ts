@@ -115,5 +115,13 @@ export async function loadRecentPosts(userId: string, take = 5): Promise<PostVie
     orderBy: { createdAt: "desc" },
     take,
   });
+  // Older posts that still hold a file (a deletion that failed earlier) get
+  // another pass too, even though they are no longer shown.
+  const shown = new Set(rows.map((r) => r.id));
+  const leftovers = await prisma.tikTokPost.findMany({
+    where: { userId, mediaUrl: { not: null }, id: { notIn: [...shown] } },
+    take: 20,
+  });
+  await Promise.all(leftovers.map((r) => settlePost(r)));
   return Promise.all(rows.map((r) => (isTerminal(r.status) && !r.mediaUrl ? view(r) : settlePost(r))));
 }

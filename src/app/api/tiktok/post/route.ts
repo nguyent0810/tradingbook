@@ -83,8 +83,13 @@ export async function POST(request: Request) {
       videoUrl,
     }));
   } catch (err) {
-    // TikTok refused: nothing will pull the file, so it can go now.
     const code = err instanceof TikTokApiError ? err.code : "tiktok_unreachable";
+    // Only a definite refusal means nothing will pull the file. A network error
+    // or unreadable reply may hide an accepted post, so the file is left for the
+    // orphan sweep in settlePost (an hour is far longer than TikTok's pull).
+    const refused =
+      err instanceof TikTokApiError && err.code !== "invalid_response" && err.httpStatus < 500;
+    if (!refused) return NextResponse.json({ error: code }, { status: 502 });
     const gone = await deleteMedia(draft.blobUrl);
     await prisma.tikTokPost.update({
       where: { id: post.id },
