@@ -132,18 +132,16 @@ export default function TermsPage() {
 
             <h2>10. Luật áp dụng</h2>
             <p>
-              <em>
-                [Cần bổ sung: luật và cơ quan tài phán áp dụng — hiện chưa được xác định cho phiên
-                bản này.]
-              </em>
+              Các điều khoản này được điều chỉnh và giải thích theo pháp luật nước Cộng hoà Xã hội
+              Chủ nghĩa Việt Nam. Mọi tranh chấp phát sinh trước hết được giải quyết bằng thương
+              lượng; nếu không đạt được thoả thuận, tranh chấp sẽ được giải quyết tại toà án có
+              thẩm quyền của Việt Nam.
             </p>
 
             <h2>11. Liên hệ</h2>
             <p>
               Nếu bạn có câu hỏi về các điều khoản này, vui lòng liên hệ:{" "}
-              <a href="mailto:legal@tradelog.app">legal@tradelog.app</a>{" "}
-              <em>(địa chỉ tạm thời — cần được thay bằng email liên hệ thật trước khi phát hành
-              chính thức)</em>.
+              <a href="mailto:lientrankim95@gmail.com">lientrankim95@gmail.com</a>.
             </p>
           </div>
         </section>

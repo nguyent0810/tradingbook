@@ -161,9 +161,7 @@ export default function PrivacyPage() {
             <h2>9. Liên hệ</h2>
             <p>
               Nếu bạn có câu hỏi về chính sách này hoặc muốn thực hiện quyền của mình, vui lòng
-              liên hệ: <a href="mailto:privacy@tradelog.app">privacy@tradelog.app</a>{" "}
-              <em>(địa chỉ tạm thời — cần được thay bằng email liên hệ thật trước khi phát hành
-              chính thức)</em>.
+              liên hệ: <a href="mailto:lientrankim95@gmail.com">lientrankim95@gmail.com</a>.
             </p>
           </div>
         </section>
