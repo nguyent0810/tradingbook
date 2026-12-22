@@ -281,11 +281,12 @@ export async function buildAgentSessionView(
   const largestOrderVnd = dna
     ? portfolio.navVnd * Math.min(dna.portfolio.maxPerSymbolPct, PAPER_MAX_PER_TRADE_EXPOSURE_PCT)
     : 0;
-  const candidates = dna
+  const selection = dna
     ? rankCandidatesForAgent(agent.slug, dna, [...session.screens.values()], {
         canFill: (screen) => sessionCouldFillBuy(toSessionBar(screen.session), largestOrderVnd),
       })
-    : [];
+    : { candidates: [], qualifying: 0, fillable: 0 };
+  const { candidates } = selection;
   const ranked = new Map(candidates.map((c) => [c.symbol, c]));
 
   const positions = await prisma.paperPosition.findMany({
@@ -398,8 +399,8 @@ export async function buildAgentSessionView(
   return {
     bundles,
     ranked,
-    qualifying: candidates[0]?.qualifying ?? 0,
-    fillable: candidates[0]?.fillable ?? 0,
+    qualifying: selection.qualifying,
+    fillable: selection.fillable,
     heldWithoutScreen,
   };
 }

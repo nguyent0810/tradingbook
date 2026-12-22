@@ -101,9 +101,19 @@ function compare(a: SymbolScreen, b: SymbolScreen, keys: readonly Key[]): number
   return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0;
 }
 
+export type AgentCandidates = {
+  /** Best first, cut to the limit. */
+  candidates: RankedCandidate[];
+  /** Symbols that passed the agent's rule, shown or not. */
+  qualifying: number;
+  /** Of those, the ones the session could have filled the agent's largest order in. */
+  fillable: number;
+};
+
 /**
- * The agent's candidates on a session, best first. An agent with no order
- * defined gets none: it is never handed symbols in an order nobody chose.
+ * The agent's candidates on a session, best first, and how many there were
+ * before each cut. An agent with no order defined gets none: it is never handed
+ * symbols in an order nobody chose.
  */
 export function rankCandidatesForAgent(
   slug: string,
@@ -114,19 +124,23 @@ export function rankCandidatesForAgent(
     /** Whether the session could have filled the agent's largest order in the symbol. */
     canFill?: (screen: SymbolScreen) => boolean;
   } = {}
-): RankedCandidate[] {
+): AgentCandidates {
   const order = AGENT_CANDIDATE_ORDER[slug];
-  if (!order) return [];
+  if (!order) return { candidates: [], qualifying: 0, fillable: 0 };
   const qualifying = screens.filter((s) => passesRule(s, dna));
   const fillable = options.canFill ? qualifying.filter(options.canFill) : qualifying;
   fillable.sort((a, b) => compare(a, b, order.keys));
-  return fillable.slice(0, options.limit ?? FREE_UNIVERSE_CANDIDATES_PER_AGENT).map((s, i) => ({
-    symbol: s.symbol,
-    rank: i + 1,
+  return {
+    candidates: fillable.slice(0, options.limit ?? FREE_UNIVERSE_CANDIDATES_PER_AGENT).map((s, i) => ({
+      symbol: s.symbol,
+      rank: i + 1,
+      qualifying: qualifying.length,
+      fillable: fillable.length,
+      keys: order.keys.map((k) => ({ name: k.name, value: k.value(s) })),
+    })),
     qualifying: qualifying.length,
     fillable: fillable.length,
-    keys: order.keys.map((k) => ({ name: k.name, value: k.value(s) })),
-  }));
+  };
 }
 
 /**

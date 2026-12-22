@@ -232,9 +232,9 @@ describe("the order an agent is shown its candidates in", () => {
       screen("CCC", { quality: "A", rank: 95, vol: 1.2 }),
     ];
     // Breakout Hunter: tier A and volume >= 1.5 x MA20.
-    expect(rankCandidatesForAgent("aggressive_investor", dna("aggressive_investor"), screens).map((c) => c.symbol)).toEqual(["AAA"]);
+    expect(rankCandidatesForAgent("aggressive_investor", dna("aggressive_investor"), screens).candidates.map((c) => c.symbol)).toEqual(["AAA"]);
     // Swing Tactician: tier A or B, volume >= 1.2.
-    expect(rankCandidatesForAgent("swing_trader", dna("swing_trader"), screens).map((c) => c.symbol)).toEqual(["BBB", "CCC", "AAA"]);
+    expect(rankCandidatesForAgent("swing_trader", dna("swing_trader"), screens).candidates.map((c) => c.symbol)).toEqual(["BBB", "CCC", "AAA"]);
   });
 
   it("orders gate2 agents by the gate2 rank, then volume ratio, then the symbol", () => {
@@ -244,27 +244,28 @@ describe("the order an agent is shown its candidates in", () => {
       screen("CCC", { rank: 80, vol: 3 }),
       screen("AAA", { rank: 80, vol: 2 }),
     ];
-    const ranked = rankCandidatesForAgent("aggressive_investor", dna("aggressive_investor"), screens);
+    const { candidates: ranked } = rankCandidatesForAgent("aggressive_investor", dna("aggressive_investor"), screens);
     expect(ranked.map((c) => c.symbol)).toEqual(["CCC", "AAA", "BBB", "DDD"]);
     expect(ranked[0]).toMatchObject({ rank: 1, qualifying: 4, fillable: 4, keys: [{ name: "gate2.rankScore", value: 80 }, { name: "volRatioMa20", value: 3 }] });
   });
 
   it("orders the RS Rotator by RS50 and Mean-Reversion Dip by how far below MA20", () => {
     const rsScreens = [screen("AAA", { rs50: 8 }), screen("BBB", { rs50: 20 }), screen("CCC", { rs50: 4 })];
-    expect(rankCandidatesForAgent("momentum_investor", dna("momentum_investor"), rsScreens).map((c) => c.symbol)).toEqual(["BBB", "AAA"]);
+    expect(rankCandidatesForAgent("momentum_investor", dna("momentum_investor"), rsScreens).candidates.map((c) => c.symbol)).toEqual(["BBB", "AAA"]);
 
     const dips = [
       screen("AAA", { close: 18.9, ma20: 20 }), // 94.5%
       screen("BBB", { close: 18, ma20: 20 }), // 90%
       screen("CCC", { close: 19.5, ma20: 20 }), // 97.5%: not a dip
     ];
-    expect(rankCandidatesForAgent("mean_reversion_trader", dna("mean_reversion_trader"), dips).map((c) => c.symbol)).toEqual(["BBB", "AAA"]);
+    expect(rankCandidatesForAgent("mean_reversion_trader", dna("mean_reversion_trader"), dips).candidates.map((c) => c.symbol)).toEqual(["BBB", "AAA"]);
   });
 
   it("cuts to the limit after ordering, and tells how many qualified", () => {
     const screens = Array.from({ length: 40 }, (_, i) => screen(`S${String(i).padStart(2, "0")}`, { rank: i }));
-    const ranked = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens);
-    expect(rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, { limit: 3 })).toHaveLength(3);
+    const { candidates: ranked, qualifying } = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens);
+    expect(qualifying).toBe(40);
+    expect(rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, { limit: 3 }).candidates).toHaveLength(3);
     expect(ranked).toHaveLength(15);
     expect(ranked[0]!.symbol).toBe("S39");
     expect(ranked.every((c) => c.qualifying === 40)).toBe(true);
@@ -272,8 +273,12 @@ describe("the order an agent is shown its candidates in", () => {
 
   it("leaves out what the session could not have filled, and counts both", () => {
     const screens = [screen("AAA", { rank: 90 }), screen("BBB", { rank: 80 }), screen("CCC", { rank: 70 })];
-    const ranked = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, {
+    const { candidates: ranked } = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, {
       canFill: (s) => s.symbol !== "AAA",
+    });
+    // Nothing fillable at all: the count of what passed the rule is still reported.
+    expect(rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, { canFill: () => false })).toEqual({
+      candidates: [], qualifying: 3, fillable: 0,
     });
     // AAA ranks first by the rule and is not shown: it could not have been bought.
     expect(ranked.map((c) => c.symbol)).toEqual(["BBB", "CCC"]);
@@ -291,7 +296,7 @@ describe("the order an agent is shown its candidates in", () => {
     const ranked = rankCandidatesForAgent("devils_advocate", dna("devils_advocate"), [withSpy("AAA", 4), withSpy("BBB", -3), withSpy("CCC", 1)]);
     expect(resolved).toEqual(["AAA", "CCC"]);
     // No signal on these screens, so nothing qualifies.
-    expect(ranked).toEqual([]);
+    expect(ranked).toEqual({ candidates: [], qualifying: 0, fillable: 0 });
     // An agent that does not trade on the signal never asks for it.
     resolved.length = 0;
     rankCandidatesForAgent("safe_investor", dna("safe_investor"), [withSpy("AAA", 4)]);
@@ -299,6 +304,6 @@ describe("the order an agent is shown its candidates in", () => {
   });
 
   it("gives an unknown agent nothing rather than an order nobody chose", () => {
-    expect(rankCandidatesForAgent("someone_new", dna("safe_investor"), [screen("AAA", {})])).toEqual([]);
+    expect(rankCandidatesForAgent("someone_new", dna("safe_investor"), [screen("AAA", {})]).candidates).toEqual([]);
   });
 });

@@ -211,6 +211,13 @@ describe("the bundles one agent decides on", () => {
     expect(view).toMatchObject({ qualifying: 3, fillable: 2 });
   });
 
+  it("reports how many stocks passed the rule even when none of them could be bought", async () => {
+    const prisma = fakePrisma({ market: stock("THN", 30, 0.1, { volume: 2_000 }) });
+    const session = await loadFreeUniverseSession(prisma, SESSION);
+    const view = await buildAgentSessionView(prisma, session, AGENT);
+    expect(view).toMatchObject({ bundles: [], qualifying: 1, fillable: 0 });
+  });
+
   it("still shows a held stock whatever its trading", async () => {
     const thin = stock("THN", 30, 0.1, { volume: 2_000 });
     const prisma = fakePrisma({ market: [...market, ...thin], positions: [{ ...heldPosition, symbol: "THN" }] });
