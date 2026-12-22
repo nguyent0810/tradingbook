@@ -25,6 +25,12 @@
  * risk (`riskAmountVnd`) is recomputed from the new entry, stop and quantity,
  * so the sum of the trades, the open risk and the cash agree.
  *
+ * The exception: when that would put the entry at or below zero, or at or below
+ * the rescaled stop. Then the entry is old entry × f, and the cash less the
+ * cost of the fraction is added to the position's `fractionRealizedVnd`: a
+ * realized result that is in no trade row. Cash received = sum of the trades'
+ * results + cost + that field, to the dong, in both cases.
+ *
  * One rule for every kind of action. The bar table gives the size of the
  * adjustment, not its kind, so a cash dividend is treated like bonus shares:
  * the holder gets shares worth the dividend instead of the cash. The value is
@@ -70,7 +76,7 @@ const price = (v: number) => Math.round(v * 1e6) / 1e6;
 export function adjustHolding(
   holding: HoldingLevels,
   step: Pick<CorporateActionStep, "factor" | "exPriceKvnd">
-): { holding: HoldingLevels; cashVnd: number; riskAmountVnd: number } {
+): { holding: HoldingLevels; cashVnd: number; riskAmountVnd: number; fractionRealizedVnd: number } {
   const f = step.factor;
   const exact = holding.quantity / f;
   // 1e-6 of a share: 1000 / 0.8 must be 1250, not 1249 and a fraction.
@@ -80,12 +86,24 @@ export function adjustHolding(
   const cashVnd = Math.round(fraction * step.exPriceKvnd * 1000);
   // Cost before = cost after + cash. Not rounded when cash was paid: the sale
   // that closes the position has to come out to the dong.
-  const avgEntryKvnd =
+  const stopLossKvnd = price(holding.stopLossKvnd * f);
+  const scaledEntryKvnd = price(holding.avgEntryKvnd * f);
+  const costBasisEntryKvnd =
     cashVnd > 0 && quantity > 0
       ? (holding.quantity * holding.avgEntryKvnd * 1000 - cashVnd) / (quantity * 1000)
-      : price(holding.avgEntryKvnd * f);
-  const stopLossKvnd = price(holding.stopLossKvnd * f);
+      : scaledEntryKvnd;
+  // The cash can be more than the remaining shares cost (few shares, a large
+  // gain): taken off the cost it would leave an entry at or below zero, or at
+  // or below the stop, and R multiples and open risk would mean nothing. Then
+  // the entry is simply rescaled, and what the fraction earned over its own
+  // cost is booked on the position instead (`fractionRealizedVnd`).
+  const offCost = costBasisEntryKvnd > 0 && costBasisEntryKvnd > stopLossKvnd;
+  const avgEntryKvnd = offCost ? costBasisEntryKvnd : scaledEntryKvnd;
+  const fractionRealizedVnd = offCost
+    ? 0
+    : cashVnd - Math.round((holding.quantity * holding.avgEntryKvnd - quantity * scaledEntryKvnd) * 1000);
   return {
+    fractionRealizedVnd,
     riskAmountVnd: quantity > 0 ? computeRiskAtStopVnd(avgEntryKvnd, stopLossKvnd, quantity) : 0,
     holding: {
       quantity,
@@ -112,6 +130,12 @@ export type AppliedCorporateAction = {
   quantityAfter: number;
   /** Paid for the fraction of a share the new quantity could not hold. */
   cashVnd: number;
+  /**
+   * The part of `cashVnd` that is a gain (or loss) booked on the position
+   * itself, because it could not be taken off the cost of the remaining shares.
+   * 0 in the ordinary case, where the whole of the cash came off the cost.
+   */
+  fractionRealizedVnd: number;
 };
 
 /** A held position whose price adjustment could not be put on it. */
@@ -248,6 +272,7 @@ export async function applyCorporateActions(
             data: {
               ...next.holding,
               riskAmountVnd: BigInt(next.riskAmountVnd),
+              fractionRealizedVnd: { increment: BigInt(next.fractionRealizedVnd) },
               corporateActionSession: sessionDate,
             },
           });
@@ -288,6 +313,7 @@ export async function applyCorporateActions(
       quantityBefore: written.before,
       quantityAfter: written.holding.quantity,
       cashVnd: written.cashVnd,
+      fractionRealizedVnd: written.fractionRealizedVnd,
     });
   }
   return result;

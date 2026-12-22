@@ -1068,6 +1068,10 @@ model PaperPosition {
   /// action (engine/corporate-actions.ts). A resumed session skips a position
   /// already rescaled for it. Null: never rescaled.
   corporateActionSession DateTime? @map("corporate_action_session") @db.Date
+  /// Gain or loss on fractions of a share paid in cash at a corporate action,
+  /// when it could not be taken off the cost of the remaining shares (see
+  /// engine/corporate-actions.ts). Realized, and in no paper_trades row.
+  fractionRealizedVnd    BigInt    @default(0) @map("fraction_realized_vnd")
 
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date

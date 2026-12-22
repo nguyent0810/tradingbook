@@ -350,6 +350,10 @@ describe("an exit that is still waiting when the next session starts", () => {
     expect(reduced.rejected).toBe(false);
     expect(state.trades).toMatchObject([{ exitReason: "STOP_LOSS_HIT", quantity: 500 }]);
     expect(state.positions[0]).toMatchObject({ status: "PARTIAL", quantity: 500, pendingExitReason: "STOP_LOSS_HIT", pendingExitSince: S1 });
+    // Open risk is for the 500 still held: (entry - stop) x 500, not the figure of the 1,000.
+    const left = state.positions[0]!;
+    expect(left.riskAmountVnd).toBe(BigInt(Math.round(((left.avgEntryKvnd as number) - (left.stopLossKvnd as number)) * 1000 * 500)));
+    expect(Number(left.riskAmountVnd)).toBeGreaterThan(0);
 
     // A position with nothing pending is an agent exit, as before.
     const other = await on(prisma, decision({ action: "EXIT", symbol: "BBB", ...sale }), { low: 19.5, high: 20.5, close: 20 });

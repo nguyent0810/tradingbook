@@ -42,8 +42,8 @@ function applyData(row: Row, data: Row): void {
       if (delta !== undefined) {
         row[key] =
           typeof delta === "bigint"
-            ? (row[key] as bigint) + delta
-            : (row[key] as number) + (delta as number);
+            ? ((row[key] as bigint | undefined) ?? BigInt(0)) + delta // a column default of 0
+            : ((row[key] as number | undefined) ?? 0) + (delta as number);
         continue;
       }
     }

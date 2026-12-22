@@ -372,6 +372,8 @@ async function closeOrReducePosition(
           : {
               quantity: remaining,
               status: "PARTIAL",
+              // Open risk is for the shares still held, not for those just sold.
+              riskAmountVnd: BigInt(computeRiskAtStopVnd(position.avgEntryKvnd, position.stopLossKvnd, remaining)),
               // Phase 4: count partial-profit reductions (inert for legacy positions).
               ...(decision.action === "REDUCE" ? { partialsCount: { increment: 1 } } : {}),
             },

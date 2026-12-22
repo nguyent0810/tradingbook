@@ -105,7 +105,7 @@ describe("applyCorporateActions", () => {
     const { applied, notAdjusted } = await applyCorporateActions(prisma, SESSION, steps(split), issues);
     expect(notAdjusted).toEqual([]);
     expect(applied).toEqual([
-      { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", factor: 0.5, source: "adjusted_prices", quantityBefore: 1000, quantityAfter: 2000, cashVnd: 0 },
+      { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", factor: 0.5, source: "adjusted_prices", quantityBefore: 1000, quantityAfter: 2000, cashVnd: 0, fractionRealizedVnd: 0 },
     ]);
     expect(issues).toEqual([]);
     expect(state.positions[0]).toMatchObject({ quantity: 2000, avgEntryKvnd: 10, stopLossKvnd: 9.5, takeProfitKvnd: 12, corporateActionSession: SESSION });
@@ -152,6 +152,44 @@ describe("applyCorporateActions", () => {
     // Cash received in all, less the 20,000 paid, is that same figure.
     const received = Number(state.portfolios.get("pf-1")!.cashVnd - START_CASH);
     expect(received - 20_000).toBe(Number(state.trades[0]!.realizedPnlVnd));
+  });
+
+  it("one share bought at 1, factor 0.6, paid at 60: the entry is not pushed below zero; the gain is booked on the position", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", quantity: 1, avgEntryKvnd: 1, stopLossKvnd: 0.9, takeProfitKvnd: 1.5, riskAmountVnd: BigInt(100), fractionRealizedVnd: BigInt(0) })]);
+    const { applied } = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.6, source: "adjusted_prices", exPriceKvnd: 60 }));
+
+    // 0.667 of a share at 60 is 40,000 dong; off a cost of 1,000 the entry would be -39.
+    expect(applied).toMatchObject([{ quantityBefore: 1, quantityAfter: 1, cashVnd: 40_000, fractionRealizedVnd: 39_600 }]);
+    const after = state.positions[0]!;
+    expect(after.avgEntryKvnd).toBeCloseTo(0.6, 9);
+    expect(after.stopLossKvnd).toBeCloseTo(0.54, 9);
+    expect(after.riskAmountVnd).toBe(BigInt(60));
+    expect(after.fractionRealizedVnd).toBe(BigInt(39_600));
+    // To the dong: cash received = cost given up (1,000 - 600) + the gain booked.
+    const received = Number(state.portfolios.get("pf-1")!.cashVnd - START_CASH);
+    expect(received).toBe(1_000 - Math.round((after.avgEntryKvnd as number) * 1000) + 39_600);
+  });
+
+  it("an entry that would land at or below the rescaled stop is not taken off the cost either", async () => {
+    // One share at 20, stop 19. Factor 0.6 paid at 14: off the cost the entry would be 10.667, under the stop of 11.4.
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", quantity: 1, riskAmountVnd: BigInt(1000), fractionRealizedVnd: BigInt(0) })]);
+    const { applied } = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.6, source: "adjusted_prices", exPriceKvnd: 14 }));
+
+    expect(applied).toMatchObject([{ cashVnd: 9_333, fractionRealizedVnd: 1_333 }]);
+    const after = state.positions[0]!;
+    expect(after.avgEntryKvnd).toBeCloseTo(12, 9);
+    expect(after.stopLossKvnd).toBeCloseTo(11.4, 9);
+    expect(after.riskAmountVnd).toBe(BigInt(600));
+    expect(after.fractionRealizedVnd).toBe(BigInt(1_333));
+    // 20,000 paid = 12,000 still in the position + 9,333 received - 1,333 gain.
+    expect(12_000 + 9_333 - 1_333).toBe(20_000);
+  });
+
+  it("the ordinary fraction books nothing on the position: it is all in the cost", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", fractionRealizedVnd: BigInt(0) })]);
+    const { applied } = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.95, source: "adjusted_prices", exPriceKvnd: 19 }));
+    expect(applied).toMatchObject([{ cashVnd: 12_000, fractionRealizedVnd: 0 }]);
+    expect(state.positions[0]!.fractionRealizedVnd).toBe(BigInt(0));
   });
 
   it("a rescale with no fraction keeps the open risk it had, for the new quantity", async () => {
