@@ -14,7 +14,14 @@ export type StoredForeignRow = {
   [key: string]: unknown;
 };
 
-export function makeFakeForeignDb(seed: StoredForeignRow[] = [], options: { failOnWrite?: number } = {}) {
+export function makeFakeForeignDb(
+  seed: StoredForeignRow[] = [],
+  options: {
+    failOnWrite?: number;
+    /** Runs on the stored rows right after they were read: another writer getting in between. */
+    afterRead?: (rows: StoredForeignRow[]) => void;
+  } = {}
+) {
   const state = { rows: seed.map((r) => ({ ...r })), writesOutsideTransaction: 0, transactions: 0 };
   let nextId = 1;
 
@@ -26,19 +33,21 @@ export function makeFakeForeignDb(seed: StoredForeignRow[] = [], options: { fail
     return {
       async findMany(args: { where: { sessionDate: Date } }) {
         const t = args.where.sessionDate.getTime();
-        return rows.filter((r) => r.sessionDate.getTime() === t).map((r) => ({ ...r }));
+        const found = rows.filter((r) => r.sessionDate.getTime() === t).map((r) => ({ ...r }));
+        options.afterRead?.(rows);
+        return found;
       },
       async createMany(args: { data: Omit<StoredForeignRow, "id">[] }) {
         beforeWrite();
         for (const d of args.data) rows.push({ ...(d as StoredForeignRow), id: `new-${nextId++}` });
         return { count: args.data.length };
       },
-      async update(args: { where: { id: string }; data: Partial<StoredForeignRow> }) {
+      async updateMany(args: { where: { id: string; captureMethod?: string }; data: Partial<StoredForeignRow> }) {
         beforeWrite();
-        const row = rows.find((r) => r.id === args.where.id);
-        if (!row) throw new Error("row not found");
-        Object.assign(row, args.data);
-        return row;
+        const { id, captureMethod } = args.where;
+        const hit = rows.filter((r) => r.id === id && (captureMethod === undefined || r.captureMethod === captureMethod));
+        for (const row of hit) Object.assign(row, args.data);
+        return { count: hit.length };
       },
     };
   }
