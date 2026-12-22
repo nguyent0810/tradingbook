@@ -1,3 +1,5 @@
+import type { Regime } from "@/lib/research/market-regime";
+
 /**
  * Nhận định phiên (#31): the provider seam.
  *
@@ -44,6 +46,24 @@ export type CommentaryInput = {
     unchanged: number;
     total: number;
     pctAdvancing: number;
+  } | null;
+  /**
+   * Cross-section next to the index, from the session's `market_breadth_daily`
+   * row (same figures as the dashboard's breadth card). Null when that session
+   * has no record. Descriptive only.
+   */
+  structure: {
+    /** Frozen two-axis regime label (src/lib/research/market-regime.ts). */
+    regime: Regime | null;
+    pctAboveMa50: number | null;
+    pctAboveMa200: number | null;
+    yearHighs: number | null;
+    yearLows: number | null;
+    /** Stocks that closed at their floor price; of those, also at the floor the session before. */
+    limitDown: number;
+    limitDownTwoPlus: number;
+    /** Equal-weight stock return vs VN-Index return over `sessions`, in percent. */
+    relative: { sessions: number; equalWeightPct: number; indexPct: number }[];
   } | null;
 };
 

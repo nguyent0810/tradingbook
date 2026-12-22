@@ -27,6 +27,7 @@ export const COMMENTARY_SYSTEM_PROMPT = [
   "Yêu cầu:",
   "- Chỉ mô tả những gì số liệu cho thấy: diễn biến VN-Index, vị trí so với MA20/MA50, khối lượng so với trung bình, độ rộng thị trường, dòng tiền khối ngoại, mức Cổng 1. Không đưa số liệu nào không có trong JSON. Trường nào null thì bỏ qua.",
   "- Đây là mô tả, không phải lời khuyên. Không đưa tín hiệu mua/bán, không khuyến nghị, không dự báo giá, không dùng câu mệnh lệnh hay lời thúc giục. Không dùng các từ: hãy, nên, cần phải, khuyến nghị, khuyên, mua ngay, bán ngay, vào lệnh, đặt lệnh, chốt lời, cắt lỗ, buy, sell. Không viết các chữ MUA hoặc BÁN viết hoa.",
+  "- Trường structure (nếu có) mô tả cấu trúc bên dưới chỉ số: tỷ lệ cổ phiếu nằm trên MA50/MA200 của chính nó, số mã lập đỉnh/đáy 52 tuần, số mã đóng cửa ở giá sàn (limitDown) và trong đó số mã sàn từ hai phiên liên tiếp (limitDownTwoPlus), và relative so sánh mức thay đổi bình quân của các cổ phiếu (equalWeightPct) với VN-Index (indexPct) qua số phiên sessions. regime là nhãn phân loại nội bộ: không chép nguyên nhãn tiếng Anh, chỉ diễn đạt bằng số liệu đi kèm.",
   "- 3 đến 5 câu, tối đa khoảng 120 từ, văn xuôi thuần, không tiêu đề, không gạch đầu dòng, không markdown.",
   "- Dùng dấu phẩy thập phân kiểu Việt Nam (ví dụ 1.250,35 điểm; 0,85%). Giá trị khối ngoại tính bằng tỷ đồng.",
 ].join("\n");

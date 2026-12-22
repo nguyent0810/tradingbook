@@ -1,6 +1,9 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { dataStallFlag } from "@/lib/market/market-freshness-dto";
 import { isoDayUtc } from "@/lib/market/session-date";
+import type { BreadthContext } from "@/lib/market/breadth-context";
+import { breadthContextFromRecord } from "@/lib/market/breadth-record";
+import { REGIMES } from "@/lib/research/market-regime";
 import type { CommentaryInput, Gate1LevelValue } from "./provider";
 
 /** Upper bound on the serialized input sent to any provider. */
@@ -24,7 +27,12 @@ export type CommentaryRawFacts = {
     foreignCoveragePct: number | null;
   } | null;
   breadth: { advancers: number; decliners: number; unchanged: number } | null;
+  /** The `market_breadth_daily` record, whatever session it is for; null when none. */
+  structure: BreadthContext | null;
 };
+
+/** At most this many relative windows are sent, to bound the input size. */
+export const COMMENTARY_MAX_RELATIVE_WINDOWS = 3;
 
 export type CommentaryInputResult =
   | { ok: true; input: CommentaryInput }
@@ -104,6 +112,39 @@ export function buildCommentaryInput(raw: CommentaryRawFacts, now: Date): Commen
     }
   }
 
+  // Only a record of THIS session: an older row would describe another day.
+  let structure: CommentaryInput["structure"] = null;
+  const st = raw.structure;
+  if (st && st.sessionDate === sessionDate) {
+    const pctOf = (v: { pct: number } | null) => {
+      const n = v ? num(v.pct, 1) : null;
+      return n != null && n >= 0 && n <= 100 ? n : null;
+    };
+    const relative: NonNullable<CommentaryInput["structure"]>["relative"] = [];
+    for (const w of st.relative.slice(0, COMMENTARY_MAX_RELATIVE_WINDOWS)) {
+      const sessions = nonNegInt(w.sessions);
+      const ew = num(w.equalWeightPct, 2);
+      const ix = num(w.indexPct, 2);
+      if (sessions != null && sessions > 0 && ew != null && ix != null) {
+        relative.push({ sessions, equalWeightPct: ew, indexPct: ix });
+      }
+    }
+    const limitDown = nonNegInt(st.limitDown.count);
+    const limitDownTwoPlus = nonNegInt(st.limitDown.runOfTwoOrMore);
+    if (limitDown != null && limitDownTwoPlus != null) {
+      structure = {
+        regime: st.regime != null && REGIMES.includes(st.regime) ? st.regime : null,
+        pctAboveMa50: pctOf(st.aboveMa50),
+        pctAboveMa200: pctOf(st.aboveMa200),
+        yearHighs: st.yearExtremes ? nonNegInt(st.yearExtremes.highs) : null,
+        yearLows: st.yearExtremes ? nonNegInt(st.yearExtremes.lows) : null,
+        limitDown,
+        limitDownTwoPlus,
+        relative,
+      };
+    }
+  }
+
   const input: CommentaryInput = {
     sessionDate,
     vnindex: {
@@ -126,6 +167,7 @@ export function buildCommentaryInput(raw: CommentaryRawFacts, now: Date): Commen
         typeof mc.foreignCoveragePct === "number" ? num(mc.foreignCoveragePct * 100, 1) : null,
     },
     breadth,
+    structure,
   };
 
   if (JSON.stringify(input).length > COMMENTARY_INPUT_MAX_CHARS) {
@@ -154,6 +196,7 @@ export async function loadCommentaryRawFacts(prisma: PrismaClient): Promise<Comm
       prevIndexClose: null,
       marketContext: null,
       breadth: null,
+      structure: null,
     };
   }
   const sessionDay = new Date(`${isoDayUtc(latest.date)}T00:00:00.000Z`);
@@ -201,11 +244,22 @@ export async function loadCommentaryRawFacts(prisma: PrismaClient): Promise<Comm
     }
   }
 
+  // Best effort, like breadth: the record is written by the import workflow and
+  // may be missing (older session, failed step, table not migrated yet).
+  let structure: CommentaryRawFacts["structure"] = null;
+  try {
+    const row = await prisma.marketBreadthDaily.findUnique({ where: { sessionDate: sessionDay } });
+    if (row) structure = breadthContextFromRecord(row);
+  } catch (e) {
+    console.warn("[commentary] breadth record read failed; continuing without it", String(e));
+  }
+
   return {
     sessionDate: sessionDay,
     indexClose: latest.close,
     prevIndexClose: prev?.close ?? null,
     marketContext: mc,
     breadth,
+    structure,
   };
 }

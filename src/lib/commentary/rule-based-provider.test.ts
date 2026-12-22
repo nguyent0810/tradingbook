@@ -43,6 +43,7 @@ describe("RuleBasedProvider", () => {
       gate1: { level: null },
       foreign: { net1dBn: null, net5dBn: null, net10dBn: null, coveragePct: null },
       breadth: null,
+      structure: null,
     };
     const text = buildRuleBasedCommentary(sparse);
     expect(text).toBe(
