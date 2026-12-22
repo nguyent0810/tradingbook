@@ -393,3 +393,16 @@ describe("giá thị trường theo đơn vị của lệnh (giá thoát mặc �
     expect(row.stopDistancePct).toBeNull();
   });
 });
+
+describe("nhãn đơn vị giá của lệnh", () => {
+  it("lệnh nghìn ₫ ghi 'nghìn ₫', lệnh nhập theo đồng ghi '₫'", () => {
+    expect(buildF4ViewModel(input()).openRows[0].priceUnitLabel).toBe("nghìn ₫");
+    const vndTrade = openTrade({ entryPrice: 20_000, stopLoss: 19_000 });
+    expect(buildF4ViewModel(input({ openTrades: [vndTrade] })).openRows[0].priceUnitLabel).toBe("₫");
+  });
+
+  it("ngưỡng đúng bằng 1.000 được coi là đồng — cùng quy tắc với khoá rủi ro", () => {
+    expect(buildF4ViewModel(input({ openTrades: [openTrade({ entryPrice: 1_000 })] })).openRows[0].priceUnitLabel).toBe("₫");
+    expect(buildF4ViewModel(input({ openTrades: [openTrade({ entryPrice: 999.9 })] })).openRows[0].priceUnitLabel).toBe("nghìn ₫");
+  });
+});

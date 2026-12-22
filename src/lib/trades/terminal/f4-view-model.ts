@@ -43,6 +43,13 @@ export type F4OpenRow = {
    */
   markPriceInTradeUnit: number | null;
   /**
+   * Đơn vị mà `entryPrice`/`stopLoss`/`takeProfit`/`markPriceInTradeUnit` của
+   * lệnh này đang dùng. Mọi nhãn và ô nhập giá của lệnh phải in đúng chữ này:
+   * ghi "nghìn ₫" cho một lệnh nhập theo đồng sẽ khiến người dùng gõ 19 thay vì
+   * 19.000 và cắt lỗ bị lưu thành 19 đồng.
+   */
+  priceUnitLabel: "₫" | "nghìn ₫";
+  /**
    * Khoảng cách từ giá hiện tại tới cắt lỗ (%), theo chiều lệnh; dương = còn
    * đệm. Đã quy cắt lỗ về cùng đơn vị với giá nến. `null` khi thiếu giá hoặc
    * thiếu cắt lỗ.
@@ -430,6 +437,7 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
       entryPrice: trade.entryPrice,
       markPrice: mark,
       markPriceInTradeUnit: markInTradeUnit(trade, mark),
+      priceUnitLabel: tradePriceToKvndFactor(trade.entryPrice) === 1 ? "nghìn ₫" : "₫",
       stopDistancePct: stopDistancePct(trade, mark),
       stopLoss: finite(trade.stopLoss),
       takeProfit: finite(trade.takeProfit),
