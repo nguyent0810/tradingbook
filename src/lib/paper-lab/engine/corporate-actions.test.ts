@@ -1,0 +1,180 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  adjustHolding,
+  applyCorporateActions,
+  type CorporateActionStep,
+  type HoldingLevels,
+} from "@/lib/paper-lab/engine/corporate-actions";
+import { markPositionsAndDetectExits } from "@/lib/paper-lab/engine/paper-trading-engine";
+import {
+  START_CASH,
+  freshPaperState as freshState,
+  makeFakePaperPrisma as makeFakePrisma,
+  openPosition as position,
+} from "@/lib/paper-lab/engine/fake-paper-db.test-helper";
+
+const SESSION = new Date("2026-12-21T00:00:00.000Z");
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const holding: HoldingLevels = {
+  quantity: 1000,
+  avgEntryKvnd: 20,
+  stopLossKvnd: 19,
+  takeProfitKvnd: 24,
+  trailingStopKvnd: 19.5,
+  highWaterMarkKvnd: 22,
+  initialRiskPerShareKvnd: 1,
+  maxFavorableExcursionKvnd: 2,
+  maxAdverseExcursionKvnd: 0.5,
+};
+
+/** What the position is worth at a price, VND. */
+const worth = (h: { quantity: number }, priceKvnd: number) => Math.round(h.quantity * priceKvnd * 1000);
+
+describe("adjustHolding", () => {
+  it("a 2-for-1 split: twice the shares at half of every price", () => {
+    // Closed at 21 the day before; the ex-date reference is 10.5.
+    const { holding: after, cashVnd } = adjustHolding(holding, { factor: 0.5, exPriceKvnd: 10.5 });
+    expect(after).toEqual({
+      quantity: 2000,
+      avgEntryKvnd: 10,
+      stopLossKvnd: 9.5,
+      takeProfitKvnd: 12,
+      trailingStopKvnd: 9.75,
+      highWaterMarkKvnd: 11,
+      initialRiskPerShareKvnd: 0.5,
+      maxFavorableExcursionKvnd: 1,
+      maxAdverseExcursionKvnd: 0.25,
+    });
+    expect(cashVnd).toBe(0);
+    expect(worth(after, 10.5) + cashVnd).toBe(worth(holding, 21));
+    // Cost and distance to the stop, in money, are what they were.
+    expect(after.quantity * after.avgEntryKvnd).toBeCloseTo(holding.quantity * holding.avgEntryKvnd, 6);
+    expect(after.quantity * (after.avgEntryKvnd - after.stopLossKvnd)).toBeCloseTo(1000 * 1, 6);
+  });
+
+  it("a 25% bonus issue (factor 0.8): 1,000 shares become exactly 1,250", () => {
+    const { holding: after, cashVnd } = adjustHolding(holding, { factor: 0.8, exPriceKvnd: 16.8 });
+    expect(after.quantity).toBe(1250);
+    expect(after.stopLossKvnd).toBeCloseTo(15.2, 9);
+    expect(cashVnd).toBe(0);
+  });
+
+  it("a cash dividend of 1,000 dong on a close of 20,000 (factor 0.95): the value is kept to the dong", () => {
+    // Reference price on the ex-date: 19.
+    const { holding: after, cashVnd } = adjustHolding(holding, { factor: 0.95, exPriceKvnd: 19 });
+    // 1000 / 0.95 = 1052.63 shares: 1,052 whole ones, 0.63 of a share paid at 19.
+    expect(after.quantity).toBe(1052);
+    expect(cashVnd).toBe(Math.round((1000 / 0.95 - 1052) * 19 * 1000));
+    expect(cashVnd).toBe(12_000);
+    expect(after.avgEntryKvnd).toBeCloseTo(19, 9);
+    expect(after.stopLossKvnd).toBeCloseTo(18.05, 9);
+    expect(after.takeProfitKvnd).toBeCloseTo(22.8, 9);
+    // Worth 20,000,000 at the last close; the same at the reference price plus the cash.
+    expect(worth(after, 19) + cashVnd).toBe(worth(holding, 20));
+  });
+
+  it("leaves levels that are not set as they are", () => {
+    const { holding: after } = adjustHolding(
+      { ...holding, trailingStopKvnd: null, highWaterMarkKvnd: null, initialRiskPerShareKvnd: null },
+      { factor: 0.5, exPriceKvnd: 10 }
+    );
+    expect(after).toMatchObject({ trailingStopKvnd: null, highWaterMarkKvnd: null, initialRiskPerShareKvnd: null });
+  });
+});
+
+describe("applyCorporateActions", () => {
+  const split: CorporateActionStep = { factor: 0.5, source: "adjusted_prices", exPriceKvnd: 10.5 };
+  const steps = (step: CorporateActionStep, symbol = "AAA") => new Map([[symbol, step]]);
+
+  it("without it, the adjustment itself stops the position out; with it, the position is still open", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    // The ex-date's bar, at the new price: 10.3 to 10.8. The old stop is 19.
+    const bar = new Map([["AAA", { open: 10.5, low: 10.3, high: 10.8, close: 10.6 }]]);
+
+    const untouched = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    expect(await markPositionsAndDetectExits(makeFakePrisma(untouched), SESSION, bar)).toBe(1);
+    expect(untouched.trades[0]).toMatchObject({ exitReason: "STOP_LOSS_HIT", exitKvnd: 10.5 });
+
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePrisma(state);
+    const issues: string[] = [];
+    const applied = await applyCorporateActions(prisma, SESSION, steps(split), issues);
+    expect(applied).toEqual([
+      { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", factor: 0.5, source: "adjusted_prices", quantityBefore: 1000, quantityAfter: 2000, cashVnd: 0 },
+    ]);
+    expect(issues).toEqual([]);
+    expect(state.positions[0]).toMatchObject({ quantity: 2000, avgEntryKvnd: 10, stopLossKvnd: 9.5, takeProfitKvnd: 12, corporateActionSession: SESSION });
+    expect(await markPositionsAndDetectExits(prisma, SESSION, bar)).toBe(0);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", quantity: 2000 });
+    expect(state.trades).toHaveLength(0);
+  });
+
+  it("pays the fraction of a share in cash", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const applied = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.95, source: "adjusted_prices", exPriceKvnd: 19 }));
+    expect(applied[0]).toMatchObject({ quantityBefore: 1000, quantityAfter: 1052, cashVnd: 12_000 });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + BigInt(12_000));
+  });
+
+  it("is applied once: a resumed session changes nothing", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePrisma(state);
+    await applyCorporateActions(prisma, SESSION, steps(split));
+    const again = await applyCorporateActions(prisma, SESSION, steps(split));
+    expect(again).toEqual([]);
+    expect(state.positions[0]).toMatchObject({ quantity: 2000, avgEntryKvnd: 10 });
+  });
+
+  it("uses the reference-price factor when the stored series has not been reloaded, and says so", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const applied = await applyCorporateActions(
+      makeFakePrisma(state),
+      SESSION,
+      steps({ factor: 0.8, source: "reference_price", exPriceKvnd: 16.8 })
+    );
+    expect(applied[0]).toMatchObject({ source: "reference_price", quantityAfter: 1250 });
+    expect(state.positions[0]).toMatchObject({ quantity: 1250, stopLossKvnd: 15.2 });
+  });
+
+  it("leaves alone a position opened on the session, a closed one, and other symbols", async () => {
+    const state = freshState([
+      position({ id: "today", symbol: "AAA", openedAt: SESSION }),
+      position({ id: "closed", symbol: "AAA", status: "CLOSED" }),
+      position({ id: "other", symbol: "BBB" }),
+    ]);
+    expect(await applyCorporateActions(makeFakePrisma(state), SESSION, steps(split))).toEqual([]);
+    for (const p of state.positions) expect(p).toMatchObject({ quantity: 1000, avgEntryKvnd: 20, corporateActionSession: null });
+  });
+
+  it("does not apply a factor no corporate action has, and reports it", async () => {
+    for (const factor of [0.01, 25, Number.NaN]) {
+      const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+      const issues: string[] = [];
+      const applied = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor, source: "adjusted_prices", exPriceKvnd: 10 }), issues);
+      expect(applied).toEqual([]);
+      expect(state.positions[0]).toMatchObject({ quantity: 1000, corporateActionSession: null });
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toContain("NOT applied");
+    }
+  });
+
+  it("does not write over a position an order changed meanwhile, and reports it", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePrisma(state);
+    const realFindMany = prisma.paperPosition.findMany.bind(prisma.paperPosition);
+    (prisma.paperPosition as unknown as { findMany: unknown }).findMany = async (args: never) => {
+      const rows = await realFindMany(args);
+      state.positions[0]!.quantity = 600;
+      return rows;
+    };
+    const issues: string[] = [];
+    expect(await applyCorporateActions(prisma, SESSION, steps(split), issues)).toEqual([]);
+    expect(state.positions[0]).toMatchObject({ quantity: 600, avgEntryKvnd: 20, corporateActionSession: null });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(issues[0]).toContain("not written, the position changed");
+  });
+});

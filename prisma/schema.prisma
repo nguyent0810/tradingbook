@@ -1064,6 +1064,11 @@ model PaperPosition {
   /// The first session the pending exit was due on.
   pendingExitSince  DateTime?        @map("pending_exit_since") @db.Date
 
+  /// Last session the quantity and price levels were rescaled for a corporate
+  /// action (engine/corporate-actions.ts). A resumed session skips a position
+  /// already rescaled for it. Null: never rescaled.
+  corporateActionSession DateTime? @map("corporate_action_session") @db.Date
+
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date
   entryDecisionId String?             @map("entry_decision_id")

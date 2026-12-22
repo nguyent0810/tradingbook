@@ -16,6 +16,7 @@
  * later. Indicators are computed on it; fills use the raw row.
  */
 import type { Gate2BarInput } from "@/lib/scanner/gate2/types";
+import type { CorporateActionStep } from "@/lib/paper-lab/engine/corporate-actions";
 import type { SessionBar } from "@/lib/paper-lab/engine/fill-constraints";
 
 /** One row of market_daily_bars, the columns Paper Lab reads. Prices in thousands of VND. */
@@ -39,17 +40,22 @@ export type MarketSessionRow = MarketSeriesRow & {
   type: string;
   ceilingPrice: number;
   floorPrice: number;
+  /** The exchange's reference price of the session. */
+  basicPrice: number;
 };
 
 /**
  * @param rows oldest first; the last one is the session.
+ * @param pendingFactor an adjustment made on the session that the stored
+ *          adjusted prices of the EARLIER rows do not contain yet (see
+ *          corporateActionOnSession, source `reference_price`). Default 1.
  * @returns the bars adjusted as of the session. Volume is scaled the other way,
  *          so price × volume of every bar is still the value that traded.
  */
-export function rebaseToSession(rows: readonly MarketSeriesRow[]): Gate2BarInput[] {
+export function rebaseToSession(rows: readonly MarketSeriesRow[], pendingFactor = 1): Gate2BarInput[] {
   const session = rows.at(-1);
   if (!session) return [];
-  const toSession = session.close / session.adClose;
+  const toSession = (session.close / session.adClose) * pendingFactor;
   return rows.map((r, i) => {
     if (i === rows.length - 1) {
       return { date: r.date, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.nmVolume };
@@ -75,7 +81,7 @@ const ADJUSTMENT_STEP_TOLERANCE = 0.005;
  * session with a 20% adjustment. Null when there was none.
  *
  * A position held over such a session has its entry, stop and target in the
- * old price. Nothing here corrects them; the caller reports the symbol.
+ * old price: see corporateActionOnSession and engine/corporate-actions.ts.
  */
 export function adjustmentStepOnSession(rows: readonly MarketSeriesRow[]): number | null {
   if (rows.length < 2) return null;
@@ -83,6 +89,38 @@ export function adjustmentStepOnSession(rows: readonly MarketSeriesRow[]): numbe
   const previous = rows.at(-2)!;
   const factor = (previous.adClose * (session.close / session.adClose)) / previous.close;
   return Math.abs(factor - 1) > ADJUSTMENT_STEP_TOLERANCE ? factor : null;
+}
+
+/** Floors whose reference price is the previous close (UPCOM's is an average price). */
+const REFERENCE_IS_PREVIOUS_CLOSE = new Set(["HOSE", "HNX"]);
+
+/**
+ * The price adjustment made on the session, if any, for a position held into
+ * it and for the indicators of the session.
+ *
+ * Normally it is read from the stored adjusted prices. Those are re-adjusted by
+ * the import's reload step; on the evening of an ex-date that step may not have
+ * run for the symbol (it failed, or ran out of time). The earlier rows are then
+ * still on the old basis and show no adjustment at all, while the session's
+ * prices are on the new one. For HOSE and HNX the exchange's own reference
+ * price of the session says so: it is the previous close, except on an ex-date,
+ * where it is the previous close adjusted. That ratio is then used instead.
+ */
+export function corporateActionOnSession(
+  history: readonly MarketSeriesRow[],
+  session: MarketSessionRow
+): CorporateActionStep | null {
+  const previous = history.at(-1);
+  if (!previous || !(previous.close > 0)) return null;
+  const fromAdjusted = adjustmentStepOnSession([previous, session]);
+  if (fromAdjusted != null) {
+    return { factor: fromAdjusted, source: "adjusted_prices", exPriceKvnd: previous.close * fromAdjusted };
+  }
+  if (!REFERENCE_IS_PREVIOUS_CLOSE.has(session.floor) || !(session.basicPrice > 0)) return null;
+  const fromReference = session.basicPrice / previous.close;
+  return Math.abs(fromReference - 1) > ADJUSTMENT_STEP_TOLERANCE
+    ? { factor: fromReference, source: "reference_price", exPriceKvnd: session.basicPrice }
+    : null;
 }
 
 /** The session's bar as the engine fills against it: raw prices, real limits, matched volume. */

@@ -30,6 +30,8 @@ function stock(symbol: string, endClose: number, step: number, o: { floor?: stri
   return DATES.map((date, i) => {
     const close = endClose - (DATES.length - 1 - i) * step;
     return {
+      // The reference price of an ordinary day: the previous close.
+      basicPrice: i === 0 ? close : close - step,
       symbol, date, floor: o.floor ?? "HOSE", type: o.type ?? "STOCK",
       open: close, high: close + 0.2, low: close - 0.2, close,
       adOpen: close, adHigh: close + 0.2, adLow: close - 0.2, adClose: close,

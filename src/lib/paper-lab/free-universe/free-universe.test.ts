@@ -96,7 +96,7 @@ describe("a symbol's history adjusted as of the session", () => {
   it("the fill bar is the raw row with its real limits and matched volume only", () => {
     const session: MarketSessionRow = {
       ...row("2026-01-15", 32.65, 0.8, 4_200_000),
-      symbol: "SSI", floor: "HOSE", type: "STOCK", ceilingPrice: 35.65, floorPrice: 31.05,
+      symbol: "SSI", floor: "HOSE", type: "STOCK", ceilingPrice: 35.65, floorPrice: 31.05, basicPrice: 33.35,
     };
     // A row nothing traded on has no opening price to fill at.
     expect(toSessionBar({ ...session, open: 0 }).open).toBeNull();
@@ -128,7 +128,7 @@ describe("the screen of one symbol", () => {
 
   it("uses the traded bar for price and the rebased history for indicators", () => {
     const { rows, index } = history(30);
-    const session: MarketSessionRow = { ...rows.at(-1)!, symbol: "AAA", floor: "UPCOM", type: "STOCK", ceilingPrice: 34.5, floorPrice: 25.5 };
+    const session: MarketSessionRow = { ...rows.at(-1)!, symbol: "AAA", floor: "UPCOM", type: "STOCK", ceilingPrice: 34.5, floorPrice: 25.5, basicPrice: 29.9 };
     const screen = screenSymbol({ history: rows.slice(0, -1), session, indexBars: index, sessionDate, earlyEntryEnabled: false });
 
     expect(screen.view.price).toMatchObject({ closeKVnd: 30, barsAvailable: 120 });
@@ -141,7 +141,51 @@ describe("the screen of one symbol", () => {
     expect(screen.view.earlyEntry).toBeNull();
     expect(screen.view.gate2Setup?.barDate.getTime()).toBe(sessionDate.getTime());
     expect(screen.tradability.passed).toBe(true);
-    expect(screen.adjustmentStep).toBeNull();
+    expect(screen.corporateAction).toBeNull();
+  });
+
+  /** The session of `history(30)` made an ex-date: the stock trades at 24 after closing at 29.9. */
+  function exDateScreen(reloaded: boolean, floor = "HOSE") {
+    const { rows, index } = history(30);
+    const before = rows.slice(0, -1).map((r) =>
+      // Reloaded: the feed's adjusted prices of the earlier rows carry the 0.8.
+      reloaded ? { ...r, adOpen: r.open * 0.8, adHigh: r.high * 0.8, adLow: r.low * 0.8, adClose: r.close * 0.8 } : r
+    );
+    const session: MarketSessionRow = {
+      ...row("2026-06-30", 24),
+      symbol: "AAA", floor, type: "STOCK", ceilingPrice: 25.55, floorPrice: 22.25,
+      // The exchange's reference price on the ex-date: 29.9 adjusted by 0.8.
+      basicPrice: 23.92,
+    };
+    return screenSymbol({ history: before, session, indexBars: index, sessionDate, earlyEntryEnabled: false });
+  }
+
+  it("reads an ex-date from the stored adjusted prices once they have been reloaded", () => {
+    const screen = exDateScreen(true);
+    expect(screen.corporateAction).toMatchObject({ source: "adjusted_prices" });
+    expect(screen.corporateAction!.factor).toBeCloseTo(0.8, 9);
+    expect(screen.corporateAction!.exPriceKvnd).toBeCloseTo(23.92, 9);
+    // +0.33% on the day, not the -19.7% of the raw closes.
+    expect(screen.view.price.changePct).toBeCloseTo((24 / 23.92 - 1) * 100, 6);
+  });
+
+  it("before the reload has run, reads the same ex-date from the exchange's reference price (HOSE, HNX)", () => {
+    const pending = exDateScreen(false);
+    expect(pending.corporateAction).toMatchObject({ source: "reference_price", exPriceKvnd: 23.92 });
+    expect(pending.corporateAction!.factor).toBeCloseTo(0.8, 9);
+    // The indicators are the ones the reloaded series gives: no false fall in them.
+    const reloaded = exDateScreen(true);
+    expect(pending.view.price.prevCloseKVnd).toBeCloseTo(reloaded.view.price.prevCloseKVnd!, 6);
+    expect(pending.view.technicals.ma20).toBeCloseTo(reloaded.view.technicals.ma20!, 6);
+    expect(pending.view.technicals.ma50).toBeCloseTo(reloaded.view.technicals.ma50!, 6);
+    expect(pending.view.volume.volMa20).toBeCloseTo(reloaded.view.volume.volMa20!, 3);
+    expect(exDateScreen(false, "HNX").corporateAction).toMatchObject({ source: "reference_price" });
+  });
+
+  it("on UPCOM the reference price is not the previous close, so it is not read as an ex-date", () => {
+    // Known limit: until the reload runs, an UPCOM ex-date is not seen.
+    expect(exDateScreen(false, "UPCOM").corporateAction).toBeNull();
+    expect(exDateScreen(true, "UPCOM").corporateAction).toMatchObject({ source: "adjusted_prices" });
   });
 
   it("leaves the early-entry signal out until it is asked for, and then computes it once", () => {
@@ -149,7 +193,7 @@ describe("the screen of one symbol", () => {
     const make = (earlyEntryEnabled: boolean) =>
       screenSymbol({
         history: rows.slice(0, -1),
-        session: { ...rows.at(-1)!, symbol: "AAA", floor: "HOSE", type: "STOCK", ceilingPrice: 32.1, floorPrice: 27.9 },
+        session: { ...rows.at(-1)!, symbol: "AAA", floor: "HOSE", type: "STOCK", ceilingPrice: 32.1, floorPrice: 27.9, basicPrice: 29.9 },
         indexBars: index, sessionDate, earlyEntryEnabled,
       });
     const on = make(true);
@@ -173,7 +217,7 @@ describe("the screen of one symbol", () => {
     const screenOf = (h: typeof plain) =>
       screenSymbol({
         history: h.rows.slice(0, -1),
-        session: { ...h.rows.at(-1)!, symbol: "AAA", floor: "HOSE", type: "STOCK", ceilingPrice: 32.1, floorPrice: 27.9 },
+        session: { ...h.rows.at(-1)!, symbol: "AAA", floor: "HOSE", type: "STOCK", ceilingPrice: 32.1, floorPrice: 27.9, basicPrice: 29.9 },
         indexBars: h.index, sessionDate, earlyEntryEnabled: false,
       });
     const a = screenOf(plain);
@@ -181,7 +225,7 @@ describe("the screen of one symbol", () => {
     expect(b.view.technicals.ma20).toBeCloseTo(a.view.technicals.ma20!, 6);
     expect(b.view.technicals.ma50).toBeCloseTo(a.view.technicals.ma50!, 6);
     expect(b.view.price.prevCloseKVnd).toBeCloseTo(a.view.price.prevCloseKVnd!, 6);
-    expect(b.adjustmentStep).toBeNull();
+    expect(b.corporateAction).toBeNull();
   });
 });
 
@@ -197,7 +241,7 @@ describe("the order an agent is shown its candidates in", () => {
       session: {} as SymbolScreen["session"],
       tradability: { passed: true, reasons: [] },
       avgValueVnd20: v.value ?? 5e9,
-      adjustmentStep: null,
+      corporateAction: null,
       resolveEarlyEntry: () => {},
       view: {
         price: { closeKVnd: close, openKVnd: close, highKVnd: close, lowKVnd: close, prevCloseKVnd: close, changePct: 0, barsAvailable: 200 },

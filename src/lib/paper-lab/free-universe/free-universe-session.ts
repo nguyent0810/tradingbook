@@ -171,7 +171,15 @@ export async function loadFreeUniverseSession(
   const [sessionRows, historyRows] = await Promise.all([
     prisma.marketDailyBar.findMany({
       where: { date: sessionDate },
-      select: { ...SERIES_COLUMNS, symbol: true, floor: true, type: true, ceilingPrice: true, floorPrice: true },
+      select: {
+        ...SERIES_COLUMNS,
+        symbol: true,
+        floor: true,
+        type: true,
+        ceilingPrice: true,
+        floorPrice: true,
+        basicPrice: true,
+      },
     }),
     prisma.marketDailyBar.findMany({
       where: { date: { gte: windowStart, lt: sessionDate }, type: FREE_UNIVERSE_INSTRUMENT_TYPE },

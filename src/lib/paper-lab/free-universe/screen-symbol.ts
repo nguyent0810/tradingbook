@@ -20,8 +20,9 @@ import { evaluateEarlyEntrySession } from "@/lib/scanner/early-entry/evaluate-ea
 import { evaluateTradability } from "@/lib/scanner/tradability";
 import type { TradabilityResult } from "@/lib/scanner/tradability-types";
 import { rawRangeHighLow } from "@/lib/paper-lab/context/build-market-context-bundle";
+import type { CorporateActionStep } from "@/lib/paper-lab/engine/corporate-actions";
 import {
-  adjustmentStepOnSession,
+  corporateActionOnSession,
   rebaseToSession,
   type MarketSeriesRow,
   type MarketSessionRow,
@@ -42,8 +43,8 @@ export type SymbolScreen = {
   tradability: TradabilityResult;
   /** Average matched value of the last 20 sessions, VND. Null with under 20 bars. */
   avgValueVnd20: number | null;
-  /** See adjustmentStepOnSession. */
-  adjustmentStep: number | null;
+  /** The price adjustment made on the session, if any. See corporateActionOnSession. */
+  corporateAction: CorporateActionStep | null;
   /**
    * Fills in `view.earlyEntry`, once. The signal costs about a tenth of a
    * second a symbol, minutes for the whole market, and is read for few symbols:
@@ -67,7 +68,10 @@ export function screenSymbol(input: {
 }): SymbolScreen {
   const { session, sessionDate, indexBars } = input;
   const rows = [...input.history, session];
-  const bars = rebaseToSession(rows);
+  const corporateAction = corporateActionOnSession(input.history, session);
+  // An adjustment the stored adjusted prices do not contain yet is applied
+  // here, or every average of the session would span a false fall.
+  const bars = rebaseToSession(rows, corporateAction?.source === "reference_price" ? corporateAction.factor : 1);
   const idx = bars.length - 1;
   const previous = idx > 0 ? bars[idx - 1]! : null;
 
@@ -108,7 +112,7 @@ export function screenSymbol(input: {
     view,
     tradability: evaluateTradability(bars, sessionDate),
     avgValueVnd20,
-    adjustmentStep: adjustmentStepOnSession(rows),
+    corporateAction,
     resolveEarlyEntry: () => {
       if (earlyEntryResolved) return;
       earlyEntryResolved = true;

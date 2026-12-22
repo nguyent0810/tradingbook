@@ -32,7 +32,14 @@ The session's ledger row carries `context_schema_version = 2.2.0` and its summar
 
 Indicators are computed on the history **adjusted as of the session**: the stored adjusted prices, rescaled until the session's bar is back at the price that traded. A corporate action after the session cannot change what an agent saw on it. Fills, stops, targets and cash use the traded price.
 
-A position held over an ex-rights or split date keeps its entry, stop and target in the old price. This is **not corrected**: the summary lists the symbol in `freeUniverse.heldWithAdjustment`, and a stop hit on that session may be the adjustment rather than a fall.
+A position held over an ex-rights, split or dividend date is brought onto the new price **before** the session is traded (`engine/corporate-actions.ts`). For an adjustment factor `f` (0.8 for a 20% adjustment): every price level of the position (average entry, stop, target, trailing stop, high-water mark, risk per share) is multiplied by `f`, the quantity is divided by `f` and rounded down to a whole share, and the fraction left over is paid in cash at the ex-date reference price. The position is worth the same before and after. It is done once per position per session (`paper_positions.corporate_action_session`), so a resumed session does not repeat it. The summary lists the symbols in `freeUniverse.heldWithAdjustment` and each rescaled position in `freeUniverse.corporateActionsApplied`.
+
+Two things to know about it:
+
+- **One rule for every kind of action.** The bar table gives the size of an adjustment, not its kind. A cash dividend is therefore treated like bonus shares: the holder gets shares worth the dividend instead of cash. The value is right; the share count of such a position is not what a real account would show, and it can be an odd lot.
+- **Where the factor comes from.** Normally from the stored adjusted prices (`source: adjusted_prices`). If the import's reload step has not run for the symbol by the time Paper Lab processes the ex-date (it failed, or ran out of time), the stored history shows no adjustment. For HOSE and HNX the exchange's reference price of the session is then used: it equals the previous close except on an ex-date (`source: reference_price`); the session's indicators are computed with the same factor. On UPCOM the reference price is an average price, not the previous close, so this fallback does not exist there: an UPCOM position is not rescaled until the reload has run, and if Paper Lab processes the ex-date first, its stop can be hit by the adjustment.
+
+A factor outside 0.05 to 20 is not applied and is reported as an error of the session.
 
 ## Shown only what could have been bought
 
@@ -109,7 +116,7 @@ The confidence score still has a "dual uptrend" feature and a regime feature (`d
 ## Known limits
 
 - Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads.
-- Corporate actions on held positions are reported, not applied (above).
+- Corporate actions on held positions: a cash dividend is paid in shares, and an UPCOM ex-date whose adjusted prices were not reloaded in time is missed (above).
 - The whole-market read is about 300,000 rows per session. Its time and memory on the production database have not been measured. In a dry run with the rows already in memory, reading and screening a session took about 2 s.
 - The early-entry signal costs about 0.1 s a symbol (measured on ten liquid stocks with 200 bars). It is computed last and only for Early Bird: for stocks that pass the rest of its rule and could be bought, and for what it holds. Its `qualifying` count therefore equals its `fillable` count. Bundles of the other managers carry `earlyEntry: null`; their rules do not read it.
 - An agent's decisions for a session are made on all its bundles at once; orders are then tried in order. A buy refused for volume does not count toward the day's new positions, so the next candidate is tried.

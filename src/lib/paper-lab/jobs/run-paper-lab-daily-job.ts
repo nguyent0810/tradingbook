@@ -4,6 +4,11 @@ import {
   markPositionsAndDetectExits,
   type BlockedExit,
 } from "@/lib/paper-lab/engine/paper-trading-engine";
+import {
+  applyCorporateActions,
+  type AppliedCorporateAction,
+  type CorporateActionStep,
+} from "@/lib/paper-lab/engine/corporate-actions";
 import type { SessionBar } from "@/lib/paper-lab/engine/fill-constraints";
 import type { MarketContextBundle } from "@/lib/paper-lab/types/market-context-bundle";
 import { isDnaEngineEnabled, DNA_ENGINE_ENV } from "@/lib/paper-lab/dna/dna-engine-flag";
@@ -133,11 +138,12 @@ export type PaperLabSessionSummary = {
      */
     agents: Record<string, { qualifying: number; fillable: number; shown: number; held: number }>;
     /**
-     * Held symbols whose price was adjusted on the session (ex-rights, split).
-     * Their entry, stop and target are still in the old price: a stop hit on
-     * such a session may be the adjustment and not a fall.
+     * Held symbols whose price was adjusted on the session (ex-rights, split,
+     * dividend), and where the factor was read from.
      */
-    heldWithAdjustment: { symbol: string; factor: number }[];
+    heldWithAdjustment: { symbol: string; factor: number; source: CorporateActionStep["source"] }[];
+    /** Positions rescaled for those adjustments before the session was traded. */
+    corporateActionsApplied: AppliedCorporateAction[];
     /** Active agents the free universe cannot serve (no DNA or no candidate order). */
     agentsWithoutOrder: string[];
   };
@@ -420,6 +426,16 @@ async function processFreeUniverseSession(
   let decisionsCreated = 0;
   let bundlesBuilt = 0;
   const errors: string[] = [];
+
+  // Before anyone decides and before stops are checked: positions held over a
+  // split or dividend are brought onto the session's price.
+  const heldSteps = new Map<string, CorporateActionStep>();
+  for (const symbol of heldSymbols) {
+    const step = session.screens.get(symbol)?.corporateAction;
+    if (step) heldSteps.set(symbol, step);
+  }
+  const corporateActionsApplied = await applyCorporateActions(prisma, sessionDate, heldSteps, errors);
+
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
   const shown = new Set<string>();
@@ -497,10 +513,8 @@ async function processFreeUniverseSession(
       screenedSymbols: session.screens.size,
       marketGates: paperLabMarketGates(),
       agents: perAgent,
-      heldWithAdjustment: heldSymbols.flatMap((symbol) => {
-        const factor = session.screens.get(symbol)?.adjustmentStep;
-        return factor != null ? [{ symbol, factor }] : [];
-      }),
+      heldWithAdjustment: [...heldSteps].map(([symbol, step]) => ({ symbol, factor: step.factor, source: step.source })),
+      corporateActionsApplied,
       agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),
     },
   };
