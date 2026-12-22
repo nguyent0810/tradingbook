@@ -72,8 +72,8 @@ npx tsx scripts/import-market-bars.ts --session-date "$SESSION" --budget-seconds
 
 In order, each run:
 
-1. looks at the ten trading sessions before its own (VNINDEX bars) and loads every one that has no row in the table, oldest first. A session an earlier run missed (feed down, answer refused, the fallback run cancelled as redundant before this step) is therefore loaded by the next run that gets here. A session read on a later day is stored with source `vndirect:finfo:backfill` and that day's `adjusted_as_of`. Sessions that have rows are not touched;
-2. stores its own session;
+1. stores its own session, first, so that an older session that fails slowly cannot use up the time before today's is reached;
+2. looks at the ten trading sessions before its own (VNINDEX bars) and loads every one that has no row in the table, oldest first. A session an earlier run missed (feed down, answer refused, the fallback run cancelled as redundant before this step) is therefore loaded by the next run that gets here. A session read on a later day is stored with source `vndirect:finfo:backfill` and that day's `adjusted_as_of`. Sessions that have rows are not touched;
 3. makes the adjustment check above.
 
 One session failing does not stop the others. A session that is still missing afterwards is named in `::warning title=market_daily_bars sessions::...` and the step exits 1. Paper Lab's free universe waits for a session with no bars, so this warning means it is waiting.
@@ -85,6 +85,8 @@ Exit 0 stored (or already stored) and the adjustment check complete; exit 3 noth
 A session is refused whole (exit 1, nothing stored) when the feed's answer is not known to be complete (the rows received are not as many as its `totalElements`) or when an instrument with matched volume has a zero price. Rows already stored for the session are never changed; a second run adds only missing symbols.
 
 A session missed for more than ten trading sessions is not filled by the daily run. Fill it with the history load below.
+
+**Accepted limits.** A session the feed answered with some symbols missing, but which still passed the checks (at least 100 HOSE instruments traded, as many rows as `totalElements`), is not completed later: an earlier session that has any row is never touched. A symbol present on a caught-up session but absent from the newest stored one is not looked at by the daily adjustment check; it is covered by the full check and by the weekly `--exact` run.
 
 ## History load
 
