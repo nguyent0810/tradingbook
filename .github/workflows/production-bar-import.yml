@@ -15,8 +15,8 @@ on:
     # December 2026 it started runs 6–21 h late, some in the middle of the next
     # session, and the Prospective recorder that follows this workflow must
     # finish before the next 09:00 ICT open or the session is lost.
-    # This fallback fires two hours after the dispatch and cancels itself in its
-    # first step when a run already succeeded in the last 22 h, so a late
+    # This fallback fires two hours after the dispatch and cancels itself when a
+    # successful run was already created since 09:00 UTC that day, so a late
     # fallback neither re-imports mid-session nor re-triggers the recorder.
     # Odd minute: GitHub queues pile up on the hour.
     - cron: "17 11 * * 1-5"
@@ -64,42 +64,45 @@ jobs:
       FETCH_SHARD_COUNT: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.fetch_shard_count || '1' }}
       FETCH_SHARD_MANIFEST_PATH: fetch-shard-manifest.json
       FETCH_SHARD_FAIL_THRESHOLD_PCT: "5"
-    # actions: write lets the fallback schedule cancel its own run (first step).
+    # actions: write lets the fallback schedule cancel its own run.
     permissions:
       contents: read
       actions: write
 
     steps:
-      # Scheduled (fallback) runs only. A cancelled run has conclusion
-      # "cancelled", so the Prospective recorder (which needs "success") is not
-      # triggered a second time. A failed lookup is not a reason to skip the
-      # import: the fallback then runs as before.
-      - name: Cancel the fallback when a recent run already succeeded
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Scheduled (fallback) runs only. The rule lives in scripts/lib/fallback-gate.mjs
+      # (tested): cancel only when a successful run was CREATED since the most
+      # recent 09:00 UTC, i.e. this trading day's session is already imported.
+      # A cancelled run has conclusion "cancelled", so the Prospective recorder
+      # (which needs "success") is not triggered a second time. A failed lookup
+      # is not a reason to skip the import: the fallback then runs.
+      - name: Decide whether the fallback is redundant
+        id: fallback_gate
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          LAST="$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow production-bar-import.yml --status success --limit 1 \
-            --json updatedAt --jq '.[0].updatedAt // empty' || true)"
-          if [ -z "$LAST" ]; then
-            echo "No earlier successful run found (or lookup failed): running the fallback import."
-            exit 0
-          fi
-          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$LAST" +%s) ) / 3600 ))
-          echo "Last successful run finished at $LAST (${AGE_H} h ago)."
-          if [ "$AGE_H" -lt 22 ]; then
-            echo "::notice::Fallback schedule cancelled: a run succeeded ${AGE_H} h ago."
-            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-            # Wait for the cancellation to reach this job; never fall through to the import.
-            sleep 120
-            echo "Cancellation did not take effect within 2 minutes." >&2
-            exit 1
-          fi
+          set -uo pipefail
+          gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow production-bar-import.yml --status success --limit 20 \
+            --json createdAt > "$RUNNER_TEMP/success-runs.json" || echo "null" > "$RUNNER_TEMP/success-runs.json"
+          node scripts/lib/fallback-gate.mjs "$RUNNER_TEMP/success-runs.json" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Cancel the redundant fallback
+        if: github.event_name == 'schedule' && steps.fallback_gate.outputs.cancel == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "::notice::Fallback schedule cancelled: this session's import already succeeded."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          # Wait for the cancellation to reach this job; never fall through to the import.
+          sleep 120
+          echo "Cancellation did not take effect within 2 minutes." >&2
+          exit 1
 
       - name: Set ephemeral JSON paths
         run: |

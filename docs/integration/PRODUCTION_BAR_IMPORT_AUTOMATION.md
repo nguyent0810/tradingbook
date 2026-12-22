@@ -62,7 +62,7 @@ longer the primary trigger.
 | Trigger | When | Role |
 |---------|------|------|
 | Vercel Cron → `/api/cron/bar-import-trigger` → `workflow_dispatch` | Mon–Fri 09:17 UTC (16:17 ICT) | Primary |
-| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback: cancels itself when a run succeeded in the last 22 h |
+| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback: cancels itself when a successful run was created since that day's 09:00 UTC (`scripts/lib/fallback-gate.mjs`) |
 
 The route needs one Vercel Production env var:
 
