@@ -15,6 +15,16 @@
  *   price.
  * The position is worth the same before and after, to the dong.
  *
+ * The books after a fraction was paid. That cash is money back out of the
+ * position, so it comes off the cost of the shares that remain: cost before =
+ * cost after + cash, exactly. The gain or loss on the fraction is therefore
+ * not a trade of its own (a paper trade has a whole number of shares, and a
+ * row per corporate action would count as a win or a loss in every trade
+ * statistic); it is in the average entry of the remaining shares and is
+ * realized, to the dong, by the sale that closes them. The position's open
+ * risk (`riskAmountVnd`) is recomputed from the new entry, stop and quantity,
+ * so the sum of the trades, the open risk and the cash agree.
+ *
  * One rule for every kind of action. The bar table gives the size of the
  * adjustment, not its kind, so a cash dividend is treated like bonus shares:
  * the holder gets shares worth the dividend instead of the cash. The value is
@@ -22,6 +32,7 @@
  * a cash dividend is not the count a real account would show.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
+import { computeRiskAtStopVnd } from "@/lib/paper-lab/engine/units";
 
 export type CorporateActionStep = {
   /** New price ÷ old price on the ex-date: 0.5 for a 2-for-1 split. */
@@ -59,18 +70,27 @@ const price = (v: number) => Math.round(v * 1e6) / 1e6;
 export function adjustHolding(
   holding: HoldingLevels,
   step: Pick<CorporateActionStep, "factor" | "exPriceKvnd">
-): { holding: HoldingLevels; cashVnd: number } {
+): { holding: HoldingLevels; cashVnd: number; riskAmountVnd: number } {
   const f = step.factor;
   const exact = holding.quantity / f;
   // 1e-6 of a share: 1000 / 0.8 must be 1250, not 1249 and a fraction.
   const quantity = Math.floor(exact + 1e-6);
   const fraction = Math.max(0, exact - quantity);
   const scale = (v: number | null) => (v == null ? null : price(v * f));
+  const cashVnd = Math.round(fraction * step.exPriceKvnd * 1000);
+  // Cost before = cost after + cash. Not rounded when cash was paid: the sale
+  // that closes the position has to come out to the dong.
+  const avgEntryKvnd =
+    cashVnd > 0 && quantity > 0
+      ? (holding.quantity * holding.avgEntryKvnd * 1000 - cashVnd) / (quantity * 1000)
+      : price(holding.avgEntryKvnd * f);
+  const stopLossKvnd = price(holding.stopLossKvnd * f);
   return {
+    riskAmountVnd: quantity > 0 ? computeRiskAtStopVnd(avgEntryKvnd, stopLossKvnd, quantity) : 0,
     holding: {
       quantity,
-      avgEntryKvnd: price(holding.avgEntryKvnd * f),
-      stopLossKvnd: price(holding.stopLossKvnd * f),
+      avgEntryKvnd,
+      stopLossKvnd,
       takeProfitKvnd: price(holding.takeProfitKvnd * f),
       trailingStopKvnd: scale(holding.trailingStopKvnd),
       highWaterMarkKvnd: scale(holding.highWaterMarkKvnd),
@@ -78,7 +98,7 @@ export function adjustHolding(
       maxFavorableExcursionKvnd: price(holding.maxFavorableExcursionKvnd * f),
       maxAdverseExcursionKvnd: price(holding.maxAdverseExcursionKvnd * f),
     },
-    cashVnd: Math.round(fraction * step.exPriceKvnd * 1000),
+    cashVnd,
   };
 }
 
@@ -210,7 +230,11 @@ export async function applyCorporateActions(
               quantity: current.quantity,
               corporateActionSession: current.corporateActionSession,
             },
-            data: { ...next.holding, corporateActionSession: sessionDate },
+            data: {
+              ...next.holding,
+              riskAmountVnd: BigInt(next.riskAmountVnd),
+              corporateActionSession: sessionDate,
+            },
           });
           // Throwing takes the cash back with it.
           if (updated.count !== 1) throw new PositionChangedWhileAdjusting();
