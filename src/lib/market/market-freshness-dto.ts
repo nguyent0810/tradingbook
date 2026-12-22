@@ -7,6 +7,7 @@ import {
 } from "@/lib/market/market-session-snapshot";
 import { isBenchmarkStaleVsEquity } from "@/lib/market/market-data-freshness-report";
 import type { ScanSessionCoverage } from "@/lib/scanner/scan-session-coverage";
+import { buildSessionLag, type SessionLagDto } from "@/lib/market/session-lag";
 
 export type MarketFreshnessStaleSeverity = "info" | "warning" | "error";
 
@@ -41,6 +42,13 @@ export type MarketFreshnessDto = {
   scanSessionCoverage: ScanSessionCoverage | null;
   /** See `MarketDataTimingMode` — always "eod" in this app today. */
   dataTimingMode: MarketDataTimingMode;
+  /**
+   * Sessions the stored bars are behind the session that should already be
+   * imported (see `session-lag.ts`). Null when the caller passed no `now`.
+   * Informational: it adds no stale flag, so nothing that reads `staleFlags`
+   * (cockpit verdict, sizing) changes behaviour.
+   */
+  sessionLag: SessionLagDto | null;
 };
 
 function isoDayUtc(d: Date | null): string | null {
@@ -195,15 +203,23 @@ export function buildMarketFreshnessDto(params: {
   const stall = params.now ? dataStallFlag(benchmarkDate, params.now) : null;
   // Stall first: when nothing is being imported, it is the cause of everything else.
   const staleFlags = [...(stall ? [stall] : []), ...alignmentFlags, ...coverageFlags];
+  const equityMaxDate =
+    alignment.equityDay ?? isoDayUtc(params.snapshot.latestEquityBarSessionDate);
+  // A failed snapshot read gives null dates; that is a load error, not "no data".
+  const sessionLag =
+    params.now && !params.snapshot.error
+      ? buildSessionLag({ benchmarkSession: benchmarkDate, equitySession: equityMaxDate, now: params.now })
+      : null;
 
   return {
     benchmarkDate,
-    equityMaxDate: alignment.equityDay ?? isoDayUtc(params.snapshot.latestEquityBarSessionDate),
+    equityMaxDate,
     scanRunAt: params.snapshot.latestScanRunAt?.toISOString() ?? null,
     delayedBackdrop,
     staleFlags,
     scanSessionCoverage,
     dataTimingMode: "eod",
+    sessionLag,
   };
 }
 
