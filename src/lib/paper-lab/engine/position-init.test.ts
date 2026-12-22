@@ -38,7 +38,7 @@ const decision: AgentDecisionOutput = {
 };
 
 function buildFakePrisma(capture: { data: Record<string, unknown> | null }): PrismaClient {
-  return {
+  const client = {
     paperOrder: {
       findFirst: async () => null,
       create: async () => ({ id: "order-1" }),
@@ -46,6 +46,8 @@ function buildFakePrisma(capture: { data: Record<string, unknown> | null }): Pri
     paperPortfolio: {
       findUniqueOrThrow: async () => ({ id: "pf-1", cashVnd: BigInt(500_000_000) }),
       update: async () => ({}),
+      // The buy debits the cash with a conditional updateMany inside a transaction.
+      updateMany: async () => ({ count: 1 }),
     },
     paperPosition: {
       findFirst: async () => null,
@@ -57,7 +59,9 @@ function buildFakePrisma(capture: { data: Record<string, unknown> | null }): Pri
     agentDecision: {
       update: async () => ({}),
     },
-  } as unknown as PrismaClient;
+    $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(client),
+  };
+  return client as unknown as PrismaClient;
 }
 
 describe("openOrAddPosition — Phase 0 position state initialization", () => {

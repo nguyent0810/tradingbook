@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-session";
 import { markPositionsAndDetectExits } from "@/lib/paper-lab/engine/paper-trading-engine";
 import { snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
+import { manualMarkBlocker } from "@/lib/paper-lab/jobs/session-ledger";
+import { isoDayUtc } from "@/lib/market/session-date";
 
 export async function POST() {
   const session = await getSession();
@@ -11,6 +13,16 @@ export async function POST() {
 
   const sessionDate = await getExpectedLatestSessionFromIndexBars(prisma);
   if (!sessionDate) return NextResponse.json({ error: "No session" }, { status: 503 });
+
+  // Sessions are processed strictly in order by the daily job; this action must
+  // not get ahead of it (docs/paper-lab/PRODUCTION_RUNBOOK.md).
+  const blocked = await manualMarkBlocker(prisma, isoDayUtc(sessionDate));
+  if (blocked) {
+    return NextResponse.json(
+      { error: blocked, code: "paper_lab_sessions_pending", sessionDate: isoDayUtc(sessionDate) },
+      { status: 409 }
+    );
+  }
 
   const symbols = await prisma.paperPosition.findMany({
     where: { status: { in: ["OPEN", "PARTIAL"] } },

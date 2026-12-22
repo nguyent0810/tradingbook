@@ -932,6 +932,36 @@ model PaperOrder {
   @@map("paper_orders")
 }
 
+enum PaperLabSessionRunStatus {
+  STARTED
+  COMPLETED
+  SKIPPED
+}
+
+/// One row per trading session the Paper Lab daily job has taken on. The
+/// primary key is what stops a session from being processed twice or by two
+/// overlapping runs: a session is claimed by inserting its row.
+///
+/// STARTED   claimed; still running, or the run died part-way (resumed later)
+/// COMPLETED processed to the end, once (also when there was nothing to evaluate)
+/// SKIPPED   deliberately not processed; `reason` says why. Never retried.
+///
+/// Sessions are processed strictly oldest first and never after a later one.
+model PaperLabSessionRun {
+  sessionDate DateTime                 @id @map("session_date") @db.Date
+  status      PaperLabSessionRunStatus
+  reason      String?                  @db.Text
+  attempts    Int                      @default(1)
+  startedAt   DateTime                 @default(now()) @map("started_at")
+  finishedAt  DateTime?                @map("finished_at")
+  summaryJson Json?                    @map("summary_json")
+  /// PAPER_CONTEXT_SCHEMA_VERSION the session's bundles were built with. Set
+  /// when the session completes; null on a skipped or unfinished one.
+  contextSchemaVersion String?         @map("context_schema_version")
+
+  @@map("paper_lab_session_runs")
+}
+
 model PaperPosition {
   id              String              @id @default(uuid()) @db.Uuid
   portfolioId     String              @map("portfolio_id")
@@ -959,6 +989,12 @@ model PaperPosition {
   partialsCount             Int    @default(0) @map("partials_count")
   maxFavorableExcursionKvnd Float  @default(0) @map("max_favorable_excursion_kvnd")
   maxAdverseExcursionKvnd   Float  @default(0) @map("max_adverse_excursion_kvnd")
+
+  /// Last session whose bar this position was checked against (stop, target,
+  /// trailing stop). The check skips a position already marked for the session,
+  /// so repeating it on the same bar cannot move a trailing stop twice. Null on
+  /// rows written before the column existed.
+  lastMarkedSession DateTime? @map("last_marked_session") @db.Date
 
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date
