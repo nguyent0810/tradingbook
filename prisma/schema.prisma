@@ -430,6 +430,66 @@ model StockDailyBar {
   @@map("stock_daily_bars")
 }
 
+/// One instrument's daily bar for one session, for the WHOLE market (HOSE, HNX,
+/// UPCOM), from VNDirect finfo v4/stock_prices. Read by Paper Lab only.
+///
+/// This table is separate from stock_daily_bars on purpose. The scanner, the
+/// breadth card and the prospective recorder read stock_daily_bars and take
+/// every symbol that has bars there; nothing here reaches them. Rows are keyed
+/// by the ticker itself, not by stock_symbols.id, and importing them never
+/// creates a stock_symbols row.
+///
+/// PRICES, in thousands of VND:
+/// - open/high/low/close, basic_price (the session's reference price),
+///   ceiling_price and floor_price are RAW: what traded and what the exchange
+///   allowed that day. They never change. Fills, limits and order value use
+///   these.
+/// - ad_open/ad_high/ad_low/ad_close are back-adjusted for splits and
+///   dividends AS OF adjusted_as_of. Indicators use these. After a corporate
+///   action the feed re-adjusts the whole history, so the stored ad_* of a
+///   symbol are reloaded together, in one transaction (see
+///   src/lib/market/market-bars-adjustment.ts). Within one symbol every row has
+///   the same adjustment basis; adjusted_as_of says which.
+///
+/// VOLUME: nm_* is order-matched trading, pt_* is put-through (negotiated).
+model MarketDailyBar {
+  symbol        String
+  date          DateTime @db.Date
+  /// Exchange: HOSE, HNX or UPCOM.
+  floor         String
+  /// STOCK, ETF, IFC (closed-end fund certificate).
+  type          String
+
+  open          Float
+  high          Float
+  low           Float
+  close         Float
+  basicPrice    Float    @map("basic_price")
+  ceilingPrice  Float    @map("ceiling_price")
+  floorPrice    Float    @map("floor_price")
+
+  adOpen        Float    @map("ad_open")
+  adHigh        Float    @map("ad_high")
+  adLow         Float    @map("ad_low")
+  adClose       Float    @map("ad_close")
+  /// The VN calendar day on which the ad_* of this row were read from the feed.
+  adjustedAsOf  DateTime @db.Date @map("adjusted_as_of")
+
+  nmVolume      Float    @map("nm_volume")
+  nmValue       Float    @map("nm_value")
+  ptVolume      Float    @map("pt_volume")
+  ptValue       Float    @map("pt_value")
+
+  /// "vndirect:finfo" (stored on the evening of the session) or
+  /// "vndirect:finfo:backfill" (loaded later by scripts/backfill-market-bars.ts).
+  source        String
+  capturedAt    DateTime @default(now()) @map("captured_at")
+
+  @@id([symbol, date])
+  @@index([date])
+  @@map("market_daily_bars")
+}
+
 /// Forward-only VCI price_board EOD foreign snapshot (session-cumulative).
 /// Foreign investors' buying and selling of one symbol on one session.
 ///

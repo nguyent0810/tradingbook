@@ -1,0 +1,57 @@
+# Weekly exact check of market_daily_bars adjusted prices. READ-ONLY.
+#
+# The daily import compares, for every symbol, the rows whose adjusted prices
+# were read longest ago. One case escapes it: a session read on the very day of
+# a corporate action BEFORE the feed had re-adjusted, when other rows of the
+# same symbol were read later that same calendar day. Only reading every stored
+# session again finds that. This job does so once a week and writes nothing:
+# what it finds is printed as a warning, and a person runs
+#   npx tsx scripts/reconcile-market-bars.ts --exact --apply
+# after looking at it. See docs/trading/market-daily-bars.md.
+name: Market bars exact check
+
+on:
+  schedule:
+    # Saturday 03:23 UTC (10:23 ICT): the market is closed, nothing is importing.
+    - cron: "23 3 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: market-bars-exact-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  exact-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BAR_IMPORT_REQUIRE_PRODUCTION_DB: "1"
+      PROD_DB_HOST_ALLOWLIST: neon.tech
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Prisma generate
+        run: npx prisma generate
+
+      - name: Assert production database target
+        run: npx tsx scripts/assert-production-database.ts
+
+      # No --apply: a dry run. Exit 1 when a re-adjusted symbol was found or a
+      # session could not be read, so the run shows red and is looked at.
+      - name: Compare every stored session with the feed (dry run)
+        run: npx tsx scripts/reconcile-market-bars.ts --exact

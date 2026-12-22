@@ -3,6 +3,7 @@ import { FINFO_FOREIGN_SOURCE, type FinfoForeignRow } from "@/lib/market/foreign
 import { FINFO_CAPTURE_METHOD, type FinfoForeignFile } from "@/lib/market/foreign-finfo-fetch";
 import {
   FINFO_FOREIGN_BACKFILL_SOURCE,
+  assertCalendarDay,
   planBackfillSessions,
   toBackfillRows,
 } from "@/lib/market/foreign-finfo-backfill";
@@ -61,6 +62,16 @@ describe("planBackfillSessions", () => {
   it("refuses a malformed or inverted range", () => {
     expect(() => plan({ from: "2026-12-1" })).toThrow(/YYYY-MM-DD/);
     expect(() => plan({ from: "2026-12-22", to: "2026-12-17" })).toThrow(/after/);
+  });
+
+  it("refuses a day that is not in the calendar instead of sliding to the next month", () => {
+    // Date.UTC(2026, 1, 30) is 2 March 2026.
+    expect(() => plan({ from: "2026-02-30", to: "2026-12-22" })).toThrow(/--from 2026-02-30 is not a day of the calendar/);
+    expect(() => plan({ to: "2026-12-32" })).toThrow(/--to 2026-12-32 is not a day of the calendar/);
+    expect(() => plan({ from: "2026-13-01", to: "2026-12-22" })).toThrow(/not a day of the calendar/);
+    expect(() => assertCalendarDay("--from", "2027-02-29")).toThrow(/not a day of the calendar/);
+    expect(() => assertCalendarDay("--from", "2028-02-29")).not.toThrow();
+    expect(() => assertCalendarDay("--from", " 2026-12-01")).toThrow(/YYYY-MM-DD/);
   });
 
   it("returns nothing when the range holds no trading session", () => {

@@ -74,13 +74,20 @@ export async function writeFinfoImport(
           data: toCreate.map((r) => ({ symbolId: r.symbolId, sessionDate: r.sessionDate, ...figures(r) })),
         });
       }
+      // The capture method is part of the update's own condition, not only of
+      // the read above: a row is rewritten only if, at the moment of the write,
+      // it is still one that finfo stored. If another feed took the row in
+      // between, nothing is changed and the symbol is reported as kept.
+      let updated = 0;
       for (const row of toUpdate) {
-        await tx.foreignTradeDaily.update({
-          where: { id: existingId.get(row.symbolId)! },
+        const result = await tx.foreignTradeDaily.updateMany({
+          where: { id: existingId.get(row.symbolId)!, captureMethod: FINFO_DB_CAPTURE_METHOD },
           data: figures(row),
         });
+        if (result.count === 1) updated += 1;
+        else keptFromOtherFeed.push(row.symbol);
       }
-      return { created: toCreate.length, updated: toUpdate.length, keptFromOtherFeed };
+      return { created: toCreate.length, updated, keptFromOtherFeed };
     },
     { timeout: WRITE_TRANSACTION_TIMEOUT_MS, maxWait: 10_000 }
   );
