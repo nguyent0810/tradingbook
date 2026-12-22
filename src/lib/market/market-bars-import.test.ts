@@ -67,7 +67,7 @@ describe("importRecentMarketBarSessions", () => {
     expect(w.state.fetched).toEqual(["2026-12-21"]);
   });
 
-  it("a session the run of its own day could not store is stored by the next day's run, before that day's own", async () => {
+  it("a session the run of its own day could not store is stored by the next day's run, after that day's own", async () => {
     const w = world();
     for (const d of DAYS.slice(0, 5)) w.table.set(d, [{ symbol: "X" } as MarketBarRecord]);
 
@@ -78,10 +78,10 @@ describe("importRecentMarketBarSessions", () => {
     expect(w.table.has("2026-12-21")).toBe(false);
     expect(sessionsLeftMissing(monday).map((s) => s.session)).toEqual(["2026-12-21"]);
 
-    // Tuesday: the feed is back. Both sessions are stored, the older first.
+    // Tuesday: the feed is back. Both sessions are stored, the run's own first.
     w.state.feedDown.clear();
     const tuesday = await w.run("2026-12-22");
-    expect(w.state.fetched).toEqual(["2026-12-21", "2026-12-22"]);
+    expect(w.state.fetched).toEqual(["2026-12-22", "2026-12-21"]);
     expect(tuesday.caughtUp).toMatchObject([
       // Read a day late: its adjusted prices are of the 22nd and the row says so.
       { session: "2026-12-21", outcome: "stored", rows: 150, source: "vndirect:finfo:backfill" },
@@ -144,9 +144,42 @@ describe("importRecentMarketBarSessions", () => {
     const w = world();
     let calls = 0;
     const result = await w.run("2026-12-22", { outOfTime: () => (calls += 1) > 2 });
-    // Six earlier sessions are missing; two are loaded before the time is up.
-    expect(result.caughtUp.map((s) => s.outcome)).toEqual(["stored", "stored", "out_of_time", "out_of_time", "out_of_time", "out_of_time"]);
-    expect(result.target).toEqual({ session: "2026-12-22", outcome: "out_of_time" });
+    // Six earlier sessions are missing; the run's own and the oldest missed one
+    // are loaded before the time is up.
+    expect(result.target).toMatchObject({ session: "2026-12-22", outcome: "stored" });
+    expect(result.caughtUp.map((s) => s.outcome)).toEqual(["stored", "out_of_time", "out_of_time", "out_of_time", "out_of_time", "out_of_time"]);
     expect(importWarnings(result)[0]).toContain("5 session(s) still have no bars");
+  });
+
+  it("two missed sessions that fail slowly do not keep the run's own session from being stored", async () => {
+    // Each failing read uses 150 of the run's 240 seconds (every retry used up).
+    const w = world({ feedDown: new Set(["2026-12-18", "2026-12-21"]) });
+    for (const d of DAYS.slice(0, 4)) w.table.set(d, [{ symbol: "X" } as MarketBarRecord]);
+    let elapsed = 0;
+    const slow: Partial<MarketBarImportDeps> = {
+      fetchSession: async (session) => {
+        if (w.state.feedDown.has(session)) elapsed += 150;
+        return w.deps.fetchSession(session);
+      },
+      outOfTime: () => elapsed >= 240,
+    };
+    const result = await w.run("2026-12-22", slow);
+
+    expect(w.state.fetched[0]).toBe("2026-12-22");
+    expect(result.target).toMatchObject({ session: "2026-12-22", outcome: "stored", rows: 150, source: "vndirect:finfo" });
+    expect(w.table.get("2026-12-22")).toHaveLength(150);
+    expect(result.caughtUp.map((s) => [s.session, s.outcome])).toEqual([
+      ["2026-12-18", "failed"],
+      ["2026-12-21", "failed"],
+    ]);
+    // The gap does not grow: the next day finds the same two sessions and no third.
+    w.state.feedDown.clear();
+    const next = await w.run("2026-12-22");
+    expect(next.target).toMatchObject({ outcome: "stored", rows: 0, alreadyStored: 150 });
+    expect(next.caughtUp.map((s) => [s.session, s.outcome])).toEqual([
+      ["2026-12-18", "stored"],
+      ["2026-12-21", "stored"],
+    ]);
+    expect(sessionsLeftMissing(next)).toEqual([]);
   });
 });

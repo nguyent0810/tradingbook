@@ -72,19 +72,21 @@ npx tsx scripts/import-market-bars.ts --session-date "$SESSION" --budget-seconds
 
 In order, each run:
 
-1. looks at the ten trading sessions before its own (VNINDEX bars) and loads every one that has no row in the table, oldest first. A session an earlier run missed (feed down, answer refused, the fallback run cancelled as redundant before this step) is therefore loaded by the next run that gets here. A session read on a later day is stored with source `vndirect:finfo:backfill` and that day's `adjusted_as_of`. Sessions that have rows are not touched;
-2. stores its own session;
+1. stores its own session, first, so that an older session that fails slowly cannot use up the time before today's is reached;
+2. looks at the ten trading sessions before its own (VNINDEX bars) and loads every one that has no row in the table, oldest first. A session an earlier run missed (feed down, answer refused, the fallback run cancelled as redundant before this step) is therefore loaded by the next run that gets here. A session read on a later day is stored with source `vndirect:finfo:backfill` and that day's `adjusted_as_of`. Sessions that have rows are not touched;
 3. makes the adjustment check above.
 
 One session failing does not stop the others. A session that is still missing afterwards is named in `::warning title=market_daily_bars sessions::...` and the step exits 1. Paper Lab's free universe waits for a session with no bars, so this warning means it is waiting.
 
-**Time.** `continue-on-error` does not cover the job's 45-minute timeout, and a job that times out is not `success`: `prospective-recorder.yml` runs only after a successful import, so the prospective record of that session would not be written by that run. The job took 27 to 36 minutes in the eight successful runs from 8 to 21 December 2026 (before the foreign-trade and market-bars steps existed). The step therefore stops itself: it starts no new session and no new symbol reload after 240 seconds, or after minute 41 of the job, whichever is earlier, and does not start at all past minute 41. Its own timeout is 6 minutes, as a backstop. A reload in progress is finished (one transaction per symbol). What was not started is named in a warning and done by the next run, which works from what is stored.
+**Time.** `continue-on-error` does not cover the job's timeout, and a job that times out is not `success`: `prospective-recorder.yml` runs only after a successful import, so the prospective record of that session would not be written by that run. The job took 27 to 36 minutes in the eight successful runs from 8 to 21 December 2026 (before the foreign-trade and market-bars steps existed). The step therefore stops itself: it starts no new session and no new symbol reload after 240 seconds, or after minute 41 of the job, whichever is earlier, and does not start at all past minute 41. Its own timeout is 6 minutes, as a backstop: an operation already in progress at the deadline is not interrupted by the deadline, only by that timeout. The job's limit is therefore 55 minutes (it was 45): minute 41 is counted from a step that runs after checkout, and 41 + 6 plus those first minutes has to fit, or a step that started late would time the job out and cost the prospective record after all. A reload in progress is finished (one transaction per symbol). What was not started is named in a warning and done by the next run, which works from what is stored.
 
 Exit 0 stored (or already stored) and the adjustment check complete; exit 3 nothing storable (the session is today and it is before 15:30 ICT, no rows, or fewer than 100 HOSE instruments traded), with `refusal=<reason>`; exit 1 error, or the session is stored and the adjustment check was not completed.
 
 A session is refused whole (exit 1, nothing stored) when the feed's answer is not known to be complete (the rows received are not as many as its `totalElements`) or when an instrument with matched volume has a zero price. Rows already stored for the session are never changed; a second run adds only missing symbols.
 
 A session missed for more than ten trading sessions is not filled by the daily run. Fill it with the history load below.
+
+**Accepted limits.** A session the feed answered with some symbols missing, but which still passed the checks (at least 100 HOSE instruments traded, as many rows as `totalElements`), is not completed later: an earlier session that has any row is never touched. A symbol present on a caught-up session but absent from the newest stored one is not looked at by the daily adjustment check; it is covered by the full check and by the weekly `--exact` run.
 
 ## History load
 

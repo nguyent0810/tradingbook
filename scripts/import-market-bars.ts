@@ -1,8 +1,8 @@
 /**
  * Store one settled session of whole-market daily bars (HOSE, HNX, UPCOM) from
- * VNDirect finfo into market_daily_bars, together with any of the ten trading
- * sessions before it that the table has no row for (a session an earlier run
- * missed), oldest first; then bring the adjusted prices of any
+ * VNDirect finfo into market_daily_bars, then any of the ten trading sessions
+ * before it that the table has no row for (a session an earlier run missed),
+ * oldest first; then bring the adjusted prices of any
  * symbol the feed has re-adjusted back onto one basis (whenever that happened:
  * the check is on what is stored, see src/lib/market/market-bars-reconcile.ts).
  *

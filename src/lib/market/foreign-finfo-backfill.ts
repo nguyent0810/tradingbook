@@ -31,6 +31,19 @@ export type BackfillSessionPlan =
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * Throws unless `value` is a day of the calendar written YYYY-MM-DD. The shape
+ * alone is not enough: Date.UTC turns 2026-02-30 into 2 March without a word,
+ * and a range would then be read from a day nobody asked for.
+ */
+export function assertCalendarDay(label: string, value: string): void {
+  if (!ISO_DAY.test(value)) throw new Error(`${label} must be YYYY-MM-DD, got "${value}"`);
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  if (new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) !== value) {
+    throw new Error(`${label} ${value} is not a day of the calendar`);
+  }
+}
+
+/**
  * The sessions of [from, to] and what to do with each, oldest first.
  *
  * @param tradingDays      session keys that have a VNINDEX bar
@@ -44,9 +57,8 @@ export function planBackfillSessions(input: {
   now: Date;
 }): BackfillSessionPlan[] {
   const { from, to } = input;
-  if (!ISO_DAY.test(from) || !ISO_DAY.test(to)) {
-    throw new Error("--from and --to must be YYYY-MM-DD");
-  }
+  assertCalendarDay("--from", from);
+  assertCalendarDay("--to", to);
   if (from > to) throw new Error(`--from ${from} is after --to ${to}`);
 
   const sessions = [...new Set(input.tradingDays)].filter((d) => d >= from && d <= to).sort();

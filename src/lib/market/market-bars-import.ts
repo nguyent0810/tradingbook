@@ -7,8 +7,13 @@
  * cancelled as redundant before reaching the step) was never loaded by a later
  * run, and Paper Lab's free universe waits for a session whose bars are not in
  * the table. So every run looks back over the last trading sessions and loads
- * the ones with no row, oldest first. A run that fails changes nothing, and the
- * next run finds the same gap.
+ * the ones with no row. A run that fails changes nothing, and the next run finds
+ * the same gap.
+ *
+ * Order: the session of the run FIRST, then the missed ones, oldest first. A
+ * missed session that fails slowly (every network retry used up) would otherwise
+ * spend the run's time before today's session is reached, every day, and each
+ * such day would add one more missed session.
  *
  * The database and the network are passed in.
  */
@@ -49,7 +54,7 @@ export type SessionImport =
 export type MarketBarImportResult = {
   /** The session the run was started for. */
   target: SessionImport;
-  /** Earlier sessions that had no row, oldest first. Empty on an ordinary day. */
+  /** Earlier sessions that had no row, oldest first, attempted after `target`. Empty on an ordinary day. */
   caughtUp: SessionImport[];
 };
 
@@ -99,9 +104,9 @@ export async function importRecentMarketBarSessions(
     }
   };
 
+  const target = await one(session, true);
   const caughtUp: SessionImport[] = [];
   for (const day of missing) caughtUp.push(await one(day, false));
-  const target = await one(session, true);
   return { target, caughtUp };
 }
 

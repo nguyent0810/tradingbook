@@ -54,7 +54,14 @@ concurrency:
 jobs:
   import-and-scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 55, not 45: the last step (whole-market bars) may START as late as minute 41
+    # counted from "Set ephemeral JSON paths", which itself runs after checkout,
+    # and one operation already in progress is only cut by that step's own
+    # 6-minute timeout. 41 + 6 + the minutes before the clock starts must stay
+    # inside the job's limit, because a job that times out is not "success" and
+    # prospective-recorder.yml then does not run for the session. No earlier
+    # step's own limit changed.
+    timeout-minutes: 55
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       BAR_IMPORT_REQUIRE_PRODUCTION_DB: "1"
@@ -395,7 +402,7 @@ jobs:
         run: |
           DEADLINE=$(( JOB_STARTED_EPOCH + 41 * 60 ))
           if [ "$(date +%s)" -ge "${DEADLINE}" ]; then
-            echo "::warning title=market_daily_bars import::not started: the job is past minute 41 of its 45. The next run loads this session."
+            echo "::warning title=market_daily_bars import::not started: the job is past minute 41, the latest this step may start. The next run loads this session."
             exit 1
           fi
           npx tsx scripts/import-market-bars.ts \
