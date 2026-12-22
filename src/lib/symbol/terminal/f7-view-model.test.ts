@@ -3,6 +3,7 @@ import type { TradeSuggestion, TradeSuggestionResult } from "@/lib/trades/trade-
 import {
   atrPct,
   buildF7ViewModel,
+  pickForeignPoint,
   priceBandPct,
   rsi,
   sma,
@@ -159,7 +160,51 @@ describe("bảng giá", () => {
   it("thiếu GTGD 20N và khối ngoại thì hiện — chứ không hiện 0", () => {
     const model = buildF7ViewModel(input({ avgValue20Vnd: null, foreignNetVnd: null }));
     expect(quote(model, "GTGD 20N")?.value).toBe("—");
+    expect(quote(model, "GTGD 20N")?.note).toBe("Chưa có dữ liệu phiên này");
     expect(quote(model, "Khối ngoại")?.value).toBe("—");
+  });
+
+  it("khối ngoại đúng phiên của nến mới nhất: hiện số, ngày phiên và phạm vi", () => {
+    const base = input();
+    const lastDate = base.bars[base.bars.length - 1].date;
+    const cell = quote(buildF7ViewModel(input({ foreignSessionDate: lastDate })), "Khối ngoại");
+    expect(cell?.value).not.toBe("—");
+    expect(cell?.note).toContain("Phiên ");
+    expect(cell?.note).toContain("gồm cả thoả thuận");
+  });
+
+  it("khối ngoại của phiên cũ hơn nến mới nhất: ẩn số, ghi phiên của số gần nhất", () => {
+    const cell = quote(
+      buildF7ViewModel(input({ foreignSessionDate: new Date(Date.UTC(2025, 10, 6)) })),
+      "Khối ngoại",
+    );
+    expect(cell?.value).toBe("—");
+    expect(cell?.note).toContain("Chưa có dữ liệu phiên này");
+    expect(cell?.note).toContain("06/11/2025");
+  });
+
+  it("có GTGD 20N thì ô không mang chú thích thiếu dữ liệu", () => {
+    expect(quote(buildF7ViewModel(input()), "GTGD 20N")?.note).toBeUndefined();
+  });
+
+  it("thiếu tỉ lệ khối lượng so với MA20: cột trạng thái nêu lý do, không để gạch trống", () => {
+    const row = tech(buildF7ViewModel(input({ volumeRatioMa20: null })), "KL vs B/Q 20N");
+    expect(row?.value).toBe("—");
+    expect(row?.status).toBe("Chưa có dữ liệu phiên này");
+  });
+
+  it("không có nến nào: số khối ngoại không hiện vì không có phiên để đối chiếu", () => {
+    const cell = quote(
+      buildF7ViewModel(input({ bars: [], foreignSessionDate: new Date(Date.UTC(2026, 7, 25)) })),
+      "Khối ngoại",
+    );
+    expect(cell?.value).toBe("—");
+    expect(cell?.note).toBe("Chưa có dữ liệu");
+  });
+
+  it("không có số khối ngoại: ghi rõ chưa có dữ liệu", () => {
+    const cell = quote(buildF7ViewModel(input({ foreignNetVnd: null })), "Khối ngoại");
+    expect(cell?.note).toBe("Chưa có dữ liệu");
   });
 
   it("nêu rõ phiên của bảng giá", () => {
@@ -468,5 +513,61 @@ describe("màu bảng giá không nói thay dữ liệu", () => {
     expect(quote(buildF7ViewModel(input({ foreignNetVnd: -5 })), "Khối ngoại")?.color).toBe(
       "var(--tm-down)"
     );
+  });
+});
+
+describe("pickForeignPoint", () => {
+  const d = (day: number) => new Date(Date.UTC(2026, 11, day));
+
+  it("nguồn sau đúng phiên thắng nguồn trước có dòng cũ hơn", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 5, sessionDate: d(18) },
+          { netVnd: -7, sessionDate: d(21) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: -7, sessionDate: d(21) });
+  });
+
+  it("nguồn trước đúng phiên nhưng null thì lấy nguồn sau đúng phiên, kể cả bằng 0", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: null, sessionDate: d(21) },
+          { netVnd: 0, sessionDate: d(21) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: 0, sessionDate: d(21) });
+  });
+
+  it("cả hai nguồn đúng phiên thì nguồn đứng trước thắng", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 1, sessionDate: d(21) },
+          { netVnd: 2, sessionDate: d(21) },
+        ],
+        d(21),
+      )?.netVnd,
+    ).toBe(1);
+  });
+
+  it("không nguồn nào đúng phiên: trả dòng có giá trị gần đây nhất", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 5, sessionDate: d(6) },
+          { netVnd: 9, sessionDate: d(18) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: 9, sessionDate: d(18) });
+  });
+
+  it("không nguồn nào có giá trị: null", () => {
+    expect(pickForeignPoint([null, { netVnd: null, sessionDate: d(21) }], d(21))).toBeNull();
   });
 });
