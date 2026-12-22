@@ -28,6 +28,8 @@ export function settledSession(now: Date, holidays: ReadonlySet<string> = new Se
 export type ImportStateFacts = {
   /** Latest stored VNINDEX bar day, or null. */
   benchmarkSession: string | null;
+  /** A VNINDEX bar dated EXACTLY S is stored. */
+  benchmarkHasSession: boolean;
   /** Symbols of the import universe (effective universe, no smoke tickers). */
   universeSize: number;
   /** Of those, how many have a bar dated S. */
@@ -38,7 +40,14 @@ export type ImportState = {
   /** The settled session S the database is measured against. */
   session: string;
   benchmarkSession: string | null;
+  /** A VNINDEX bar dated exactly S is stored — a NEWER bar does not count. */
   benchmarkCurrent: boolean;
+  /**
+   * The latest stored VNINDEX bar is dated after S: a bar for a day that has
+   * not settled (stored before the importers refused such bars, or a wrong
+   * date). It proves nothing about S and is named in every reason.
+   */
+  benchmarkAhead: boolean;
   missingSymbols: number;
   missingAllowed: number;
   equityCurrent: boolean;
@@ -47,7 +56,10 @@ export type ImportState = {
 };
 
 export function evaluateImportState(session: string, facts: ImportStateFacts): ImportState {
-  const benchmarkCurrent = facts.benchmarkSession != null && facts.benchmarkSession >= session;
+  // Exact day, not ">=": a stored bar newer than S would otherwise make every
+  // run look redundant and every assertion pass, for good.
+  const benchmarkCurrent = facts.benchmarkHasSession;
+  const benchmarkAhead = facts.benchmarkSession != null && facts.benchmarkSession > session;
   const missingSymbols = Math.max(0, facts.universeSize - facts.universeWithBarOnSession);
   const missingAllowed = missingSymbolsAllowance(facts.universeSize);
   // An empty universe proves nothing about equity coverage.
@@ -56,6 +68,7 @@ export function evaluateImportState(session: string, facts: ImportStateFacts): I
     session,
     benchmarkSession: facts.benchmarkSession,
     benchmarkCurrent,
+    benchmarkAhead,
     missingSymbols,
     missingAllowed,
     equityCurrent,
@@ -64,6 +77,13 @@ export function evaluateImportState(session: string, facts: ImportStateFacts): I
 }
 
 export type GateDecision = { redundant: boolean; reason: string };
+
+/** Says so when the newest stored VNINDEX bar is dated after S. */
+function aheadNote(state: ImportState): string {
+  return state.benchmarkAhead
+    ? ` (the newest stored VNINDEX bar, ${state.benchmarkSession}, is dated after ${state.session} and does not count)`
+    : "";
+}
 
 /**
  * Before importing: a run is redundant only when the session is provably
@@ -77,12 +97,13 @@ export function gateDecision(state: ImportState | null, force: boolean): GateDec
     return {
       redundant: true,
       reason:
-        `session ${state.session} is already imported (VNINDEX at ${state.benchmarkSession}, ` +
-        `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed})`,
+        `session ${state.session} is already imported (VNINDEX bar present, ` +
+        `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed})` +
+        aheadNote(state),
     };
   }
   const why = !state.benchmarkCurrent
-    ? `VNINDEX is at ${state.benchmarkSession ?? "no data"}, session ${state.session} expected`
+    ? `VNINDEX has no bar for session ${state.session} (latest stored: ${state.benchmarkSession ?? "none"})${aheadNote(state)}`
     : `${state.missingSymbols} symbol(s) lack the ${state.session} bar (allowed ${state.missingAllowed})`;
   return { redundant: false, reason: `${why}: running the import` };
 }
@@ -114,7 +135,7 @@ export function assertDecision(
   skipEquity: boolean
 ): AssertDecision {
   if (!state.benchmarkCurrent) {
-    if (feedLatestSession != null && feedLatestSession < state.session) {
+    if (!state.benchmarkAhead && feedLatestSession != null && feedLatestSession < state.session) {
       return {
         outcome: "no_session_at_source",
         reason:
@@ -125,7 +146,8 @@ export function assertDecision(
     return {
       outcome: "fail",
       reason:
-        `VNINDEX is at ${state.benchmarkSession ?? "no data"} after the import, session ${state.session} expected` +
+        `VNINDEX has no bar for session ${state.session} after the import (latest stored: ` +
+        `${state.benchmarkSession ?? "none"})${aheadNote(state)}` +
         (feedLatestSession == null ? " (fetched index file unreadable or empty)" : ` (feed had ${feedLatestSession})`),
     };
   }

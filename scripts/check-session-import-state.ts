@@ -43,12 +43,13 @@ async function readState(now: Date): Promise<ImportState> {
   const { loadEffectiveScanUniverse } = await import("../src/lib/tactical-universe");
   const session = settledSession(now, loadTradingHolidays().holidays);
   const sessionDate = new Date(`${session}T00:00:00.000Z`);
-  const [benchmark, effective] = await Promise.all([
+  const [benchmark, benchmarkOnSession, effective] = await Promise.all([
     prisma.indexDailyBar.findFirst({
       where: { symbol: "VNINDEX" },
       orderBy: { date: "desc" },
       select: { date: true },
     }),
+    prisma.indexDailyBar.count({ where: { symbol: "VNINDEX", date: sessionDate } }),
     loadEffectiveScanUniverse(prisma, now),
   ]);
   // Same universe the import fetches (scripts/export-active-symbol-keys.ts).
@@ -61,6 +62,7 @@ async function readState(now: Date): Promise<ImportState> {
       : await prisma.stockDailyBar.count({ where: { date: sessionDate, symbolId: { in: ids } } });
   return evaluateImportState(session, {
     benchmarkSession: benchmark ? isoDay(benchmark.date) : null,
+    benchmarkHasSession: benchmarkOnSession > 0,
     universeSize: ids.length,
     universeWithBarOnSession: withBar,
   });
