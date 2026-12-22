@@ -11,8 +11,9 @@ import {
   vnCalendarDay,
   type ParsedMarketBars,
 } from "../../src/lib/market/market-bars-finfo";
+import type { MarketBarImportDeps } from "../../src/lib/market/market-bars-import";
 import type { AdjustmentCandidate, ReconcileDeps } from "../../src/lib/market/market-bars-reconcile";
-import { applyAdjustmentReload } from "../../src/lib/market/market-bars-write";
+import { applyAdjustmentReload, writeMarketBarSession } from "../../src/lib/market/market-bars-write";
 import { isoDayUtc, parseSessionDateUtc } from "../../src/lib/market/session-date";
 
 const net = { fetchImpl: (url: string, init: RequestInit) => fetch(url, init) };
@@ -123,6 +124,34 @@ export function reconcileDeps(
       return { rows: parseMarketBarsResponse(raw, { symbol }).rows, readAt };
     },
     apply: write ? (plan, readAt) => applyAdjustmentReload(prisma, plan, vnCalendarDay(readAt)) : undefined,
+  };
+}
+
+/** What the daily import needs: the trading calendar (VNINDEX bars), the table, the feed. */
+export function importDeps(prisma: PrismaClient, options: { outOfTime?: () => boolean } = {}): MarketBarImportDeps {
+  return {
+    recentTradingDays: async (upTo, count) =>
+      (
+        await prisma.indexDailyBar.findMany({
+          where: { symbol: "VNINDEX", date: { lte: parseSessionDateUtc(upTo) } },
+          orderBy: { date: "desc" },
+          take: count,
+          select: { date: true },
+        })
+      ).map((r) => isoDayUtc(r.date)),
+    sessionsWithRows: async (sessions) =>
+      new Set(
+        (
+          await prisma.marketDailyBar.findMany({
+            where: { date: { in: sessions.map((s) => parseSessionDateUtc(s)) } },
+            distinct: ["date"],
+            select: { date: true },
+          })
+        ).map((r) => isoDayUtc(r.date))
+      ),
+    fetchSession: fetchSessionBars,
+    write: (records, { onlyIfEmpty }) => writeMarketBarSession(prisma, records, { onlyIfEmpty }),
+    outOfTime: options.outOfTime,
   };
 }
 
