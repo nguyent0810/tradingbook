@@ -227,6 +227,11 @@ function names(list: readonly string[]): string {
  * is allowed to fail. Empty for a clean run. Every line names the symbols or
  * sessions concerned and says what happens next.
  */
+/** A dry run that found re-adjusted symbols has left them as they are. */
+export function dryRunFoundReadjusted(result: ReconcileResult): boolean {
+  return result.ok && result.reloaded.some((r) => !r.written);
+}
+
 export function reconcileWarnings(result: ReconcileResult): string[] {
   const title = "::warning title=market_daily_bars adjusted prices::";
   const manual = "npx tsx scripts/reconcile-market-bars.ts --apply";
@@ -251,6 +256,15 @@ export function reconcileWarnings(result: ReconcileResult): string[] {
     out.push(
       `${title}${result.deferred.sessions} stored session(s) (${result.deferred.symbols} symbol(s)) were left for a later run by the daily limit; ` +
         `they take turns and each is read within a few working days. To check everything now: ${manual.replace(" --apply", "")} (dry run)`
+    );
+  }
+  // A dry run reloads nothing: what it found is still on two bases.
+  const found = result.ok ? result.reloaded.filter((r) => !r.written) : [];
+  if (found.length > 0) {
+    out.push(
+      `${title}dry run: ${found.length} symbol(s) are re-adjusted at the feed and NOT yet reloaded (their stored series is on two bases). ` +
+        `After looking at them: ${manual.replace(" --apply", result.mode === "exact" ? " --exact --apply" : " --apply")}. ` +
+        `Symbols: ${names(found.map((f) => f.symbol))}`
     );
   }
   const late = result.stoppedForTime;

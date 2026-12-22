@@ -58,6 +58,8 @@ Above 40 stored sessions to read again in one daily run, the session shared by t
 
 Accepted limit of the threshold: a change of one dong (0.001) in the adjusted price of a stock priced near 1,000 dong is below the absolute part (0.0015) and is not seen.
 
+The one case the daily check cannot see (a session read on the day of a corporate action before the feed re-adjusted, when other rows of the symbol were read later that same calendar day) is covered by `.github/workflows/market-bars-exact-check.yml`: every Saturday it reads every stored session again as a dry run (`reconcile-market-bars.ts --exact`, nothing written), prints the symbols it finds in a warning and ends red if there are any. A person then runs the same command with `--apply`.
+
 When the daily step leaves something undone it prints a GitHub annotation (`::warning title=market_daily_bars adjusted prices::...`) naming the symbols or sessions, because the step itself is allowed to fail.
 
 ## Daily import

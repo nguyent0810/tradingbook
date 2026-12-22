@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AdjustmentReloadPlan } from "@/lib/market/market-bars-adjustment";
 import { vnCalendarDay, type MarketBarRow } from "@/lib/market/market-bars-finfo";
 import {
+  dryRunFoundReadjusted,
   planAdjustmentChecks,
   workingDayNumber,
   planMarketBarBackfill,
@@ -439,6 +440,25 @@ describe("reconcileWarnings", () => {
     const w = market();
     for (const n of [12, 13, 14, 15]) w.store(D(n));
     expect(reconcileWarnings(await w.run(D(15)))).toEqual([]);
+  });
+
+  it("a dry run that finds a re-adjusted symbol names it and the command that reloads it", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const result = await w.run(D(15), { apply: undefined }, "exact");
+    expect(result).toMatchObject({ ok: true, reloaded: [{ symbol: "SSI", written: false }] });
+    expect(dryRunFoundReadjusted(result)).toBe(true);
+    const lines = reconcileWarnings(result);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("dry run: 1 symbol(s) are re-adjusted at the feed and NOT yet reloaded");
+    expect(lines[0]).toContain("npx tsx scripts/reconcile-market-bars.ts --exact --apply");
+    expect(lines[0]).toContain("Symbols: SSI");
+    // Nothing was written.
+    expect(w.spliced(D(15))).toEqual(["SSI"]);
+    // A run that writes says nothing and is not "found by a dry run".
+    const written = await w.run(D(15));
+    expect(dryRunFoundReadjusted(written)).toBe(false);
+    expect(reconcileWarnings(written)).toEqual([]);
   });
 
   it("says how many sessions the daily limit left for a later run", () => {
