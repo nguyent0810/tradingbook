@@ -10,6 +10,7 @@ import "./load-env";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { prisma } from "../src/lib/prisma";
+import { unsettledBarReason } from "../src/lib/market/unsettled-bar-guard";
 
 const DEFAULT_JSON = join(process.cwd(), "data", "vnindex.json");
 const DEFAULT_SYMBOL = "VNINDEX";
@@ -103,6 +104,8 @@ async function main(): Promise<void> {
   let imported = 0;
   let skippedInvalid = 0;
   let skippedDuplicate = 0;
+  let skippedUnsettled = 0;
+  const now = new Date();
   const seenDates = new Set<string>();
   const validCloses: { date: Date; close: number }[] = [];
 
@@ -116,6 +119,12 @@ async function main(): Promise<void> {
     const bar = v.bar;
     const date = dateKeyFromTimeMs(bar.time);
     const dk = dateDedupeKey(date);
+    const unsettled = unsettledBarReason(dk, now);
+    if (unsettled) {
+      skippedUnsettled++;
+      console.error(`Skip: [${i}] ${dk} not stored (${unsettled})`);
+      continue;
+    }
     if (seenDates.has(dk)) {
       skippedDuplicate++;
       console.error(`Skip: [${i}] duplicate date ${dk} in JSON`);
@@ -164,6 +173,7 @@ async function main(): Promise<void> {
   console.error(`Source tag:  ${DEFAULT_SOURCE}`);
   console.error(`Imported:    ${imported}`);
   console.error(`Skipped:     ${skippedInvalid + skippedDuplicate} (invalid: ${skippedInvalid}, duplicate date in file: ${skippedDuplicate})`);
+  console.error(`Unsettled:   ${skippedUnsettled} (bar of a session still in progress, or a future date)`);
   if (minD && maxD) {
     console.error(
       `Date range:  ${minD.toISOString().slice(0, 10)} .. ${maxD.toISOString().slice(0, 10)} (UTC)`
