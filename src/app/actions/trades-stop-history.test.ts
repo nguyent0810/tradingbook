@@ -254,3 +254,44 @@ describe("trade creation records the initial stop", () => {
     });
   });
 });
+
+describe("chốt nhầm đơn vị ở server (đồng ↔ nghìn ₫)", () => {
+  const vndTrade = { ...openTrade, entryPrice: 20_000, stopLoss: 19_000, initialStopLoss: 19_000 };
+
+  it("closeTrade: lệnh nhập theo đồng, giá thoát gõ theo nghìn ₫ bị từ chối và KHÔNG ghi gì", async () => {
+    tradeFindUnique.mockResolvedValue({ ...vndTrade });
+    const state = await closeTrade(undefined as never, form({ tradeId: "t1", exitPrice: "21", exitReason: "", exitDiscipline: "", exitNote: "" }));
+    expect(state?.success).toBeFalsy();
+    expect(state?.errors?.exitPrice?.[0]).toContain("Lệnh này ghi giá theo ₫");
+    expect(tradeUpdate).not.toHaveBeenCalled();
+  });
+
+  it("closeTrade: lệnh nghìn ₫, giá thoát gõ theo đồng bị từ chối và KHÔNG ghi gì", async () => {
+    const state = await closeTrade(undefined as never, form({ tradeId: "t1", exitPrice: "105000", exitReason: "", exitDiscipline: "", exitNote: "" }));
+    expect(state?.errors?.exitPrice?.[0]).toContain("Lệnh này ghi giá theo nghìn ₫");
+    expect(tradeUpdate).not.toHaveBeenCalled();
+  });
+
+  it("closeTrade: giá thoát đúng đơn vị của lệnh nhập theo đồng vẫn được ghi", async () => {
+    tradeFindUnique.mockResolvedValue({ ...vndTrade });
+    await closeTrade(undefined as never, form({ tradeId: "t1", exitPrice: "21350", exitReason: "", exitDiscipline: "", exitNote: "" }));
+    expect(tradeUpdate).toHaveBeenCalledTimes(1);
+    expect(tradeUpdate.mock.calls[0][0].data).toMatchObject({ exitPrice: 21_350 });
+  });
+
+  it("updateTradeStopLoss: cắt lỗ gõ sai đơn vị bị từ chối, không có dòng lịch sử nào", async () => {
+    tradeFindFirst.mockResolvedValue({ ...vndTrade });
+    const state = await updateTradeStopLoss(undefined as never, form({ tradeId: "t1", stopLoss: "19" }));
+    expect(state?.errors?.stopLoss?.[0]).toContain("hãy nhập cắt lỗ theo ₫");
+    expect(stopChangeCreate).not.toHaveBeenCalled();
+    expect(tradeUpdate).not.toHaveBeenCalled();
+  });
+
+  it("updateTradeStopLoss: cắt lỗ đúng đơn vị được lưu, thông báo ghi đúng đơn vị của lệnh", async () => {
+    tradeFindFirst.mockResolvedValue({ ...vndTrade });
+    const state = await updateTradeStopLoss(undefined as never, form({ tradeId: "t1", stopLoss: "19500" }));
+    expect(state?.success).toBe(true);
+    expect(state?.message).toContain("19.500 ₫.");
+    expect(state?.message).not.toContain("nghìn ₫");
+  });
+});

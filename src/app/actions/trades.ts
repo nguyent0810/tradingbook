@@ -1,6 +1,7 @@
 "use server";
 
 import { tradePriceToKvndFactor } from "@/lib/risk-locks/trade-pnl-vnd";
+import { priceUnitMismatchError, tradePriceUnitLabel } from "@/lib/trades/trade-price-input-guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -400,6 +401,15 @@ export async function closeTrade(
   if (trade.status !== "OPEN") {
     return { message: "Lệnh này không ở trạng thái đang mở." };
   }
+
+  // Giá thoát đi thẳng vào phép tính lãi/lỗ trên số thô: chặn nhầm đơn vị
+  // (đồng ↔ nghìn ₫) trước khi nó thành một khoản lỗ sai cỡ 1.000 lần trong sổ.
+  const exitUnitError = priceUnitMismatchError({
+    field: "Giá thoát",
+    entryPrice: trade.entryPrice,
+    price: exitPrice,
+  });
+  if (exitUnitError) return { errors: { exitPrice: [exitUnitError] } };
 
   const realizedPnl = computePnl(trade.direction, trade.entryPrice, exitPrice, trade.quantity, trade.fees);
   const { rMultiple } = computeOpenPhase2Metrics({
@@ -849,6 +859,7 @@ export async function updateTradeStopLoss(
       symbol: true,
       status: true,
       direction: true,
+      entryPrice: true,
       stopLoss: true,
       initialStopLoss: true,
     },
@@ -857,6 +868,13 @@ export async function updateTradeStopLoss(
   if (trade.status !== "OPEN") {
     return { message: "Chỉ dời được cắt lỗ của lệnh đang mở." };
   }
+  // Nhầm đơn vị (đồng ↔ nghìn ₫) — không phải kiểm tra "stop so với giá", xem ghi chú dưới.
+  const stopUnitError = priceUnitMismatchError({
+    field: "Cắt lỗ",
+    entryPrice: trade.entryPrice,
+    price: stopLoss,
+  });
+  if (stopUnitError) return { errors: { stopLoss: [stopUnitError] } };
   // Trailing stops legitimately sit at or above the entry price once the trade is
   // in profit, so there is deliberately no `stopLoss < entryPrice` check here
   // (the entry-time paths still require it). There is no latest-price sanity
@@ -907,7 +925,7 @@ export async function updateTradeStopLoss(
   return {
     success: true,
     message:
-      `Đã cập nhật cắt lỗ ${trade.symbol} → ${stopLoss.toLocaleString("vi-VN")} nghìn ₫.` +
+      `Đã cập nhật cắt lỗ ${trade.symbol} → ${stopLoss.toLocaleString("vi-VN")} ${tradePriceUnitLabel(trade.entryPrice)}.` +
       (loosening ? " Hạ cắt lỗ là nới rủi ro — lệnh bị gắn cờ vi phạm kỷ luật." : ""),
   };
 }
