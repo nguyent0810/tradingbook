@@ -15,6 +15,7 @@ CREATE TABLE "paper_lab_session_runs" (
     "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "finished_at" TIMESTAMP(3),
     "summary_json" JSONB,
+    "context_schema_version" TEXT,
 
     CONSTRAINT "paper_lab_session_runs_pkey" PRIMARY KEY ("session_date")
 );

@@ -5,6 +5,7 @@ import {
   completeSession,
   listPendingSessions,
   manualMarkBlocker,
+  resolveBarWindowFixedFromSession,
   resolveFrontier,
   simulationStateAhead,
   skipSession,
@@ -19,6 +20,7 @@ type RunRow = {
   startedAt: Date;
   finishedAt: Date | null;
   summaryJson: unknown;
+  contextSchemaVersion: string | null;
 };
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -44,10 +46,15 @@ function fakeDb(seed: {
           startedAt: new Date(0),
           finishedAt: null,
           summaryJson: null,
+          contextSchemaVersion: null,
           status: "STARTED",
           ...data,
         });
       },
+      findMany: async () =>
+        runs
+          .filter((r) => r.status === "COMPLETED" && r.contextSchemaVersion != null)
+          .sort((a, b) => a.sessionDate.getTime() - b.sessionDate.getTime()),
       findUnique: async ({ where }: { where: { sessionDate: Date } }) =>
         runs.find((r) => sameDay(r.sessionDate, where.sessionDate)) ?? null,
       findFirst: async ({ where }: { where: { status: string | { in: string[] } } }) => {
@@ -271,6 +278,36 @@ describe("pending sessions", () => {
     const db = fakeDb({ indexDays });
     expect(await resolveFrontier(db.prisma)).toBeNull();
     expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-22"]);
+  });
+});
+
+describe("resolveBarWindowFixedFromSession", () => {
+  it("is null until a session has completed on the fixed context", async () => {
+    const db = fakeDb({});
+    await claimSession(db.prisma, "2026-12-22", T0);
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBeNull();
+    await skipSession(db.prisma, "2026-12-18", "equity_bars_missing", "x", T0);
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBeNull();
+  });
+
+  it("is the first session completed on context 2.1.0 or later", async () => {
+    const db = fakeDb({});
+    for (const [session, version] of [
+      ["2026-12-21", "2.0.0"],
+      ["2026-12-22", "2.1.0"],
+      ["2026-12-23", "2.2.0"],
+    ] as const) {
+      await claimSession(db.prisma, session, T0);
+      await completeSession(db.prisma, session, {}, T0, version);
+    }
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBe("2026-12-22");
+  });
+
+  it("a completed session records the current context version by default", async () => {
+    const db = fakeDb({});
+    await claimSession(db.prisma, "2026-12-22", T0);
+    await completeSession(db.prisma, "2026-12-22", {}, T0);
+    expect(db.runs[0]!.contextSchemaVersion).toBe("2.1.0");
   });
 });
 

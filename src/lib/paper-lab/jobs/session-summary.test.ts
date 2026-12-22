@@ -21,7 +21,7 @@ function summary(overrides: Partial<PaperLabSessionSummary>): PaperLabSessionSum
     empty: false,
     emptyReason: null,
     resumed: false,
-    contextSchemaVersion: "2.0.0",
+    contextSchemaVersion: "2.1.0",
     regime: null,
     executionMode: null,
     errors: [],

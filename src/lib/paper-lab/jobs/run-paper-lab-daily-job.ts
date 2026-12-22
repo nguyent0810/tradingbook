@@ -280,7 +280,7 @@ export async function recordSessionCompleted(
   summary: PaperLabSessionSummary,
   now: Date
 ): Promise<void> {
-  await completeSession(prisma, session, summary, now);
+  await completeSession(prisma, session, summary, now, summary.contextSchemaVersion);
   await prisma.systemLog.create({
     data: {
       jobName: PAPER_LAB_DAILY_JOB_NAME,

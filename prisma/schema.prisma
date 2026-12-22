@@ -929,6 +929,9 @@ model PaperLabSessionRun {
   startedAt   DateTime                 @default(now()) @map("started_at")
   finishedAt  DateTime?                @map("finished_at")
   summaryJson Json?                    @map("summary_json")
+  /// PAPER_CONTEXT_SCHEMA_VERSION the session's bundles were built with. Set
+  /// when the session completes; null on a skipped or unfinished one.
+  contextSchemaVersion String?         @map("context_schema_version")
 
   @@map("paper_lab_session_runs")
 }

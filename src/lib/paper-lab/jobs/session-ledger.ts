@@ -9,6 +9,11 @@ import { isoDayUtc, parseSessionDateUtc } from "@/lib/market/session-date";
 import { isSmokeProductionSymbol } from "@/lib/scanner/production-smoke-markers";
 import { loadEffectiveScanUniverse } from "@/lib/tactical-universe";
 import {
+  PAPER_BAR_WINDOW_FIXED_VERSION,
+  PAPER_CONTEXT_SCHEMA_VERSION,
+  contextVersionAtLeast,
+} from "@/lib/paper-lab/constants";
+import {
   resolveExistingClaim,
   type ClaimResult,
   type SkipReason,
@@ -183,12 +188,31 @@ export async function completeSession(
   prisma: PrismaClient,
   session: string,
   summary: object,
-  now: Date
+  now: Date,
+  contextSchemaVersion: string = PAPER_CONTEXT_SCHEMA_VERSION
 ): Promise<void> {
   await prisma.paperLabSessionRun.updateMany({
     where: { sessionDate: parseSessionDateUtc(session), status: "STARTED" },
-    data: { status: "COMPLETED", finishedAt: now, summaryJson: summary },
+    data: { status: "COMPLETED", finishedAt: now, summaryJson: summary, contextSchemaVersion },
   });
+}
+
+/**
+ * The first session whose bundles were built from the latest bars (context
+ * version 2.1.0 or later), or null when no such session has completed yet.
+ * Paper Lab decisions and results before this session were made on stale
+ * figures and should not be compared with later ones.
+ */
+export async function resolveBarWindowFixedFromSession(prisma: PrismaClient): Promise<string | null> {
+  const rows = await prisma.paperLabSessionRun.findMany({
+    where: { status: "COMPLETED", contextSchemaVersion: { not: null } },
+    orderBy: { sessionDate: "asc" },
+    select: { sessionDate: true, contextSchemaVersion: true },
+  });
+  const first = rows.find((r) =>
+    contextVersionAtLeast(r.contextSchemaVersion, PAPER_BAR_WINDOW_FIXED_VERSION)
+  );
+  return first ? isoDayUtc(first.sessionDate) : null;
 }
 
 /**
