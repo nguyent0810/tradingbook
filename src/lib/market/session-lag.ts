@@ -35,15 +35,26 @@ export type SessionLagDto = {
   /** Trading days after `benchmarkSession` up to `expectedSession`; 0 = current; null = no data. */
   benchmarkLagSessions: number | null;
   equityLagSessions: number | null;
-  /** The larger of the two lags; null when neither series has data. */
+  /** The larger of the MEASURED lags; null when neither series has data. */
   lagSessions: number | null;
   /**
-   * ok = 0 behind · late = 1–2 behind · stalled = 3 or more · unknown = no data.
+   * ok = 0 behind · late = 1–2 behind · stalled = 3 or more, or one series has
+   * no bars at all · unknown = neither series has bars.
    * A closure the calendar does not know counts as missing sessions (see `holidaysKnown`).
    */
   level: SessionLagLevel;
-  /** Which series is behind, for the message: "both" when equally behind. */
+  /**
+   * True when the count stopped at the SESSION_LAG_SCAN_DAYS calendar-day scan limit:
+   * the real lag is AT LEAST `lagSessions`, and `message` says "ít nhất".
+   */
+  lagIsLowerBound: boolean;
+  /**
+   * Which MEASURED series is behind (lag > 0); "both" when equally behind. A
+   * series with no bars at all is never named here — see `missing`.
+   */
   behind: "benchmark" | "equity" | "both" | null;
+  /** Series with no bars at all. Its lag cannot be measured and is null. */
+  missing: "benchmark" | "equity" | "both" | null;
   /** Vietnamese sentence for display; null when level is "ok". */
   message: string | null;
   /**
@@ -85,21 +96,36 @@ export function expectedLatestSession(
   return cursor.toISOString().slice(0, 10);
 }
 
-/** Trading days strictly after `from` up to and including `to`; 0 when `from >= to`. */
+/** Calendar days the lag count scans before giving up (a bit over two years). */
+export const SESSION_LAG_SCAN_DAYS = 800;
+
+/**
+ * Trading days strictly after `from` up to and including `to`; 0 when
+ * `from >= to`. `capped` is true when the scan limit was reached first: `n` is
+ * then a lower bound.
+ */
+export function countTradingDays(
+  from: string,
+  to: string,
+  holidays: ReadonlySet<string> = new Set()
+): { n: number; capped: boolean } {
+  const cursor = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) return { n: 0, capped: false };
+  let n = 0;
+  for (let i = 0; i < SESSION_LAG_SCAN_DAYS && cursor < end; i++) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    if (isTradingDay(cursor, holidays)) n++;
+  }
+  return { n, capped: cursor < end };
+}
+
 export function tradingDaysBetween(
   from: string,
   to: string,
   holidays: ReadonlySet<string> = new Set()
 ): number {
-  const cursor = new Date(`${from}T00:00:00.000Z`);
-  const end = new Date(`${to}T00:00:00.000Z`);
-  if (Number.isNaN(cursor.getTime()) || Number.isNaN(end.getTime())) return 0;
-  let n = 0;
-  for (let i = 0; i < 800 && cursor < end; i++) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-    if (isTradingDay(cursor, holidays)) n++;
-  }
-  return n;
+  return countTradingDays(from, to, holidays).n;
 }
 
 function fmtDayVi(day: string): string {
@@ -116,9 +142,11 @@ export function buildSessionLag(params: {
 }): SessionLagDto {
   const holidays = params.calendar?.holidays ?? new Set<string>();
   const expectedSession = expectedLatestSession(params.now, holidays);
-  const lagOf = (s: string | null) => (s ? tradingDaysBetween(s, expectedSession, holidays) : null);
-  const benchmarkLagSessions = lagOf(params.benchmarkSession);
-  const equityLagSessions = lagOf(params.equitySession);
+  const lagOf = (s: string | null) => (s ? countTradingDays(s, expectedSession, holidays) : null);
+  const bLag = lagOf(params.benchmarkSession);
+  const eLag = lagOf(params.equitySession);
+  const b = bLag?.n ?? null;
+  const e = eLag?.n ?? null;
   // Known only if the list covers the whole stretch being counted.
   const earliest = [params.benchmarkSession, params.equitySession, expectedSession]
     .filter((d): d is string => d != null)
@@ -126,41 +154,66 @@ export function buildSessionLag(params: {
   const cal = params.calendar;
   const holidaysKnown =
     cal != null && earliest >= cal.from && earliest <= cal.to && expectedSession >= cal.from && expectedSession <= cal.to;
+  const missing: SessionLagDto["missing"] =
+    b == null && e == null ? "both" : b == null ? "benchmark" : e == null ? "equity" : null;
   const base = {
     holidaysKnown,
     expectedSession,
     benchmarkSession: params.benchmarkSession,
     equitySession: params.equitySession,
-    benchmarkLagSessions,
-    equityLagSessions,
+    benchmarkLagSessions: b,
+    equityLagSessions: e,
+    missing,
   };
 
-  if (benchmarkLagSessions == null && equityLagSessions == null) {
+  if (missing === "both") {
     return {
       ...base,
       lagSessions: null,
+      lagIsLowerBound: false,
       level: "unknown",
       behind: null,
       message: "Chưa có dữ liệu nến nào trong cơ sở dữ liệu.",
     };
   }
-  // A missing series is at least as bad as the worst present one; it is reported as behind.
-  const b = benchmarkLagSessions;
-  const e = equityLagSessions;
+
+  // Only measured series carry a lag; a missing one is reported as missing, never as "N behind".
   const lagSessions = Math.max(b ?? 0, e ?? 0);
-  if (lagSessions === 0 && b != null && e != null) {
-    return { ...base, lagSessions: 0, level: "ok", behind: null, message: null };
-  }
   const behind: SessionLagDto["behind"] =
-    b == null ? "benchmark" : e == null ? "equity" : b === e ? "both" : b > e ? "benchmark" : "equity";
-  const level: SessionLagLevel = lagSessions >= SESSION_LAG_STALLED_FROM ? "stalled" : "late";
-  const who = behind === "both" ? "Dữ liệu" : behind === "benchmark" ? "VNINDEX" : "Nến cổ phiếu";
-  const latest = behind === "equity" ? params.equitySession : params.benchmarkSession;
-  const message =
     lagSessions === 0
-      ? `${who} chưa có dữ liệu.`
-      : `${who} dừng ở phiên ${latest ? fmtDayVi(latest) : "không xác định"}, chậm ${lagSessions} phiên so với ` +
-        `phiên ${fmtDayVi(expectedSession)} lẽ ra đã nhập xong.` +
-        (holidaysKnown ? "" : " Nếu sàn nghỉ lễ thì bỏ qua.");
-  return { ...base, lagSessions, level, behind, message };
+      ? null
+      : b != null && e != null
+        ? b === e
+          ? "both"
+          : b > e
+            ? "benchmark"
+            : "equity"
+        : b != null
+          ? "benchmark"
+          : "equity";
+  // The bound applies when the series that sets the lag hit the scan limit.
+  const lagIsLowerBound =
+    (bLag != null && bLag.capped && bLag.n === lagSessions) ||
+    (eLag != null && eLag.capped && eLag.n === lagSessions);
+
+  if (missing == null && lagSessions === 0) {
+    return { ...base, lagSessions: 0, lagIsLowerBound: false, level: "ok", behind: null, message: null };
+  }
+
+  const level: SessionLagLevel =
+    missing != null || lagSessions >= SESSION_LAG_STALLED_FROM ? "stalled" : "late";
+  const parts: string[] = [];
+  if (missing === "benchmark") parts.push("VNINDEX không có dữ liệu.");
+  if (missing === "equity") parts.push("Nến cổ phiếu không có dữ liệu.");
+  if (behind != null) {
+    const who = behind === "both" ? "Dữ liệu" : behind === "benchmark" ? "VNINDEX" : "Nến cổ phiếu";
+    const latest = behind === "equity" ? params.equitySession : params.benchmarkSession;
+    parts.push(
+      `${who} dừng ở phiên ${latest ? fmtDayVi(latest) : "không xác định"}, chậm ` +
+        `${lagIsLowerBound ? "ít nhất " : ""}${lagSessions} phiên so với ` +
+        `phiên ${fmtDayVi(expectedSession)} lẽ ra đã nhập xong.`
+    );
+    if (!holidaysKnown) parts.push("Nếu sàn nghỉ lễ thì bỏ qua.");
+  }
+  return { ...base, lagSessions, lagIsLowerBound, level, behind, message: parts.join(" ") };
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildSessionLag, expectedLatestSession, tradingDaysBetween } from "./session-lag";
+import {
+  buildSessionLag,
+  countTradingDays,
+  expectedLatestSession,
+  tradingDaysBetween,
+} from "./session-lag";
 
 /** An instant given as VN wall-clock time. 2026-12-22 is a Tuesday. */
 const vn = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00+07:00`);
@@ -95,8 +100,8 @@ describe("buildSessionLag", () => {
       equitySession: "2026-12-21",
       now: vn("2026-12-22", "09:00"),
     });
-    expect(r).toMatchObject({ level: "late", behind: "benchmark", lagSessions: 0 });
-    expect(r.message).toBe("VNINDEX chưa có dữ liệu.");
+    expect(r).toMatchObject({ level: "stalled", missing: "benchmark", behind: null, lagSessions: 0 });
+    expect(r.message).toBe("VNINDEX không có dữ liệu.");
   });
 
   it("a data day after the expected session is not negative lag", () => {
@@ -130,5 +135,63 @@ describe("buildMarketFreshnessDto.sessionLag", () => {
     const dto = buildMarketFreshnessDto({ snapshot, now: vn("2026-12-22", "20:00") });
     expect(dto.sessionLag).toMatchObject({ lagSessions: 1, level: "late" });
     expect(dto.staleFlags.some((f) => f.code === "data_import_stalled")).toBe(false);
+  });
+});
+
+describe("buildSessionLag — a series with no bars, and the scan limit", () => {
+  it("does not give the missing series the other one's lag", () => {
+    const r = buildSessionLag({
+      benchmarkSession: null,
+      equitySession: "2026-12-17",
+      now: vn("2026-12-22", "09:00"), // expected 21/12; equity is 2 sessions behind
+    });
+    expect(r).toMatchObject({
+      missing: "benchmark",
+      behind: "equity",
+      benchmarkLagSessions: null,
+      equityLagSessions: 2,
+      lagSessions: 2,
+      level: "stalled",
+    });
+    expect(r.message).toMatch(/^VNINDEX không có dữ liệu\. Nến cổ phiếu dừng ở phiên 17\/12\/2026, chậm 2 phiên/);
+    expect(r.message).not.toMatch(/VNINDEX dừng/);
+  });
+
+  it("names the measured series when the equity one is missing", () => {
+    const r = buildSessionLag({
+      benchmarkSession: "2026-12-18",
+      equitySession: null,
+      now: vn("2026-12-22", "09:00"),
+    });
+    expect(r).toMatchObject({ missing: "equity", behind: "benchmark", lagSessions: 1, level: "stalled" });
+    expect(r.message).toMatch(/^Nến cổ phiếu không có dữ liệu\. VNINDEX dừng ở phiên 18\/12\/2026, chậm 1 phiên/);
+  });
+
+  it("reports both missing as unknown", () => {
+    const r = buildSessionLag({ benchmarkSession: null, equitySession: null, now: vn("2026-12-22", "09:00") });
+    expect(r).toMatchObject({ level: "unknown", missing: "both", lagSessions: null, lagIsLowerBound: false });
+  });
+
+  it("says 'ít nhất' when the count hit the scan limit", () => {
+    const r = buildSessionLag({
+      benchmarkSession: "2020-01-02",
+      equitySession: "2020-01-02",
+      now: vn("2026-12-22", "09:00"),
+    });
+    expect(r.lagIsLowerBound).toBe(true);
+    expect(r.level).toBe("stalled");
+    expect(r.message).toContain(`chậm ít nhất ${r.lagSessions} phiên`);
+    expect(countTradingDays("2020-01-02", "2026-12-21")).toMatchObject({ capped: true });
+  });
+
+  it("an ordinary lag is exact", () => {
+    const r = buildSessionLag({
+      benchmarkSession: "2026-12-18",
+      equitySession: "2026-12-18",
+      now: vn("2026-12-22", "09:00"),
+    });
+    expect(r).toMatchObject({ lagSessions: 1, lagIsLowerBound: false, missing: null });
+    expect(r.message).not.toContain("ít nhất");
+    expect(countTradingDays("2026-12-18", "2026-12-21")).toEqual({ n: 1, capped: false });
   });
 });
