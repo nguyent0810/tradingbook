@@ -277,6 +277,7 @@ describe("the bundles one agent decides on", () => {
   });
 
   it("stores with a buy what the scanner knew and where the symbol stood", async () => {
+    vi.stubEnv("PAPER_LAB_FREE_UNIVERSE", "true");
     const prisma = fakePrisma({ market, gate1: "FAIL", trend: "WeakBear", active: ["MID"] });
     const session = await loadFreeUniverseSession(prisma, SESSION);
     const view = await buildAgentSessionView(prisma, session, AGENT);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketContextBundle } from "@/lib/paper-lab/types/market-context-bundle";
 import type { EarlyEntryEvaluationResult, EarlyEntryTradeState } from "@/lib/scanner/early-entry/types";
 import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
@@ -225,7 +225,11 @@ describe("evaluateManager metadata & determinism", () => {
   });
 });
 
-describe("the market as a condition in Paper Lab (market-gates.ts)", () => {
+describe("the market as a condition in the free universe (market-gates.ts)", () => {
+  beforeEach(() => {
+    vi.stubEnv("PAPER_LAB_FREE_UNIVERSE", "true");
+  });
+
   it("Gate 1 does not block a new entry by default: FAIL and WARNING buy what PASS buys", () => {
     expect(process.env.PAPER_LAB_GATE1_BLOCKS_ENTRIES).toBeUndefined();
     // aggressive_investor allows PASS and WARNING and halts on FAIL;
@@ -315,6 +319,7 @@ describe("the market as a condition in Paper Lab (market-gates.ts)", () => {
     // Trend on, Gate 1 off: Gate 1 FAIL alone does not hold.
     expect(evalFor("aggressive_investor", { gate1: "FAIL", trend: "StrongBull" }).action).toBe("BUY");
     vi.unstubAllEnvs();
+    vi.stubEnv("PAPER_LAB_FREE_UNIVERSE", "true");
     vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "true");
     // Gate 1 on, trend off: an avoided regime alone does not hold.
     expect(evalFor("aggressive_investor", { gate1: "PASS", trend: "StrongBear" }).action).toBe("BUY");
@@ -328,6 +333,40 @@ describe("the market as a condition in Paper Lab (market-gates.ts)", () => {
     }
     vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
     vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "true");
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: true, trendRegimeGates: true });
+  });
+});
+
+describe("the market as a condition with the scanner's universe: no flag set changes nothing", () => {
+  it("with no flag set both rules apply, as the DNA is written", () => {
+    expect(process.env.PAPER_LAB_FREE_UNIVERSE).toBeUndefined();
+    expect(process.env.PAPER_LAB_GATE1_BLOCKS_ENTRIES).toBeUndefined();
+    expect(process.env.PAPER_LAB_TREND_REGIME_GATES).toBeUndefined();
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: true, trendRegimeGates: true });
+    // The manager's own Gate 1 rule and avoided regime hold, as before the flags existed.
+    expect(evalFor("aggressive_investor", { gate1: "FAIL" }).action).toBe("HOLD");
+    expect(evalFor("aggressive_investor", { gate1: "PASS", trend: "StrongBear" }).action).toBe("HOLD");
+    expect(evalFor("aggressive_investor", { gate1: "PASS" }).action).toBe("BUY");
+  });
+
+  it("the free universe off in any spelling is the scanner's universe", () => {
+    for (const v of ["false", "1", ""]) {
+      vi.stubEnv("PAPER_LAB_FREE_UNIVERSE", v);
+      expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: true, trendRegimeGates: true });
+    }
+  });
+
+  it("a flag set to true or false decides, in either universe", () => {
+    vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "false");
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: false, trendRegimeGates: true });
+    expect(evalFor("aggressive_investor", { gate1: "FAIL" }).action).toBe("BUY");
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "false");
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: false, trendRegimeGates: false });
+
+    vi.stubEnv("PAPER_LAB_FREE_UNIVERSE", "true");
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: false, trendRegimeGates: false });
+    vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "true");
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
     expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: true, trendRegimeGates: true });
   });
 });
