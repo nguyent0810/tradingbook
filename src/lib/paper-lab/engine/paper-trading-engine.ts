@@ -67,6 +67,23 @@ export async function executeValidatedDecision(
   let decisionForExecution = params.decision;
 
   if (action === "BUY" || action === "ADD") {
+    // A position whose stop or target exit is waiting to be filled is for sale
+    // (see markPositionsAndDetectExits). Nothing is added to it.
+    const forSale = await prisma.paperPosition.findFirst({
+      where: {
+        portfolioId: params.portfolioId,
+        symbol: params.decision.symbol,
+        status: { in: ["OPEN", "PARTIAL"] },
+        pendingExitReason: { not: null },
+      },
+    });
+    if (forSale) {
+      return rejectOrder(
+        prisma,
+        params,
+        `Exit pending (${forSale.pendingExitReason}): nothing is bought into a position that is waiting to be sold`
+      );
+    }
     const { decision: rounded, lot } = applyBoardLotToBuyDecision(params.decision);
     if (!lot.ok) {
       return rejectOrder(
@@ -324,7 +341,9 @@ async function closeOrReducePosition(
     (fillKVnd - position.avgEntryKvnd) * 1000 * reduceQty - fees
   );
 
-  const exitReason: PaperExitReason = "AGENT_EXIT";
+  // A position already due to leave on its stop or target keeps that reason:
+  // the agent's own sale of it is the same exit getting filled, in part or whole.
+  const exitReason: PaperExitReason = position.pendingExitReason ?? "AGENT_EXIT";
   const rMult = computeRMultipleLong(position.avgEntryKvnd, fillKVnd, position.stopLossKvnd);
   const remaining = position.quantity - reduceQty;
 
@@ -349,7 +368,7 @@ async function closeOrReducePosition(
       },
       data:
         remaining <= 0
-          ? { quantity: 0, status: "CLOSED", closedAt: sessionDate }
+          ? { quantity: 0, status: "CLOSED", closedAt: sessionDate, pendingExitReason: null, pendingExitSince: null }
           : {
               quantity: remaining,
               status: "PARTIAL",
@@ -468,6 +487,13 @@ export async function markPositionsAndDetectExits(
      * adjustment the session's bar already contains).
      */
     skipPositionIds?: ReadonlySet<string>;
+    /**
+     * "pending": only positions whose exit was due on an earlier session and
+     * could not be filled. The session calls this BEFORE its agents decide, so
+     * an agent never adds to, or re-labels the sale of, a position that is
+     * already for sale; the close-out call then finds them marked and passes over them.
+     */
+    only?: "pending";
   }
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
@@ -489,6 +515,7 @@ export async function markPositionsAndDetectExits(
       continue;
     }
     if (options?.skipPositionIds?.has(pos.id)) continue;
+    if (options?.only === "pending" && !pos.pendingExitReason) continue;
     const bar = marks.get(pos.symbol);
     if (!bar) continue;
 

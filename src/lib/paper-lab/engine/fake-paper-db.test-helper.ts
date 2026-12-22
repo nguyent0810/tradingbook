@@ -21,6 +21,7 @@ function matchesCondition(value: unknown, cond: unknown): boolean {
   if (cond && typeof cond === "object" && !(cond instanceof Date)) {
     const c = cond as Row;
     if ("in" in c) return (c.in as unknown[]).includes(value);
+    if ("not" in c) return (value ?? null) !== (c.not ?? null);
     if ("lt" in c) return (value as Date | bigint | number) < (c.lt as Date | bigint | number);
     if ("gte" in c) return (value as bigint | number) >= (c.gte as bigint | number);
     if ("lte" in c) return (value as bigint | number) <= (c.lte as bigint | number);

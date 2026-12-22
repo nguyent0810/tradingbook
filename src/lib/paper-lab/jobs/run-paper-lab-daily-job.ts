@@ -276,6 +276,30 @@ async function executeAgentDecisions(
   }
 }
 
+/**
+ * Exits that were due on an earlier session and could not be filled then are
+ * tried first, before any agent decides: the position is for sale, and an
+ * agent's ADD must not land on it nor its EXIT replace the reason it is leaving
+ * for. One that still cannot be filled stays pending (the engine then refuses
+ * buys into it and keeps its reason on any sale).
+ */
+async function settlePendingExits(
+  prisma: PrismaClient,
+  p: {
+    sessionDate: Date;
+    barMarks: Map<string, SessionBar>;
+    errors: string[];
+    skipPositionIds?: ReadonlySet<string>;
+  }
+): Promise<{ exitsClosed: number; blockedExits: BlockedExit[] }> {
+  const blockedExits: BlockedExit[] = [];
+  const exitsClosed = await markPositionsAndDetectExits(prisma, p.sessionDate, p.barMarks, p.errors, blockedExits, {
+    skipPositionIds: p.skipPositionIds,
+    only: "pending",
+  });
+  return { exitsClosed, blockedExits };
+}
+
 /** Stops and targets, snapshots, metrics and rankings: the same for both universes. */
 async function closeOutSession(
   prisma: PrismaClient,
@@ -286,11 +310,13 @@ async function closeOutSession(
     closeMarks: Map<string, number>;
     errors: string[];
     skipPositionIds?: ReadonlySet<string>;
+    /** What settlePendingExits already did on this session. */
+    pendingFirst: { exitsClosed: number; blockedExits: BlockedExit[] };
   }
 ): Promise<{ exitsClosed: number; blockedExits: BlockedExit[] }> {
-  const blockedExits: BlockedExit[] = [];
+  const blockedExits: BlockedExit[] = [...p.pendingFirst.blockedExits];
   // An exit that was due and could not be written is an error of the session.
-  const exitsClosed = await markPositionsAndDetectExits(
+  const exitsClosed = p.pendingFirst.exitsClosed + await markPositionsAndDetectExits(
     prisma,
     p.sessionDate,
     p.barMarks,
@@ -346,6 +372,8 @@ export async function processPaperLabSession(
   const errors: string[] = [];
   const agentRuns: { slug: string; errors: string[] }[] = [];
 
+  const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
+
   for (const agent of agents) {
     if (!agent.portfolio) continue;
     const bundles = await buildContextBundlesForUniverse(
@@ -375,6 +403,7 @@ export async function processPaperLabSession(
     barMarks,
     closeMarks,
     errors,
+    pendingFirst,
   });
 
   const emptyReason = emptySessionReason({
@@ -476,6 +505,13 @@ async function processFreeUniverseSession(
   const notAdjustedSymbols = (portfolioId: string) =>
     new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
 
+  const pendingFirst = await settlePendingExits(prisma, {
+    sessionDate,
+    barMarks: session.bars,
+    errors,
+    skipPositionIds: notAdjustedIds,
+  });
+
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
   const shown = new Set<string>();
@@ -524,6 +560,7 @@ async function processFreeUniverseSession(
     closeMarks: session.closeMarks,
     errors,
     skipPositionIds: notAdjustedIds,
+    pendingFirst,
   });
 
   const emptyReason: EmptySessionReason | null =

@@ -282,3 +282,78 @@ describe("a stop that the session did not allow", () => {
     expect(state.positions[0]!.pendingExitReason ?? null).toBeNull();
   });
 });
+
+describe("an exit that is still waiting when the next session starts", () => {
+  /** Stop hit on S1 with 6,000 shares matched: 1,000 held is over a tenth, so it waits. */
+  const thin = (matchedVolume: number): SessionBar => ({ low: 18.7, high: 19.4, close: 18.9, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume });
+  const waiting = async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshPaperState([
+      openPosition({ id: "pos-a", symbol: "AAA" }),
+      openPosition({ id: "pos-b", symbol: "BBB" }),
+    ]);
+    const prisma = makeFakePaperPrisma(state);
+    await markPositionsAndDetectExits(prisma, S1, new Map([["AAA", thin(6_000)], ["BBB", { low: 19.5, high: 20.5, close: 20 }]]));
+    expect(state.positions[0]).toMatchObject({ pendingExitReason: "STOP_LOSS_HIT", pendingExitSince: S1 });
+    return { state, prisma };
+  };
+  const on = (prisma: ReturnType<typeof makeFakePaperPrisma>, d: AgentDecisionOutput, bar: SessionBar, held = true) =>
+    executeValidatedDecision(prisma, {
+      portfolioId: "pf-1", agentDbId: "agent-1", decisionDbId: "dec-" + d.action, decision: d, sessionDate: S2, bar,
+      validationCtx: ctx({ hasOpenPositionOnSymbol: held, openPositionCount: 2, sessionCloseKVnd: bar.close }),
+    });
+  const sale = { quantity: null, entry_price: null, stop_loss: null, take_profit: null, position_size_vnd: null, risk_amount_vnd: null, risk_reward_ratio: null };
+
+  it("is filled before the agents decide, and only it: other positions wait for the close-out", async () => {
+    const { state, prisma } = await waiting();
+    const s2 = new Map<string, SessionBar>([["AAA", thin(800_000)], ["BBB", { low: 18.5, high: 20.5, close: 19.5 }]]);
+
+    // Before the agents: the pending exit only. BBB's stop (19) is inside its bar and is NOT checked yet.
+    expect(await markPositionsAndDetectExits(prisma, S2, s2, [], [], { only: "pending" })).toBe(1);
+    expect(state.positions[0]).toMatchObject({ status: "CLOSED", quantity: 0 });
+    expect(state.trades).toMatchObject([{ exitReason: "STOP_LOSS_HIT", exitKvnd: 18.9, quantity: 1000 }]);
+    expect(state.positions[1]).toMatchObject({ status: "OPEN", lastMarkedSession: S1 });
+
+    // The close-out: BBB is checked now; AAA is not sold a second time.
+    expect(await markPositionsAndDetectExits(prisma, S2, s2)).toBe(1);
+    expect(state.trades).toHaveLength(2);
+    expect(state.trades[1]).toMatchObject({ exitReason: "STOP_LOSS_HIT", exitKvnd: 19 });
+  });
+
+  it("while it still cannot be filled, an agent's ADD or BUY on the symbol is refused", async () => {
+    const { state, prisma } = await waiting();
+    const s2 = new Map<string, SessionBar>([["AAA", thin(6_000)]]);
+    expect(await markPositionsAndDetectExits(prisma, S2, s2, [], [], { only: "pending" })).toBe(0);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", pendingExitSince: S1, lastMarkedSession: S2 });
+
+    for (const action of ["ADD", "BUY"] as const) {
+      const result = await on(prisma, decision({ action, quantity: 100, entry_price: 18.9, stop_loss: 18, take_profit: 21.6, position_size_vnd: 1_890_000 }), thin(6_000));
+      expect(result.rejected).toBe(true);
+      expect(result.reason).toBe("Exit pending (STOP_LOSS_HIT): nothing is bought into a position that is waiting to be sold");
+    }
+    expect(state.positions[0]).toMatchObject({ quantity: 1000, avgEntryKvnd: 20, stopLossKvnd: 19, pendingExitReason: "STOP_LOSS_HIT" });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(state.orders.every((o) => o.status === "REJECTED")).toBe(true);
+
+    // The close-out of the same session leaves it as it is: tried once per session.
+    expect(await markPositionsAndDetectExits(prisma, S2, s2)).toBe(0);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", pendingExitSince: S1 });
+  });
+
+  it("an agent's sale of part of it is that same exit: the trade keeps the stop as its reason, the rest stays for sale", async () => {
+    const { state, prisma } = await waiting();
+    const bar = thin(6_000);
+    await markPositionsAndDetectExits(prisma, S2, new Map([["AAA", bar]]), [], [], { only: "pending" });
+
+    // 500 of 1,000 is within a tenth of 6,000.
+    const reduced = await on(prisma, decision({ action: "REDUCE", ...sale, quantity: 500 }), bar);
+    expect(reduced.rejected).toBe(false);
+    expect(state.trades).toMatchObject([{ exitReason: "STOP_LOSS_HIT", quantity: 500 }]);
+    expect(state.positions[0]).toMatchObject({ status: "PARTIAL", quantity: 500, pendingExitReason: "STOP_LOSS_HIT", pendingExitSince: S1 });
+
+    // A position with nothing pending is an agent exit, as before.
+    const other = await on(prisma, decision({ action: "EXIT", symbol: "BBB", ...sale }), { low: 19.5, high: 20.5, close: 20 });
+    expect(other.rejected).toBe(false);
+    expect(state.trades[1]).toMatchObject({ exitReason: "AGENT_EXIT", quantity: 1000 });
+  });
+});
