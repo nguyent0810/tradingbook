@@ -7,6 +7,7 @@ import {
   runPendingSessions,
   type ClaimResult,
   type SessionDeps,
+  type SkipResult,
 } from "@/lib/paper-lab/jobs/session-runner";
 
 type Summary = { session: string; resumed: boolean };
@@ -17,6 +18,8 @@ function harness(options: {
   coverage?: Record<string, boolean>;
   ahead?: Record<string, string>;
   claims?: Record<string, ClaimResult>;
+  /** What skipping a session answers; default "skipped". */
+  skips?: Record<string, SkipResult>;
   failOn?: string;
   /** ms the clock advances each time a session is processed */
   processCostMs?: number;
@@ -43,7 +46,9 @@ function harness(options: {
       log.push(`complete ${s}`);
     },
     skip: async (s, reason) => {
-      log.push(`skip ${s} ${reason}`);
+      const result = options.skips?.[s] ?? "skipped";
+      log.push(result === "skipped" ? `skip ${s} ${reason}` : `skip ${s} -> ${result}`);
+      return result;
     },
   };
   return { deps, log };
@@ -203,6 +208,51 @@ describe("runPendingSessions", () => {
       pending.slice(2).map((s) => `process ${s}`)
     );
     expect(result.filter((r) => r.outcome === "completed")).toHaveLength(CATCH_UP_WINDOW_SESSIONS);
+  });
+
+  it("does not skip a session another run is inside, and touches nothing after it", async () => {
+    // Run A is processing 12-21. Run B finds 12-21's bars short (or anything
+    // else that would skip it): it must not close A's session and go on to 12-22.
+    for (const scenario of [
+      { coverage: { "2026-12-21": false } },
+      { ahead: { "2026-12-21": "1 paper order dated 2026-12-22" } },
+    ]) {
+      const { deps, log } = harness({
+        pending: ["2026-12-21", "2026-12-22"],
+        skips: { "2026-12-21": "busy" },
+        ...scenario,
+      });
+
+      const result = await runPendingSessions(deps);
+
+      expect(log).toEqual(["skip 2026-12-21 -> busy"]);
+      expect(outcomes(result)).toEqual(["2026-12-21:busy", "2026-12-22:deferred"]);
+    }
+  });
+
+  it("stops at a session beyond the window that another run still holds", async () => {
+    const pending = ["12-14", "12-15", "12-16", "12-17", "12-18", "12-21", "12-22"].map(
+      (d) => `2026-${d}`
+    );
+    const { deps, log } = harness({ pending, skips: { "2026-12-15": "busy" } });
+
+    const result = await runPendingSessions(deps);
+
+    expect(log).toEqual(["skip 2026-12-14 beyond_catch_up_window", "skip 2026-12-15 -> busy"]);
+    expect(result.filter((r) => r.outcome === "completed")).toHaveLength(0);
+  });
+
+  it("moves on quietly when the session to skip was already finished", async () => {
+    const { deps, log } = harness({
+      pending: ["2026-12-21", "2026-12-22"],
+      coverage: { "2026-12-21": false },
+      skips: { "2026-12-21": "done" },
+    });
+
+    const result = await runPendingSessions(deps);
+
+    expect(log).toContain("process 2026-12-22");
+    expect(outcomes(result)).toEqual(["2026-12-22:completed"]);
   });
 
   it("starts no new session once the time budget is spent", async () => {

@@ -42,6 +42,17 @@ export type ClaimResult =
   /** STARTED recently: another run is working on it right now. */
   | "busy";
 
+/**
+ * What became of an attempt to skip a session:
+ * - "skipped": this run recorded the skip;
+ * - "done":    the session was already COMPLETED or SKIPPED;
+ * - "busy":    another run holds it (STARTED, not stale). It must be left alone,
+ *              and nothing after it may be touched: skipping it here and moving
+ *              on would process a later session while that run is still inside
+ *              this one.
+ */
+export type SkipResult = "skipped" | "done" | "busy";
+
 export type SkipReason =
   | "beyond_catch_up_window"
   | "equity_bars_missing"
@@ -66,7 +77,7 @@ export type SessionDeps<S> = {
   claim: (session: string) => Promise<ClaimResult>;
   process: (session: string, ctx: { resumed: boolean }) => Promise<S>;
   complete: (session: string, summary: S) => Promise<void>;
-  skip: (session: string, reason: SkipReason, detail: string) => Promise<void>;
+  skip: (session: string, reason: SkipReason, detail: string) => Promise<SkipResult>;
   timeBudgetMs?: number;
   catchUpWindow?: number;
 };
@@ -106,14 +117,26 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     }
   };
 
+  /** Skips the session; false when another run holds it and this run must stop. */
+  const skipOrStop = async (i: number, reason: SkipReason, detail: string): Promise<boolean> => {
+    const session = pending[i]!;
+    const result = await deps.skip(session, reason, detail);
+    if (result === "busy") {
+      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      return false;
+    }
+    if (result === "skipped") out.push({ session, outcome: "skipped", reason, detail });
+    return true;
+  };
+
   for (let i = 0; i < pending.length; i += 1) {
     const session = pending[i]!;
     const isNewest = i === pending.length - 1;
 
     if (beyondCatchUpWindow(pending, i, deps.catchUpWindow)) {
       const detail = `${pending.length - 1 - i} session(s) behind ${pending[pending.length - 1]}`;
-      await deps.skip(session, "beyond_catch_up_window", detail);
-      out.push({ session, outcome: "skipped", reason: "beyond_catch_up_window", detail });
+      if (!(await skipOrStop(i, "beyond_catch_up_window", detail))) break;
       continue;
     }
 
@@ -131,15 +154,13 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
         break;
       }
       // A later session already has its bars, so this one will not fill in.
-      await deps.skip(session, "equity_bars_missing", coverage.detail);
-      out.push({ session, outcome: "skipped", reason: "equity_bars_missing", detail: coverage.detail });
+      if (!(await skipOrStop(i, "equity_bars_missing", coverage.detail))) break;
       continue;
     }
 
     const ahead = await deps.stateAhead(session);
     if (ahead) {
-      await deps.skip(session, "state_already_past_session", ahead);
-      out.push({ session, outcome: "skipped", reason: "state_already_past_session", detail: ahead });
+      if (!(await skipOrStop(i, "state_already_past_session", ahead))) break;
       continue;
     }
 

@@ -163,10 +163,38 @@ describe("skipSession", () => {
     expect(db.logs.at(-1)).toMatchObject({ level: "warn" });
   });
 
+  it("leaves alone a session another run started less than 15 minutes ago", async () => {
+    const db = fakeDb({});
+    await claimSession(db.prisma, "2026-12-21", T0);
+
+    const result = await skipSession(
+      db.prisma,
+      "2026-12-21",
+      "equity_bars_missing",
+      "x",
+      later(STARTED_STALE_MS - 1)
+    );
+
+    expect(result).toBe("busy");
+    expect(db.runs[0]).toMatchObject({ status: "STARTED", reason: null });
+    expect(db.logs).toHaveLength(0);
+  });
+
+  it("answers done, changing nothing, for a session already finished", async () => {
+    const db = fakeDb({});
+    await claimSession(db.prisma, "2026-12-21", T0);
+    await completeSession(db.prisma, "2026-12-21", {}, later(1000));
+
+    expect(await skipSession(db.prisma, "2026-12-21", "equity_bars_missing", "x", later(9e8))).toBe("done");
+    expect(db.runs[0]!.status).toBe("COMPLETED");
+  });
+
   it("closes a session a dead run had started, saying so", async () => {
     const db = fakeDb({});
     await claimSession(db.prisma, "2026-12-14", T0);
-    await skipSession(db.prisma, "2026-12-14", "beyond_catch_up_window", "6 behind", later(9e8));
+    expect(
+      await skipSession(db.prisma, "2026-12-14", "beyond_catch_up_window", "6 behind", later(9e8))
+    ).toBe("skipped");
 
     expect(db.runs).toHaveLength(1);
     expect(db.runs[0]!.status).toBe("SKIPPED");

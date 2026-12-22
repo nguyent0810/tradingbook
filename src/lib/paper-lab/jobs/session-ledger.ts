@@ -12,6 +12,7 @@ import {
   resolveExistingClaim,
   type ClaimResult,
   type SkipReason,
+  type SkipResult,
 } from "@/lib/paper-lab/jobs/session-runner";
 
 export const PAPER_LAB_DAILY_JOB_NAME = "paper-lab-daily";
@@ -122,9 +123,14 @@ export async function completeSession(
 }
 
 /**
- * Records that the session will not be processed. A row left STARTED by a dead
- * run is closed the same way: what that run wrote stays, and `reason` says the
- * session was abandoned part-way.
+ * Records that the session will not be processed.
+ *
+ * A session another run is working on (STARTED, not yet stale) is NOT skipped:
+ * the answer is "busy" and the caller stops. Only a row abandoned by a dead run
+ * (STARTED for 15 minutes or more) is closed as SKIPPED, by an update that is
+ * conditional on the startedAt just read, so a run that took the session over
+ * in the meantime keeps it. What the dead run wrote stays, and `reason` says
+ * the session was abandoned part-way.
  */
 export async function skipSession(
   prisma: PrismaClient,
@@ -132,24 +138,35 @@ export async function skipSession(
   reason: SkipReason,
   detail: string,
   now: Date
-): Promise<void> {
+): Promise<SkipResult> {
   const sessionDate = parseSessionDateUtc(session);
   const text = `${reason}: ${detail}`;
+  let created = true;
   try {
     await prisma.paperLabSessionRun.create({
       data: { sessionDate, status: "SKIPPED", reason: text, startedAt: now, finishedAt: now },
     });
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
-    await prisma.paperLabSessionRun.updateMany({
-      where: { sessionDate, status: "STARTED" },
+    created = false;
+  }
+
+  if (!created) {
+    const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate } });
+    if (!row) return "busy";
+    const verdict = resolveExistingClaim(row, now);
+    if (verdict !== "take_over") return verdict;
+    const closed = await prisma.paperLabSessionRun.updateMany({
+      where: { sessionDate, status: "STARTED", startedAt: row.startedAt },
       data: {
         status: "SKIPPED",
         reason: `${text} (a run had started this session and did not finish it)`,
         finishedAt: now,
       },
     });
+    if (closed.count === 0) return "busy";
   }
+
   await prisma.systemLog.create({
     data: {
       jobName: PAPER_LAB_DAILY_JOB_NAME,
@@ -158,6 +175,7 @@ export async function skipSession(
       contextJson: { skippedSession: session, reason, detail },
     },
   });
+  return "skipped";
 }
 
 /**
