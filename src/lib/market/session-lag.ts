@@ -39,13 +39,27 @@ export type SessionLagDto = {
   lagSessions: number | null;
   /**
    * ok = 0 behind · late = 1–2 behind · stalled = 3 or more · unknown = no data.
-   * Exchange holidays not passed in `holidays` count as missing sessions.
+   * A closure the calendar does not know counts as missing sessions (see `holidaysKnown`).
    */
   level: SessionLagLevel;
   /** Which series is behind, for the message: "both" when equally behind. */
   behind: "benchmark" | "equity" | "both" | null;
   /** Vietnamese sentence for display; null when level is "ok". */
   message: string | null;
+  /**
+   * True when a holiday calendar was supplied and covers every day between the
+   * stored data and `expectedSession`. False = weekdays only: a closure then
+   * counts as missing sessions, and `message` says so.
+   */
+  holidaysKnown: boolean;
+};
+
+/** A holiday list with the range of days it is known for. */
+export type SessionCalendar = {
+  holidays: ReadonlySet<string>;
+  /** First and last day the list covers (`YYYY-MM-DD`). */
+  from: string;
+  to: string;
 };
 
 function isTradingDay(day: Date, holidays: ReadonlySet<string>): boolean {
@@ -92,15 +106,23 @@ export function buildSessionLag(params: {
   benchmarkSession: string | null;
   equitySession: string | null;
   now: Date;
-  /** Exchange holidays (`YYYY-MM-DD`). None are known to the app today. */
-  holidays?: ReadonlySet<string>;
+  /** Exchange holidays with their covered range. Omitted = weekdays only. */
+  calendar?: SessionCalendar;
 }): SessionLagDto {
-  const holidays = params.holidays ?? new Set<string>();
+  const holidays = params.calendar?.holidays ?? new Set<string>();
   const expectedSession = expectedLatestSession(params.now, holidays);
   const lagOf = (s: string | null) => (s ? tradingDaysBetween(s, expectedSession, holidays) : null);
   const benchmarkLagSessions = lagOf(params.benchmarkSession);
   const equityLagSessions = lagOf(params.equitySession);
+  // Known only if the list covers the whole stretch being counted.
+  const earliest = [params.benchmarkSession, params.equitySession, expectedSession]
+    .filter((d): d is string => d != null)
+    .sort()[0]!;
+  const cal = params.calendar;
+  const holidaysKnown =
+    cal != null && earliest >= cal.from && earliest <= cal.to && expectedSession >= cal.from && expectedSession <= cal.to;
   const base = {
+    holidaysKnown,
     expectedSession,
     benchmarkSession: params.benchmarkSession,
     equitySession: params.equitySession,
@@ -133,6 +155,7 @@ export function buildSessionLag(params: {
     lagSessions === 0
       ? `${who} chưa có dữ liệu.`
       : `${who} dừng ở phiên ${latest ? fmtDayVi(latest) : "không xác định"}, chậm ${lagSessions} phiên so với ` +
-        `phiên ${fmtDayVi(expectedSession)} lẽ ra đã nhập xong. Nếu sàn nghỉ lễ thì bỏ qua.`;
+        `phiên ${fmtDayVi(expectedSession)} lẽ ra đã nhập xong.` +
+        (holidaysKnown ? "" : " Nếu sàn nghỉ lễ thì bỏ qua.");
   return { ...base, lagSessions, level, behind, message };
 }

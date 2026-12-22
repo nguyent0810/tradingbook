@@ -8,6 +8,11 @@ import {
 import { isBenchmarkStaleVsEquity } from "@/lib/market/market-data-freshness-report";
 import type { ScanSessionCoverage } from "@/lib/scanner/scan-session-coverage";
 import { buildSessionLag, type SessionLagDto } from "@/lib/market/session-lag";
+import {
+  VN_MARKET_HOLIDAYS,
+  VN_MARKET_HOLIDAYS_FROM,
+  VN_MARKET_HOLIDAYS_TO,
+} from "@/lib/market/vn-market-holidays";
 
 export type MarketFreshnessStaleSeverity = "info" | "warning" | "error";
 
@@ -208,7 +213,16 @@ export function buildMarketFreshnessDto(params: {
   // A failed snapshot read gives null dates; that is a load error, not "no data".
   const sessionLag =
     params.now && !params.snapshot.error
-      ? buildSessionLag({ benchmarkSession: benchmarkDate, equitySession: equityMaxDate, now: params.now })
+      ? buildSessionLag({
+          benchmarkSession: benchmarkDate,
+          equitySession: equityMaxDate,
+          now: params.now,
+          calendar: {
+            holidays: VN_MARKET_HOLIDAYS,
+            from: VN_MARKET_HOLIDAYS_FROM,
+            to: VN_MARKET_HOLIDAYS_TO,
+          },
+        })
       : null;
 
   return {
