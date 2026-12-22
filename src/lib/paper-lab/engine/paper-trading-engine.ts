@@ -411,7 +411,9 @@ async function rejectOrder(
 export async function markPositionsAndDetectExits(
   prisma: PrismaClient,
   sessionDate: Date,
-  marks: Map<string, { low: number; high: number; close: number }>
+  marks: Map<string, { low: number; high: number; close: number }>,
+  /** Receives one line per exit that was due and could not be written. */
+  issues?: string[]
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
   const open = await prisma.paperPosition.findMany({
@@ -496,13 +498,8 @@ export async function markPositionsAndDetectExits(
       continue;
     }
 
-    const notional = computeNotionalVnd(exitKVnd, pos.quantity);
-    const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
-    const realized = Math.round(
-      (exitKVnd - pos.avgEntryKvnd) * 1000 * pos.quantity - fees
-    );
-
     const reason: PaperExitReason = exitReason;
+    const exitPrice = exitKVnd;
 
     // One exit is one unit of work: close the position, record the order,
     // credit the cash and write the trade together or not at all.
@@ -516,8 +513,14 @@ export async function markPositionsAndDetectExits(
     // below are all computed from that quantity. Without the quantity in the
     // claim, an agent's REDUCE landing in between would leave this exit selling,
     // and being paid for, shares that were already sold. A position that changed
-    // is left for the next pass, which reads it afresh.
-    const closed = await prisma
+    // is read again and sold once more as it then stands (see below).
+    const sell = (holding: { quantity: number; avgEntryKvnd: number }): Promise<boolean> => {
+      const notional = computeNotionalVnd(exitPrice, holding.quantity);
+      const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
+      const realized = Math.round(
+        (exitPrice - holding.avgEntryKvnd) * 1000 * holding.quantity - fees
+      );
+      return prisma
       .$transaction(async (tx) => {
       // Portfolio row first, position row second (see PositionChanged).
       await tx.paperPortfolio.update({
@@ -526,7 +529,7 @@ export async function markPositionsAndDetectExits(
       });
 
       const claimed = await tx.paperPosition.updateMany({
-        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] }, quantity: pos.quantity },
+        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] }, quantity: holding.quantity },
         data: {
           status: "CLOSED",
           closedAt: sessionDate,
@@ -544,8 +547,8 @@ export async function markPositionsAndDetectExits(
           portfolioId: pos.portfolioId,
           symbol: pos.symbol,
           side: "SELL",
-          quantity: pos.quantity,
-          priceKvnd: exitKVnd,
+          quantity: holding.quantity,
+          priceKvnd: exitPrice,
           status: "FILLED",
           sessionDate,
           filledAt: new Date(),
@@ -557,11 +560,11 @@ export async function markPositionsAndDetectExits(
         data: {
           positionId: pos.id,
           exitReason: reason,
-          quantity: pos.quantity,
-          entryKvnd: pos.avgEntryKvnd,
-          exitKvnd: exitKVnd,
+          quantity: holding.quantity,
+          entryKvnd: holding.avgEntryKvnd,
+          exitKvnd: exitPrice,
           realizedPnlVnd: BigInt(realized),
-          rMultiple: computeRMultipleLong(pos.avgEntryKvnd, exitKVnd, pos.stopLossKvnd),
+          rMultiple: computeRMultipleLong(holding.avgEntryKvnd, exitPrice, pos.stopLossKvnd),
           holdingDays: calendarDaysBetween(pos.openedAt, sessionDate),
           closedSessionDate: sessionDate,
         },
@@ -570,6 +573,29 @@ export async function markPositionsAndDetectExits(
       return true;
       })
       .catch(positionChangedAs(false));
+    };
+
+    // The stop or target was hit on this bar whatever the size of the holding.
+    // If the holding changed between the read and the sale (an agent's REDUCE or
+    // ADD), what is left is read again and sold, once. Leaving it for "the next
+    // pass" meant the rest of the position missed this session's stop while the
+    // session was still recorded as completed.
+    let closed = await sell({ quantity: pos.quantity, avgEntryKvnd: pos.avgEntryKvnd });
+    if (!closed) {
+      const current = await prisma.paperPosition.findFirst({
+        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] } },
+        select: { quantity: true, avgEntryKvnd: true },
+      });
+      // Null: someone else closed it in the meantime. Nothing is owed.
+      if (current) {
+        closed = await sell(current);
+        if (!closed) {
+          issues?.push(
+            `${pos.portfolio.agent.slug}: ${reason} exit of ${pos.symbol} not written, the position changed twice while it was being sold`
+          );
+        }
+      }
+    }
 
     if (closed) closedCount += 1;
   }

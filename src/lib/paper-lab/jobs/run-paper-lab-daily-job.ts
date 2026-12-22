@@ -219,7 +219,8 @@ export async function processPaperLabSession(
     }
   }
 
-  const exitsClosed = await markPositionsAndDetectExits(prisma, sessionDate, barMarks);
+  // An exit that was due and could not be written is an error of the session.
+  const exitsClosed = await markPositionsAndDetectExits(prisma, sessionDate, barMarks, errors);
   await snapshotAllPortfolios(prisma, sessionDate, closeMarks);
 
   const metricsList = [];
