@@ -110,6 +110,33 @@ export async function executeValidatedDecision(
   return { orderId: null, positionId: null, rejected: true, reason: "Unsupported action" };
 }
 
+/**
+ * Thrown inside a sale's transaction when the position is no longer what was
+ * read (closed, or its quantity changed). Throwing rolls the transaction back,
+ * cash credit included.
+ *
+ * Why the credit comes before the claim: every fill writes two rows, the
+ * portfolio's and the position's. A buy takes the portfolio first (its cash
+ * debit). If a sale took the position first, a buy that adds to a position and
+ * a sale of that same position, running at once, could each hold the row the
+ * other needs and deadlock. So every fill takes the portfolio row first and
+ * the position row second. The credit is an increment: it never writes a
+ * balance read earlier.
+ */
+class PositionChanged extends Error {
+  constructor() {
+    super("Position changed before the sale was recorded");
+    this.name = "PositionChanged";
+  }
+}
+
+function positionChangedAs<T>(value: T) {
+  return (error: unknown): T => {
+    if (error instanceof PositionChanged) return value;
+    throw error;
+  };
+}
+
 async function openOrAddPosition(
   prisma: PrismaClient,
   params: ExecuteDecisionParams
@@ -284,7 +311,15 @@ async function closeOrReducePosition(
   // the position change land together or not at all. The position is claimed
   // first, against the quantity read above, so a second writer that got there
   // first leaves this one with nothing to do rather than a second credit.
-  const orderId = await prisma.$transaction(async (tx) => {
+  const orderId = await prisma
+    .$transaction(async (tx) => {
+    // Portfolio row first, position row second: the order every fill takes its
+    // locks in (see PositionChanged).
+    await tx.paperPortfolio.update({
+      where: { id: portfolioId },
+      data: { cashVnd: { increment: BigInt(notional - fees) } },
+    });
+
     const claimed = await tx.paperPosition.updateMany({
       where: {
         id: position.id,
@@ -301,7 +336,7 @@ async function closeOrReducePosition(
               ...(decision.action === "REDUCE" ? { partialsCount: { increment: 1 } } : {}),
             },
     });
-    if (claimed.count === 0) return null;
+    if (claimed.count === 0) throw new PositionChanged();
 
     const order = await tx.paperOrder.create({
       data: {
@@ -316,13 +351,6 @@ async function closeOrReducePosition(
         filledAt: new Date(),
         feesVnd: BigInt(fees),
       },
-    });
-
-    // Increment, never "balance I read earlier + proceeds": a stale read would
-    // overwrite whatever another exit credited in the meantime.
-    await tx.paperPortfolio.update({
-      where: { id: portfolioId },
-      data: { cashVnd: { increment: BigInt(notional - fees) } },
     });
 
     await tx.paperTrade.create({
@@ -345,7 +373,8 @@ async function closeOrReducePosition(
     });
 
     return order.id;
-  });
+    })
+    .catch(positionChangedAs(null));
 
   if (orderId == null) {
     return rejectOrder(prisma, params, "Position changed before the sale was recorded");
@@ -488,7 +517,14 @@ export async function markPositionsAndDetectExits(
     // claim, an agent's REDUCE landing in between would leave this exit selling,
     // and being paid for, shares that were already sold. A position that changed
     // is left for the next pass, which reads it afresh.
-    const closed = await prisma.$transaction(async (tx) => {
+    const closed = await prisma
+      .$transaction(async (tx) => {
+      // Portfolio row first, position row second (see PositionChanged).
+      await tx.paperPortfolio.update({
+        where: { id: pos.portfolioId },
+        data: { cashVnd: { increment: BigInt(notional - fees) } },
+      });
+
       const claimed = await tx.paperPosition.updateMany({
         where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] }, quantity: pos.quantity },
         data: {
@@ -501,7 +537,7 @@ export async function markPositionsAndDetectExits(
           ...(trail ?? {}),
         },
       });
-      if (claimed.count === 0) return false;
+      if (claimed.count === 0) throw new PositionChanged();
 
       await tx.paperOrder.create({
         data: {
@@ -515,11 +551,6 @@ export async function markPositionsAndDetectExits(
           filledAt: new Date(),
           feesVnd: BigInt(fees),
         },
-      });
-
-      await tx.paperPortfolio.update({
-        where: { id: pos.portfolioId },
-        data: { cashVnd: { increment: BigInt(notional - fees) } },
       });
 
       await tx.paperTrade.create({
@@ -537,7 +568,8 @@ export async function markPositionsAndDetectExits(
       });
 
       return true;
-    });
+      })
+      .catch(positionChangedAs(false));
 
     if (closed) closedCount += 1;
   }
