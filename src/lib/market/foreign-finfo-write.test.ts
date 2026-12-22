@@ -74,4 +74,23 @@ describe("writeFinfoImport", () => {
     expect(result).toMatchObject({ created: 1, updated: 1 });
     expect(state.rows.find((r) => r.symbolId === "id-AAA")).toMatchObject({ buyVolume: 100 });
   });
+
+  it("never changes a row the VCI price board stored", async () => {
+    const { prisma, state } = makeFakeForeignDb([
+      stored("AAA", "PRICE_BOARD_EOD_SNAPSHOT", 1),
+      stored("BBB", "VNDIRECT_FINFO_EOD", 2),
+    ]);
+    const result = await writeFinfoImport(
+      prisma,
+      plan([planRow("AAA", 100), planRow("BBB", 200), planRow("CCC", 300)])
+    );
+    expect(result).toEqual({ created: 1, updated: 1, keptFromOtherFeed: ["AAA"] });
+    // The VCI row keeps its figures, its source and its capture method.
+    expect(state.rows.find((r) => r.symbolId === "id-AAA")).toMatchObject({
+      buyVolume: 1,
+      source: "vnstock:VCI",
+      captureMethod: "PRICE_BOARD_EOD_SNAPSHOT",
+    });
+    expect(state.rows.find((r) => r.symbolId === "id-BBB")).toMatchObject({ buyVolume: 200 });
+  });
 });

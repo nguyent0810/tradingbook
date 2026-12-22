@@ -76,6 +76,8 @@ async function main(): Promise<number> {
         symbolsWanted: wanted.length,
         rowsCreated: written.created,
         rowsUpdated: written.updated,
+        // Rows of another feed (the VCI price board) are never overwritten.
+        keptFromOtherFeed: written.keptFromOtherFeed,
         qualityCounts: plan.qualityCounts,
         activeHoseInstruments: plan.activeHoseInstruments,
         missingFromSource: plan.missingFromSource,
