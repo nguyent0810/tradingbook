@@ -13,7 +13,6 @@ import {
 import { GAP, fmtNum, fmtPct, fmtPctSigned, fmtVndCompactSigned, valueToneVar } from "@/lib/format/vn";
 import type {
   F4ClosedRow,
-  F4OpenRow,
   F4ViewModel,
 } from "@/lib/trades/terminal/f4-view-model";
 import { symbolHref } from "@/lib/terminal/nav";
@@ -58,14 +57,6 @@ function side(direction: string): string {
 
 function fmtR(r: number | null): string {
   return r == null ? GAP : `${r >= 0 ? "+" : ""}${fmtNum(r, 2)}R`;
-}
-
-/** Khoảng cách từ giá hiện tại tới cắt lỗ, theo chiều lệnh; dương = còn đệm. */
-function stopDistancePct(row: F4OpenRow): number | null {
-  if (row.markPrice == null || row.stopLoss == null || row.markPrice <= 0) return null;
-  const long = row.direction === "MUA";
-  const gap = long ? row.markPrice - row.stopLoss : row.stopLoss - row.markPrice;
-  return (gap / row.markPrice) * 100;
 }
 
 function Chevron() {
@@ -216,7 +207,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
                   </thead>
                   <tbody>
                     {model.openRows.map((row) => {
-                      const dist = stopDistancePct(row);
+                      const dist = row.stopDistancePct;
                       const note = row.staleReason ?? row.alert;
                       return (
                         <tr key={row.id}>
@@ -234,7 +225,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
                           <td className="lt-wtable__num lt-num">{fmtNum(row.quantity, 0)}</td>
                           <td className="lt-wtable__num lt-num">{fmtNum(row.entryPrice, 2)}</td>
                           <td className="lt-wtable__num lt-num" style={{ fontWeight: 600 }}>
-                            {fmtNum(row.markPrice, 2)}
+                            {fmtNum(row.markPriceInTradeUnit, 2)}
                           </td>
                           <td className="lt-wtable__num lt-num">{fmtNum(row.stopLoss, 2)}</td>
                           <td className="lt-wtable__num lt-num">{dist == null ? GAP : fmtPct(dist, 1)}</td>
@@ -255,7 +246,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
                 </table>
                 <ul className="lt-list lt-watch-list">
                   {model.openRows.map((row) => {
-                    const dist = stopDistancePct(row);
+                    const dist = row.stopDistancePct;
                     return (
                       <li key={row.id} className="lt-item">
                         <button
@@ -270,7 +261,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
                           <span className="lt-item__main">
                             {side(row.direction)} {fmtNum(row.quantity, 0)} cp · giá{" "}
                             <span className="lt-num" style={{ fontWeight: 600 }}>
-                              {fmtNum(row.markPrice, 2)}
+                              {fmtNum(row.markPriceInTradeUnit, 2)}
                             </span>
                             {" · "}
                             {dist == null ? "chưa có cắt lỗ" : `cách cắt lỗ ${fmtPct(dist, 1)}`}
@@ -422,12 +413,12 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
             <KeyValues
               rows={[
                 { k: "Giá vào", v: fmtNum(position.entryPrice, 2) },
-                { k: "Giá hiện tại", v: fmtNum(position.markPrice, 2) },
+                { k: "Giá hiện tại", v: fmtNum(position.markPriceInTradeUnit, 2) },
                 { k: "Cắt lỗ", v: fmtNum(position.stopLoss, 2) },
                 {
                   k: "Khoảng cách tới cắt lỗ",
                   v: (() => {
-                    const d = stopDistancePct(position);
+                    const d = position.stopDistancePct;
                     return d == null ? GAP : fmtPct(d, 1);
                   })(),
                 },
