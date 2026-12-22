@@ -79,6 +79,47 @@ export function rawRangeHighLow(
   return { high: hi, low: lo };
 }
 
+/** How many sessions of history a bundle is built from. */
+export const BUNDLE_BAR_WINDOW = 200;
+
+/**
+ * The symbol and VNINDEX history a bundle is built from: the
+ * `BUNDLE_BAR_WINDOW` sessions ending at `sessionDate`, oldest first.
+ *
+ * The window is taken from the newest end (`date desc` + `take`) and then put
+ * back in ascending order. Asking for `date asc` + `take` returns the OLDEST
+ * 200 bars instead, so every symbol with a longer history was evaluated on bars
+ * from the start of its listing, with its "session" bar years out of date.
+ */
+export async function loadBundleBars(
+  prisma: PrismaClient,
+  symbol: string,
+  sessionDate: Date
+) {
+  const stock = await prisma.stockSymbol.findUnique({
+    where: { symbol },
+    include: {
+      bars: {
+        where: { date: { lte: sessionDate } },
+        orderBy: { date: "desc" },
+        take: BUNDLE_BAR_WINDOW,
+      },
+    },
+  });
+  if (!stock || stock.bars.length === 0) return null;
+
+  const indexBarsDesc = await prisma.indexDailyBar.findMany({
+    where: { symbol: "VNINDEX", date: { lte: sessionDate } },
+    orderBy: { date: "desc" },
+    take: BUNDLE_BAR_WINDOW,
+  });
+
+  return {
+    stock: { ...stock, bars: [...stock.bars].reverse() },
+    indexBars: indexBarsDesc.reverse(),
+  };
+}
+
 export async function buildMarketContextBundle(
   prisma: PrismaClient,
   params: {
@@ -88,24 +129,9 @@ export async function buildMarketContextBundle(
     marks?: Map<string, number>;
   }
 ): Promise<MarketContextBundle | null> {
-  const stock = await prisma.stockSymbol.findUnique({
-    where: { symbol: params.symbol },
-    include: {
-      bars: {
-        where: { date: { lte: params.sessionDate } },
-        orderBy: { date: "asc" },
-        take: 200,
-      },
-    },
-  });
-
-  if (!stock || stock.bars.length === 0) return null;
-
-  const indexBars = await prisma.indexDailyBar.findMany({
-    where: { symbol: "VNINDEX", date: { lte: params.sessionDate } },
-    orderBy: { date: "asc" },
-    take: 200,
-  });
+  const loaded = await loadBundleBars(prisma, params.symbol, params.sessionDate);
+  if (!loaded) return null;
+  const { stock, indexBars } = loaded;
 
   const indexGate2 = indexBars.map((b) => ({
     date: b.date,
