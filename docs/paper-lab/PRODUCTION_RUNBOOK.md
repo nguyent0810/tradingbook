@@ -213,6 +213,16 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   each run. A session the paper job catches up a day late gets its paper
   decisions and snapshots, but no arena battles, calibration or evolution rows
   of its own.
+- **Agent setup memory is not dated.** `agent_setup_memory` holds one row per
+  agent and setup, rewritten by every analytics run. An agent deciding on a
+  caught-up session S is shown the memory as it stands when the job runs, which
+  can include trades closed after S. The calibration hint is dated and is read
+  from before S. On the newest session there is no difference.
+- **Bar coverage of an older session is judged against today's universe.** The
+  check "are this session's equity bars in" counts the symbols that are in the
+  import universe now, not the ones that were in it on that session. The window
+  is 5 sessions, so the two differ only by symbols added or dropped in that
+  week.
 - **Tradability for a caught-up session** is computed from
   bars up to that session. Corporate-action adjustments made to old bars after
   the session are, as everywhere in the app, already in the bars.

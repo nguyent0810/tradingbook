@@ -330,7 +330,9 @@ export async function buildMarketContextBundle(
   const agentMemoryRecall = await loadAgentMemoryRecall(
     prisma,
     params.agentId,
-    setupSignature
+    setupSignature,
+    // Calibration from before this session only (see loadAgentMemoryRecall).
+    { before: params.sessionDate }
   );
 
   const regimeReasons: string[] = [];
