@@ -78,8 +78,20 @@ export type AdjustmentCheckPlan = {
  * nearly the whole market is checked with one request.
  *
  * Above the limit, the session with the most symbols is always read; the others
- * take turns, a different stretch each day, so none waits for ever.
+ * take turns: each working day the next stretch of the list, so that every one
+ * of them is read within ceil(others / (limit - 1)) consecutive working-day
+ * runs. The turn is counted in WORKING days (Monday to Friday), because the
+ * workflow runs on those only: counted in calendar days, a list whose cycle is
+ * a multiple of seven days leaves the stretches that fall on a weekend unread
+ * for ever.
  */
+/** Monday-to-Friday days from a fixed Monday up to the day; a weekend counts as the Monday after it. */
+export function workingDayNumber(day: string): number {
+  // 1970-01-01 was a Thursday: three days after Monday 1969-12-29.
+  const sinceMonday = Math.floor(Date.parse(`${day}T00:00:00.000Z`) / 86_400_000) + 3;
+  return Math.floor(sinceMonday / 7) * 5 + Math.min(sinceMonday % 7, 5);
+}
+
 export function planAdjustmentChecks(
   candidates: readonly AdjustmentCandidate[],
   options: { today: string; maxSessions?: number }
@@ -105,8 +117,7 @@ export function planAdjustmentChecks(
   const [largest, ...rest] = all;
   rest.sort((a, b) => a.session.localeCompare(b.session));
   const take = Math.max(0, Math.floor(max) - 1);
-  const dayNumber = Math.floor(Date.parse(`${options.today}T00:00:00.000Z`) / 86_400_000);
-  const start = rest.length === 0 ? 0 : (dayNumber * take) % rest.length;
+  const start = rest.length === 0 ? 0 : (workingDayNumber(options.today) * take) % rest.length;
   const turn = Array.from({ length: Math.min(take, rest.length) }, (_, i) => rest[(start + i) % rest.length]!);
   const chosen = new Set(turn.map((t) => t.session));
   const waiting = rest.filter((r) => !chosen.has(r.session));
@@ -220,6 +231,12 @@ export function reconcileWarnings(result: ReconcileResult): string[] {
           .map((f) => `${f.symbol} (${f.reason})`)
           .join("; ") +
         (result.failed.length > WARNING_NAMES ? ` and ${result.failed.length - WARNING_NAMES} more` : "")
+    );
+  }
+  if (result.deferred.sessions > 0) {
+    out.push(
+      `${title}${result.deferred.sessions} stored session(s) (${result.deferred.symbols} symbol(s)) were left for a later run by the daily limit; ` +
+        `they take turns and each is read within a few working days. To check everything now: ${manual.replace(" --apply", "")} (dry run)`
     );
   }
   if (result.unchecked.length > 0) {
