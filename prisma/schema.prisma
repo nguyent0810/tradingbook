@@ -1665,3 +1665,42 @@ model ApiKey {
   @@index([userId])
   @@map("api_keys")
 }
+
+/// Market breadth as measured at one session (src/lib/market/breadth-context.ts).
+/// APPEND-ONLY: scripts/record-market-breadth.ts creates a session's row once and
+/// never updates it, so the record shows what was measured that evening even if
+/// historical bars are later corrected. Descriptive only; nothing gates on it.
+model MarketBreadthDaily {
+  sessionDate          DateTime @id @map("session_date") @db.Date
+
+  tradedN              Int      @map("traded_n")
+  suppliedN            Int      @map("supplied_n")
+  /// Frozen two-axis regime label, null below the minimum universe.
+  regime               String?
+
+  indexClose           Float    @map("index_close")
+  indexMa50            Float?   @map("index_ma50")
+  indexMa200           Float?   @map("index_ma200")
+
+  aboveMa50Pct         Float?   @map("above_ma50_pct")
+  aboveMa50N           Int?     @map("above_ma50_n")
+  aboveMa200Pct        Float?   @map("above_ma200_pct")
+  aboveMa200N          Int?     @map("above_ma200_n")
+
+  yearHighs            Int?     @map("year_highs")
+  yearLows             Int?     @map("year_lows")
+  yearExtremesN        Int?     @map("year_extremes_n")
+
+  limitDownCount       Int      @map("limit_down_count")
+  limitDownRun2        Int      @map("limit_down_run2")
+  limitDownN           Int      @map("limit_down_n")
+  /// Stocks left out of the floor count because their price band is not known.
+  limitDownUnknownBand Int      @map("limit_down_unknown_band")
+
+  /// Array of RelativeWindow: { sessions, equalWeightPct, indexPct, n }.
+  relative             Json
+  engineVersion        String   @map("engine_version")
+  computedAt           DateTime @default(now()) @map("computed_at")
+
+  @@map("market_breadth_daily")
+}

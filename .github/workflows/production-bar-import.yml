@@ -257,6 +257,13 @@ jobs:
           npx tsx scripts/build-market-context.ts \
             --session-date "${{ steps.foreign_session.outputs.session_date }}"
 
+      # Append-only record of the breadth card's figures for this session
+      # (market_breadth_daily). Never blocks the scan: the table is descriptive.
+      - name: Record market breadth
+        if: env.SKIP_EQUITY != '1'
+        continue-on-error: true
+        run: npx tsx scripts/record-market-breadth.ts
+
       - name: Verify market context health
         if: env.SKIP_EQUITY != '1'
         run: |
