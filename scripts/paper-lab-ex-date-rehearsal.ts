@@ -16,6 +16,13 @@
  *   CTL  nothing happens
  * Then: the job on the ex-date, the job again (nothing to do), the next session.
  *
+ * And two sessions on which the database refuses to store decisions (a trigger
+ * on agent_decisions that this script creates and removes):
+ *   - refused once: the job fails, the agents concerned execute nothing, the
+ *     next run stores the rest, executes and closes the session out;
+ *   - refused every time: the session is completed on the third such run, and
+ *     its summary says what was left out.
+ *
  * Exit code 0 when every check holds, 1 otherwise.
  */
 import { prisma } from "../src/lib/prisma";
@@ -51,9 +58,11 @@ function sessions(last: string, count: number): string[] {
 }
 
 const ALL = sessions("2026-12-22", 212);
-const D0 = ALL.at(-3)!; // positions are opened here
-const D1 = ALL.at(-2)!; // the ex-date
-const D2 = ALL.at(-1)!;
+const D0 = ALL.at(-5)!; // positions are opened here
+const D1 = ALL.at(-4)!; // the ex-date
+const D2 = ALL.at(-3)!;
+const D3 = ALL.at(-2)!; // decisions refused once
+const D4 = ALL.at(-1)!; // decisions refused every time
 
 /** Deterministic noise in [-1, 1). */
 function noise(seed: number): number {
@@ -170,7 +179,13 @@ async function main() {
   check(exdD1.low < opened.EXD!.stop && refD1.low < opened.REF!.stop, "the set-up is a real trap: without a rescale both stops are under water on the ex-date");
 
   // ── Run 1: the ex-date ──────────────────────────────────────────────────
-  const now = () => new Date(`${D2}T12:00:00.000Z`);
+  // A run takes over a session another run left STARTED only after 15 minutes:
+  // the clock is moved on by hand between the runs of one session.
+  let clock = new Date(`${D4}T12:00:00.000Z`).getTime();
+  const now = () => new Date(clock);
+  const laterRun = () => {
+    clock += 20 * 60 * 1000;
+  };
   let t = Date.now();
   const run1 = await runPaperLabDailyJob(prisma, { now });
   console.log(`[rehearsal] run 1: ${Date.now() - t} ms, ok=${run1.ok}${run1.ok ? "" : ` error=${run1.error}`}`);
@@ -193,8 +208,14 @@ async function main() {
   const exd = applied.find((a) => a.symbol === "EXD");
   const ref = applied.find((a) => a.symbol === "REF");
   check(applied.length === 2, "two positions were rescaled, and CTL was not", applied);
-  check(!!exd && exd.source === "adjusted_prices" && Math.abs(exd.factor - 0.8) < 0.002 && exd.quantityBefore === 1000 && exd.quantityAfter === 1250,
-    "EXD: factor 0.8 from the stored adjusted prices, 1,000 shares become 1,250", exd);
+  // Stored prices have two decimals, so the factor read from them is 0.8 to
+  // three or four digits: the share count can be one short of 1,250, the rest
+  // being paid as a fraction.
+  check(
+    !!exd && exd.source === "adjusted_prices" && Math.abs(exd.factor - 0.8) < 0.002 && exd.quantityBefore === 1000 &&
+      exd.quantityAfter === Math.floor(1000 / exd.factor + 1e-6) && exd.quantityAfter >= 1249 &&
+      (exd.quantityAfter === 1250 || exd.cashVnd > 0),
+    "EXD: factor 0.8 from the stored adjusted prices: the whole shares of 1,000 / factor, the fraction in cash", exd);
   // The reference price is a rounded price, so this factor is 0.5 to three or
   // four digits, not exactly: the share count can be one short of 2,000, and the
   // rest is paid as a fraction.
@@ -260,6 +281,102 @@ async function main() {
     { applied: summary3.freeUniverse?.corporateActionsApplied, notAdjusted: summary3.freeUniverse?.positionsNotAdjusted, errors: summary3.errors });
   const after = await prisma.paperPosition.findMany({ where: { portfolioId, symbol: { in: ["EXD", "REF"] } } });
   check(after.every((p) => iso(p.corporateActionSession ?? d("2000-01-01")) === D1), "both positions still carry the ex-date as their price basis");
+
+  // ── Decisions the database refuses ──────────────────────────────────────
+  // After the session's first decision, every further insert is refused for as
+  // long as the session is listed in rehearsal_fault.
+  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS rehearsal_fault (on_session date PRIMARY KEY)`);
+  await prisma.$executeRawUnsafe(`TRUNCATE rehearsal_fault`);
+  await prisma.$executeRawUnsafe(`
+    CREATE OR REPLACE FUNCTION rehearsal_refuse_decision() RETURNS trigger AS $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM rehearsal_fault f WHERE f.on_session = NEW.session_date)
+         AND (SELECT count(*) FROM agent_decisions d WHERE d.session_date = NEW.session_date) >= 1 THEN
+        RAISE EXCEPTION 'rehearsal: this decision is refused';
+      END IF;
+      RETURN NEW;
+    END $$ LANGUAGE plpgsql`);
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS rehearsal_refuse_decision ON agent_decisions`);
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER rehearsal_refuse_decision BEFORE INSERT ON agent_decisions FOR EACH ROW EXECUTE FUNCTION rehearsal_refuse_decision()`
+  );
+  const portfolios = await prisma.paperPortfolio.count();
+  const addSession = async (day: string) => {
+    await prisma.marketDailyBar.createMany({ data: only(day) });
+    await prisma.indexDailyBar.createMany({ data: indexRows.filter((r) => iso(r.date) === day) });
+  };
+  type Waiting = { decisionWriteFailures?: number; decisionsNotWritten?: string[] };
+  const ordersOf = (day: string) =>
+    prisma.paperOrder.findMany({
+      where: { sessionDate: d(day), decisionId: { not: null } },
+      select: { symbol: true, portfolio: { select: { agent: { select: { slug: true } } } } },
+    });
+
+  // Refused once.
+  await addSession(D3);
+  await prisma.$executeRawUnsafe(`INSERT INTO rehearsal_fault VALUES ('${D3}')`);
+  const run4 = await runPaperLabDailyJob(prisma, { now });
+  const ledger4 = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate: d(D3) } });
+  const waiting4 = (ledger4?.summaryJson ?? {}) as Waiting;
+  console.log(`[rehearsal] ${D3}, decisions refused: ok=${run4.ok}${run4.ok ? "" : ` error=${run4.error.slice(0, 220)}`}`);
+  check(!run4.ok && /could not be stored/.test(run4.ok ? "" : run4.error), `${D3}: with decisions refused the job fails and says why`, run4.ok ? "ok" : run4.error);
+  check(ledger4?.status === "STARTED" && waiting4.decisionWriteFailures === 1 && (waiting4.decisionsNotWritten ?? []).length > 0,
+    "the session stays STARTED, with the count of such failures (1) and the decisions concerned on its row",
+    { status: ledger4?.status, waiting4 });
+  const waitingAgents = new Set((waiting4.decisionsNotWritten ?? []).map((n) => n.split(":")[0]!));
+  const early = await ordersOf(D3);
+  check(early.every((o) => !waitingAgents.has(o.portfolio.agent.slug)),
+    "no agent with a decision missing has executed anything",
+    early.filter((o) => waitingAgents.has(o.portfolio.agent.slug)));
+  check((await prisma.portfolioSnapshot.count({ where: { sessionDate: d(D3) } })) === 0, "and the session was not closed out (no snapshot)");
+  const storedEarly = await prisma.agentDecision.count({ where: { sessionDate: d(D3) } });
+
+  await prisma.$executeRawUnsafe(`TRUNCATE rehearsal_fault`);
+  laterRun();
+  const run5 = await runPaperLabDailyJob(prisma, { now });
+  const ledger5 = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate: d(D3) } });
+  const summary5 = (ledger5?.summaryJson ?? {}) as typeof summary & { decisionWriteFailures?: number };
+  const storedLate = await prisma.agentDecision.count({ where: { sessionDate: d(D3) } });
+  const late = await ordersOf(D3);
+  console.log(`[rehearsal] ${D3}, resumed: ok=${run5.ok}; decisions ${storedEarly} -> ${storedLate}; orders ${early.length} -> ${late.length}`);
+  check(run5.ok && ledger5?.status === "COMPLETED", "the next run resumes the session and completes it", { ok: run5.ok, status: ledger5?.status });
+  check(storedLate > storedEarly && (summary5.decisionsNotWritten ?? []).length === 0 && summary5.decisionWriteFailures === 1,
+    "the missing decisions are stored now; the summary keeps the count of failures (1) and lists nothing as not written",
+    { storedEarly, storedLate, notWritten: summary5.decisionsNotWritten, failures: summary5.decisionWriteFailures });
+  check([...waitingAgents].some((slug) => late.some((o) => o.portfolio.agent.slug === slug)),
+    "and the agents that had waited have executed", { waiting: [...waitingAgents], executed: [...new Set(late.map((o) => o.portfolio.agent.slug))] });
+  check((await prisma.portfolioSnapshot.count({ where: { sessionDate: d(D3) } })) === portfolios, "the session was closed out once (one snapshot per portfolio)");
+  check(!(summary5.errors ?? []).some((e) => e.startsWith("GAVE UP")), "nothing was given up", summary5.errors);
+
+  // Refused every time.
+  await addSession(D4);
+  await prisma.$executeRawUnsafe(`INSERT INTO rehearsal_fault VALUES ('${D4}')`);
+  const tries: { ok: boolean; failures: number | undefined; status: string | undefined }[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    if (i > 0) laterRun();
+    const run = await runPaperLabDailyJob(prisma, { now });
+    const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate: d(D4) } });
+    tries.push({ ok: run.ok, failures: ((row?.summaryJson ?? {}) as Waiting).decisionWriteFailures, status: row?.status });
+  }
+  console.log(`[rehearsal] ${D4}, decisions refused every time: ${JSON.stringify(tries)}`);
+  check(
+    JSON.stringify(tries) ===
+      JSON.stringify([
+        { ok: false, failures: 1, status: "STARTED" },
+        { ok: false, failures: 2, status: "STARTED" },
+        { ok: true, failures: 3, status: "COMPLETED" },
+      ]),
+    `${D4}: two runs fail and wait, the third completes the session`, tries);
+  const ledger6 = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate: d(D4) } });
+  const summary6 = (ledger6?.summaryJson ?? {}) as typeof summary;
+  check((summary6.decisionsNotWritten ?? []).length > 0 && (summary6.errors ?? []).some((e) => e.startsWith("GAVE UP")),
+    "its summary lists the decisions it was completed without, and has a line starting GAVE UP",
+    { notWritten: summary6.decisionsNotWritten, errors: summary6.errors });
+  check((await prisma.portfolioSnapshot.count({ where: { sessionDate: d(D4) } })) === portfolios, "and it was closed out (one snapshot per portfolio)");
+
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS rehearsal_refuse_decision ON agent_decisions`);
+  await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS rehearsal_refuse_decision()`);
+  await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS rehearsal_fault`);
 
   const failed = checks.filter((c) => !c.ok);
   console.log(`\n${checks.length - failed.length} of ${checks.length} checks hold`);

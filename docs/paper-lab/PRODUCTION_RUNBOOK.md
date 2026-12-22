@@ -215,9 +215,17 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
 - **A decision that could not be stored fails the session** instead of being
   dropped: an `error` row "Paper lab session … failed and will be resumed: N
   decision(s) could not be stored …" is logged, the session stays `STARTED`
-  and later sessions wait. The next run resumes it. On the third attempt it is
-  completed without those decisions (`decisionsNotWritten` in its summary).
-  If that happens, read `agent_errors` for the cause.
+  and later sessions wait. The agents concerned execute nothing until their
+  decisions are all stored. The next run resumes it. On the third such failure
+  (`decisionWriteFailures`, counted apart from `attempts`) it is completed
+  without those decisions: `decisionsNotWritten` in its summary and a line
+  starting `GAVE UP:` in its `errors`. If that happens, read `agent_errors`
+  for the cause.
+- **A `STARTED` session that has decisions or orders is never skipped**, however
+  far behind. If the job answers "… was begun and not finished, and … dated
+  after …: a person has to look", something is recorded for a later day while
+  that session is unfinished; the job will not move until that is resolved by
+  hand.
 - **A held symbol with no bar on the session is not checked** that session. It
   is named in `heldWithoutBar` of the session's summary.
 - **Data more than 7 days old still stops the job on Vercel** before any
