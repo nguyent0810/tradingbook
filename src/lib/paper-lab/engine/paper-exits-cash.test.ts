@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PrismaClient } from "@/generated/prisma/client";
 import {
   executeValidatedDecision,
   markPositionsAndDetectExits,
@@ -7,145 +6,12 @@ import {
 import { PAPER_DEFAULT_FEE_BPS } from "@/lib/paper-lab/constants";
 import { simulateFeeVnd } from "@/lib/paper-lab/engine/order-validator";
 import { computeNotionalVnd } from "@/lib/paper-lab/engine/units";
-
-type Row = Record<string, unknown>;
-
-type FakeState = {
-  portfolios: Map<string, { id: string; cashVnd: bigint; agent: { slug: string } }>;
-  positions: Row[];
-  orders: Row[];
-  trades: Row[];
-  decisions: Map<string, Row>;
-};
-
-function matches(row: Row, where: Row): boolean {
-  return Object.entries(where).every(([key, cond]) => {
-    if (cond && typeof cond === "object" && "in" in (cond as Row)) {
-      return ((cond as { in: unknown[] }).in).includes(row[key]);
-    }
-    return row[key] === cond;
-  });
-}
-
-function applyData(row: Row, data: Row): void {
-  for (const [key, value] of Object.entries(data)) {
-    if (value && typeof value === "object" && "increment" in (value as Row)) {
-      const inc = (value as { increment: number | bigint }).increment;
-      row[key] =
-        typeof inc === "bigint" ? (row[key] as bigint) + inc : (row[key] as number) + inc;
-    } else {
-      row[key] = value;
-    }
-  }
-}
-
-/**
- * A small in-memory stand-in for the tables an exit touches. `failOn` makes one
- * write throw, and `$transaction` then restores every table to what it held
- * before the callback, the way the database would.
- */
-function makeFakePrisma(state: FakeState, failOn?: "paperTrade.create") {
-  let seq = 0;
-  const client = {
-    paperPosition: {
-      findMany: async ({ where }: { where: Row }) =>
-        state.positions
-          .filter((p) => matches(p, where))
-          .map((p) => ({
-            ...p,
-            // Snapshot, as a real query returns: later writes do not reach it.
-            portfolio: { ...state.portfolios.get(p.portfolioId as string)! },
-          })),
-      findFirst: async ({ where }: { where: Row }) => {
-        const found = state.positions.find((p) => matches(p, where));
-        return found ? { ...found } : null;
-      },
-      update: async ({ where, data }: { where: Row; data: Row }) => {
-        const row = state.positions.find((p) => matches(p, where))!;
-        applyData(row, data);
-        return { ...row };
-      },
-      updateMany: async ({ where, data }: { where: Row; data: Row }) => {
-        const rows = state.positions.filter((p) => matches(p, where));
-        for (const row of rows) applyData(row, data);
-        return { count: rows.length };
-      },
-    },
-    paperOrder: {
-      findFirst: async ({ where }: { where: Row }) =>
-        state.orders.find((o) => matches(o, where)) ?? null,
-      create: async ({ data }: { data: Row }) => {
-        const row = { id: `order-${++seq}`, ...data };
-        state.orders.push(row);
-        return row;
-      },
-    },
-    paperPortfolio: {
-      findUniqueOrThrow: async ({ where }: { where: { id: string } }) => ({
-        ...state.portfolios.get(where.id)!,
-      }),
-      update: async ({ where, data }: { where: { id: string }; data: Row }) => {
-        const row = state.portfolios.get(where.id)!;
-        applyData(row as unknown as Row, data);
-        return { ...row };
-      },
-    },
-    paperTrade: {
-      create: async ({ data }: { data: Row }) => {
-        if (failOn === "paperTrade.create") throw new Error("trade write failed");
-        const row = { id: `trade-${++seq}`, ...data };
-        state.trades.push(row);
-        return row;
-      },
-    },
-    agentDecision: {
-      update: async ({ where, data }: { where: { id: string }; data: Row }) => {
-        const row = state.decisions.get(where.id) ?? {};
-        applyData(row, data);
-        state.decisions.set(where.id, row);
-        return row;
-      },
-    },
-    $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
-      const before = {
-        portfolios: new Map([...state.portfolios].map(([k, v]) => [k, { ...v }])),
-        positions: state.positions.map((p) => ({ ...p })),
-        orders: [...state.orders],
-        trades: [...state.trades],
-        decisions: new Map([...state.decisions].map(([k, v]) => [k, { ...v }])),
-      };
-      try {
-        return await fn(client);
-      } catch (error) {
-        state.portfolios = before.portfolios;
-        state.positions = before.positions;
-        state.orders = before.orders;
-        state.trades = before.trades;
-        state.decisions = before.decisions;
-        throw error;
-      }
-    },
-  };
-  return client as unknown as PrismaClient;
-}
-
-function position(overrides: Row): Row {
-  return {
-    portfolioId: "pf-1",
-    status: "OPEN",
-    quantity: 1000,
-    avgEntryKvnd: 20,
-    stopLossKvnd: 19,
-    takeProfitKvnd: 24,
-    trailingStopKvnd: null,
-    highWaterMarkKvnd: null,
-    initialRiskPerShareKvnd: 1,
-    maxFavorableExcursionKvnd: 0,
-    maxAdverseExcursionKvnd: 0,
-    openedAt: new Date("2026-12-01T00:00:00.000Z"),
-    ...overrides,
-  };
-}
+import {
+  START_CASH,
+  freshPaperState as freshState,
+  makeFakePaperPrisma as makeFakePrisma,
+  openPosition as position,
+} from "@/lib/paper-lab/engine/fake-paper-db.test-helper";
 
 function netProceeds(priceKvnd: number, quantity: number): bigint {
   const notional = computeNotionalVnd(priceKvnd, quantity);
@@ -153,19 +19,6 @@ function netProceeds(priceKvnd: number, quantity: number): bigint {
 }
 
 const SESSION = new Date("2026-12-21T00:00:00.000Z");
-const START_CASH = BigInt(100_000_000);
-
-function freshState(positions: Row[]): FakeState {
-  return {
-    portfolios: new Map([
-      ["pf-1", { id: "pf-1", cashVnd: START_CASH, agent: { slug: "swing_trader" } }],
-    ]),
-    positions,
-    orders: [],
-    trades: [],
-    decisions: new Map(),
-  };
-}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -203,7 +56,7 @@ describe("paper-lab exits and the portfolio's cash", () => {
 
     await expect(
       markPositionsAndDetectExits(makeFakePrisma(state, "paperTrade.create"), SESSION, marks)
-    ).rejects.toThrow("trade write failed");
+    ).rejects.toThrow("paperTrade.create failed");
 
     expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
     expect(state.positions[0]!.status).toBe("OPEN");

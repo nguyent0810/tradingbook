@@ -128,97 +128,108 @@ async function openOrAddPosition(
   const notional = computeNotionalVnd(fillKVnd, qty);
   const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
 
-  const portfolio = await prisma.paperPortfolio.findUniqueOrThrow({
-    where: { id: portfolioId },
+  const cost = BigInt(notional + fees);
+
+  // A buy is one unit of work: the cash debit, the order, the position and the
+  // decision's status land together or not at all. Before this, a failure
+  // between the writes left a FILLED order with the cash already gone and no
+  // position to show for it.
+  //
+  // The cash is taken first, with a conditional decrement: the balance is
+  // checked by the same statement that lowers it, so two buys of one portfolio
+  // cannot both spend the same money.
+  const filled = await prisma.$transaction(async (tx) => {
+    const debited = await tx.paperPortfolio.updateMany({
+      where: { id: portfolioId, cashVnd: { gte: cost } },
+      data: { cashVnd: { decrement: cost } },
+    });
+    if (debited.count === 0) return null;
+
+    const order = await tx.paperOrder.create({
+      data: {
+        portfolioId,
+        decisionId: decisionDbId,
+        symbol: decision.symbol,
+        side: "BUY",
+        quantity: qty,
+        priceKvnd: fillKVnd,
+        status: "FILLED",
+        sessionDate,
+        filledAt: new Date(),
+        feesVnd: BigInt(fees),
+      },
+    });
+
+    const existing = await tx.paperPosition.findFirst({
+      where: {
+        portfolioId,
+        symbol: decision.symbol,
+        status: { in: ["OPEN", "PARTIAL"] },
+      },
+    });
+
+    let positionId: string;
+    if (existing && params.decision.action === "ADD") {
+      const newQty = existing.quantity + qty;
+      const avgEntry =
+        (existing.avgEntryKvnd * existing.quantity + fillKVnd * qty) / newQty;
+      const updated = await tx.paperPosition.update({
+        where: { id: existing.id },
+        data: {
+          quantity: newQty,
+          avgEntryKvnd: avgEntry,
+          stopLossKvnd: stop,
+          takeProfitKvnd: tp,
+          riskAmountVnd: BigInt(computeRiskAtStopVnd(avgEntry, stop, newQty)),
+          status: "OPEN",
+          // Phase 4: pyramiding bookkeeping (only ever reached via an ADD decision).
+          addsCount: { increment: 1 },
+          initialRiskPerShareKvnd: Math.max(avgEntry - stop, 0),
+        },
+      });
+      positionId = updated.id;
+    } else {
+      const created = await tx.paperPosition.create({
+        data: {
+          portfolioId,
+          symbol: decision.symbol,
+          quantity: qty,
+          avgEntryKvnd: fillKVnd,
+          stopLossKvnd: stop,
+          takeProfitKvnd: tp,
+          riskAmountVnd: BigInt(computeRiskAtStopVnd(fillKVnd, stop, qty)),
+          status: "OPEN",
+          // Phase 0.5 contract: initialize lifecycle. Never transitioned yet.
+          lifecycle: "OPEN",
+          // Phase 0: initialize position-management state on open. Trailing/add/
+          // partial EXECUTION is deferred; these are seed values only.
+          highWaterMarkKvnd: fillKVnd,
+          trailingStopKvnd: stop,
+          initialRiskPerShareKvnd: Math.max(fillKVnd - stop, 0),
+          addsCount: 0,
+          partialsCount: 0,
+          maxFavorableExcursionKvnd: 0,
+          maxAdverseExcursionKvnd: 0,
+          openedAt: sessionDate,
+          entryDecisionId: decisionDbId,
+        },
+      });
+      positionId = created.id;
+    }
+
+    await tx.agentDecision.update({
+      where: { id: decisionDbId },
+      data: { validationStatus: "VALID" },
+    });
+
+    return { orderId: order.id, positionId };
   });
 
-  if (BigInt(notional + fees) > portfolio.cashVnd) {
+  if (!filled) {
     return rejectOrder(prisma, params, "Insufficient cash after fees");
   }
 
-  const order = await prisma.paperOrder.create({
-    data: {
-      portfolioId,
-      decisionId: decisionDbId,
-      symbol: decision.symbol,
-      side: "BUY",
-      quantity: qty,
-      priceKvnd: fillKVnd,
-      status: "FILLED",
-      sessionDate,
-      filledAt: new Date(),
-      feesVnd: BigInt(fees),
-    },
-  });
-
-  await prisma.paperPortfolio.update({
-    where: { id: portfolioId },
-    data: { cashVnd: portfolio.cashVnd - BigInt(notional + fees) },
-  });
-
-  const existing = await prisma.paperPosition.findFirst({
-    where: {
-      portfolioId,
-      symbol: decision.symbol,
-      status: { in: ["OPEN", "PARTIAL"] },
-    },
-  });
-
-  let positionId: string;
-  if (existing && params.decision.action === "ADD") {
-    const newQty = existing.quantity + qty;
-    const avgEntry =
-      (existing.avgEntryKvnd * existing.quantity + fillKVnd * qty) / newQty;
-    const updated = await prisma.paperPosition.update({
-      where: { id: existing.id },
-      data: {
-        quantity: newQty,
-        avgEntryKvnd: avgEntry,
-        stopLossKvnd: stop,
-        takeProfitKvnd: tp,
-        riskAmountVnd: BigInt(computeRiskAtStopVnd(avgEntry, stop, newQty)),
-        status: "OPEN",
-        // Phase 4: pyramiding bookkeeping (only ever reached via an ADD decision).
-        addsCount: { increment: 1 },
-        initialRiskPerShareKvnd: Math.max(avgEntry - stop, 0),
-      },
-    });
-    positionId = updated.id;
-  } else {
-    const created = await prisma.paperPosition.create({
-      data: {
-        portfolioId,
-        symbol: decision.symbol,
-        quantity: qty,
-        avgEntryKvnd: fillKVnd,
-        stopLossKvnd: stop,
-        takeProfitKvnd: tp,
-        riskAmountVnd: BigInt(computeRiskAtStopVnd(fillKVnd, stop, qty)),
-        status: "OPEN",
-        // Phase 0.5 contract: initialize lifecycle. Never transitioned yet.
-        lifecycle: "OPEN",
-        // Phase 0: initialize position-management state on open. Trailing/add/
-        // partial EXECUTION is deferred; these are seed values only.
-        highWaterMarkKvnd: fillKVnd,
-        trailingStopKvnd: stop,
-        initialRiskPerShareKvnd: Math.max(fillKVnd - stop, 0),
-        addsCount: 0,
-        partialsCount: 0,
-        maxFavorableExcursionKvnd: 0,
-        maxAdverseExcursionKvnd: 0,
-        openedAt: sessionDate,
-        entryDecisionId: decisionDbId,
-      },
-    });
-    positionId = created.id;
-  }
-
-  await prisma.agentDecision.update({
-    where: { id: decisionDbId },
-    data: { validationStatus: "VALID" },
-  });
-
-  return { orderId: order.id, positionId, rejected: false };
+  return { orderId: filled.orderId, positionId: filled.positionId, rejected: false };
 }
 
 async function closeOrReducePosition(
