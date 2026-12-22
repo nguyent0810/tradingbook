@@ -31,6 +31,7 @@ import { prisma } from "../src/lib/prisma";
 import { fetchFinfoForeignSession } from "../src/lib/market/foreign-finfo-fetch";
 import {
   FINFO_FOREIGN_BACKFILL_SOURCE,
+  assertCalendarDay,
   planBackfillSessions,
   toBackfillRows,
   type BackfillSkipReason,
@@ -78,6 +79,10 @@ async function main(): Promise<number> {
   console.error(`[backfill-foreign-finfo] database: ${describeDatabaseUrl()}`);
   console.error(`[backfill-foreign-finfo] mode: ${apply ? "APPLY (rows will be written)" : "dry run (nothing is written)"}`);
 
+  // Before anything is read: parseSessionDateUtc would turn 2026-02-30 into
+  // 2 March and the database would be asked for a range nobody typed.
+  assertCalendarDay("--from", from);
+  assertCalendarDay("--to", to);
   const rangeStart = parseSessionDateUtc(from);
   const rangeEnd = parseSessionDateUtc(to);
   const [indexBars, existing, universe] = await Promise.all([
