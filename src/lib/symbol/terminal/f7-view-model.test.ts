@@ -208,7 +208,7 @@ describe("bảng giá", () => {
   });
 
   it("nêu rõ phiên của bảng giá", () => {
-    expect(quote(buildF7ViewModel(input()), "Phiên")?.value).toBe("2026-08-30");
+    expect(quote(buildF7ViewModel(input()), "Phiên")?.value).toBe("30/08/2026");
   });
 });
 
@@ -481,7 +481,7 @@ describe("lịch sử bộ quét", () => {
   it("liệt kê các lần mã đạt Cổng 2", () => {
     const model = buildF7ViewModel(input());
     expect(model.history[0].message).toContain("Hạng A");
-    expect(model.history[0].time).toBe("2026-08-25");
+    expect(model.history[0].time).toBe("25/08/2026");
   });
 
   it("chưa từng đạt thì nêu rõ lý do rỗng", () => {

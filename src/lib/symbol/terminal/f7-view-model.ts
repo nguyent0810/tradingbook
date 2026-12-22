@@ -491,7 +491,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
     {
       // Ngày của bar đang hiển thị — người đọc phải biết bảng giá này là phiên nào.
       key: "Phiên",
-      value: last ? last.date.toISOString().slice(0, 10) : GAP,
+      value: last ? fmtSessionDate(last.date) : GAP,
       color: last ? "var(--tm-text-value)" : "var(--tm-text-faint)",
     },
     {
@@ -592,7 +592,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
 
   // ── Lịch sử bộ quét ──────────────────────────────────────────────────────
   const history: F7HistoryRow[] = input.scanHistory.map((row) => ({
-    time: row.sessionDate.toISOString().slice(0, 10),
+    time: fmtSessionDate(row.sessionDate),
     message: `Đạt Cổng 2 · Hạng ${row.quality} · điểm ${fmtNum(row.rankScore, 1)}`,
     color: row.quality === "A" ? "var(--tm-up)" : "var(--tm-ref)",
   }));

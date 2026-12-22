@@ -1,3 +1,4 @@
+import { fmtVndCompactSigned } from "@/lib/format/vn";
 import { formatVND } from "@/lib/formatters";
 
 /**
@@ -16,9 +17,8 @@ export function formatForeignFlowVnd(
   return `${sign}${formatted}`;
 }
 
-/** Compact net label for evidence chips, e.g. "−458.37B ₫ net". */
+/** Compact net label for evidence chips, Vietnamese units: "-458,37 tỷ ₫ ròng". */
 export function formatForeignFlowNetLabel(value: number | null | undefined): string | null {
-  const formatted = formatForeignFlowVnd(value, { compact: true });
-  if (formatted == null) return null;
-  return `${formatted} net`;
+  if (value === null || value === undefined || !Number.isFinite(value)) return null;
+  return `${fmtVndCompactSigned(value)} ròng`;
 }

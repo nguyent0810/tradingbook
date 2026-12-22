@@ -896,3 +896,24 @@ describe("buildDecisionCockpitDto — market context Phase 1B invariance", () =>
   });
 });
 
+describe("buildDecisionCockpitDto — nhãn Nguồn số liệu bằng tiếng Việt", () => {
+  it("Cổng 1 và VN-Index dùng tên, ngày và số kiểu Việt; không còn chuỗi ISO hay tiếng Anh", () => {
+    const base = baseInput();
+    const dto = buildDecisionCockpitDto({
+      ...base,
+      liveRegime: {
+        ...base.liveRegime,
+        latestBar: { close: 1618.66, date: new Date(Date.UTC(2026, 11, 21)) },
+      } as typeof base.liveRegime,
+    });
+    const chip = (id: string) => dto.evidence.find((c) => c.id === id);
+    expect(chip("gate1")?.label).toBe("Cổng 1");
+    expect(["Đạt", "Cảnh báo", "Không đạt"]).toContain(chip("gate1")?.display);
+    expect(chip("vnindex")?.label).toBe("VN-Index");
+    expect(chip("vnindex")?.display).toBe("1.618,66 · 21/12/2026");
+    for (const c of dto.evidence) {
+      expect(`${c.label} ${c.display}`).not.toMatch(/Gate|Hostile|Favorable|Caution|\d{4}-\d{2}-\d{2}/);
+    }
+  });
+});
+

@@ -34,11 +34,11 @@ function rollupPendingChip(id: string, label: string, sessions: number): Evidenc
 
 function formatCoverageDisplay(ok: number, total: number, pct: number | null): string {
   if (pct == null || !Number.isFinite(pct)) {
-    return `${ok}/${total} OK`;
+    return `${ok}/${total} mã`;
   }
   // DB stores ok/total as a 0–1 fraction (e.g. 159/206 ≈ 0.7718).
   const asPercent = pct <= 1 ? pct * 100 : pct;
-  return `${ok}/${total} OK (${Math.round(asPercent)}%)`;
+  return `${ok}/${total} mã (${Math.round(asPercent)}%)`;
 }
 
 function formatVolRatioMa20Context(ratio: number): string {

@@ -172,6 +172,14 @@ describe("TodayScreen — bảng danh mục theo dõi (màn rộng)", () => {
   });
 });
 
+describe("TodayScreen — ngày phiên", () => {
+  it("dòng phiên dữ liệu hiện dd/mm/yyyy, không hiện chuỗi ISO", () => {
+    const html = render(MODEL);
+    expect(html).toContain("Dữ liệu phiên 25/08/2026");
+    expect(html).not.toContain("2026-08-25");
+  });
+});
+
 describe("TodayScreen — thẻ rỗng và cột vô nghĩa", () => {
   it("không có thiết lập thì thu gọn một dòng, vẫn giữ lối Mở Thiết lập", () => {
     const html = render({ ...MODEL, setups: [], setupsEmptyReason: "Cổng 2 không có mã đạt." });

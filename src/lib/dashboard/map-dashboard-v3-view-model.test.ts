@@ -407,13 +407,13 @@ describe("mapDashboardV3ViewModel — market foreign evidence", () => {
 
     expect(foreign1d).toEqual({
       label: "Foreign 1D",
-      value: "−458.37B ₫ net",
+      value: "-458,37 tỷ ₫ ròng",
       state: "danger",
       provenance: "real",
     });
     expect(foreignCov).toEqual({
       label: "Foreign cov.",
-      value: "159/206 OK (77%)",
+      value: "159/206 mã (77%)",
       state: "ok",
       provenance: "derived",
     });
