@@ -482,11 +482,15 @@ export async function markPositionsAndDetectExits(
     // before the loop; writing "that balance + proceeds" meant the second exit
     // of the same portfolio in one run overwrote the first one's credit.
     //
-    // The position is claimed first and only while still open, so a run that
-    // overlaps another (or repeats after a crash) cannot credit the cash twice.
+    // The position is claimed first, only while still open AND still holding
+    // the quantity read before the loop: the order, the proceeds and the trade
+    // below are all computed from that quantity. Without the quantity in the
+    // claim, an agent's REDUCE landing in between would leave this exit selling,
+    // and being paid for, shares that were already sold. A position that changed
+    // is left for the next pass, which reads it afresh.
     const closed = await prisma.$transaction(async (tx) => {
       const claimed = await tx.paperPosition.updateMany({
-        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] } },
+        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] }, quantity: pos.quantity },
         data: {
           status: "CLOSED",
           closedAt: sessionDate,

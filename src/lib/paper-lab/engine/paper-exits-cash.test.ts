@@ -87,6 +87,32 @@ describe("paper-lab exits and the portfolio's cash", () => {
     expect(state.trades).toHaveLength(0);
   });
 
+  it("does not sell shares an agent's REDUCE sold between the read and the exit", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { low: 18.5, high: 20.1, close: 18.8 }]]);
+    const prisma = makeFakePrisma(state);
+    // Read as 1,000 shares open; half is sold by a REDUCE before the exit writes.
+    const realFindMany = prisma.paperPosition.findMany.bind(prisma.paperPosition);
+    (prisma.paperPosition as unknown as { findMany: unknown }).findMany = async (args: never) => {
+      const rows = await realFindMany(args);
+      state.positions[0]!.status = "PARTIAL";
+      state.positions[0]!.quantity = 500;
+      return rows;
+    };
+
+    const closed = await markPositionsAndDetectExits(prisma, SESSION, marks);
+
+    // The old claim checked only "still open": it sold 1,000 and credited 1,000.
+    expect(closed).toBe(0);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(state.positions[0]).toMatchObject({ status: "PARTIAL", quantity: 500 });
+    expect(state.orders).toHaveLength(0);
+    expect(state.trades).toHaveLength(0);
+    // Not stamped: the next pass over this session checks the 500 that remain.
+    expect(state.positions[0]!.lastMarkedSession).toBeNull();
+  });
+
   it("adds an agent exit's proceeds to whatever the cash is at that moment", async () => {
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
     const prisma = makeFakePrisma(state);
