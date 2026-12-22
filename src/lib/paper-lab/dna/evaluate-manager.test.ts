@@ -251,6 +251,32 @@ describe("the market as a condition in Paper Lab (market-gates.ts)", () => {
     expect(evalFor("risk_manager", { gate1: "WARNING" }).reason_codes).toContain("SKIP_REGIME_HALT");
   });
 
+  it("dual uptrend: VNINDEX below its MA50 does not block by default; with the flag on it does", () => {
+    expect(process.env.PAPER_LAB_TREND_REGIME_GATES).toBeUndefined();
+    // The stock is above its own MA50; the index is not (so "dual" is false).
+    const indexBelow = { dual: false, aboveMa50: true };
+    for (const slug of ["trend_follower", "value_investor"]) {
+      expect([slug, evalFor(slug, indexBelow).action]).toEqual([slug, "BUY"]);
+    }
+
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
+    for (const slug of ["trend_follower", "value_investor"]) {
+      expect([slug, evalFor(slug, indexBelow).action]).toEqual([slug, "HOLD"]);
+      // With the index above its MA50 the rule is met as before.
+      expect([slug, evalFor(slug, { dual: true, aboveMa50: true }).action]).toEqual([slug, "BUY"]);
+    }
+  });
+
+  it("dual uptrend: the stock's own half always applies, whatever the flag", () => {
+    const stockBelow = { dual: false, aboveMa50: false };
+    for (const flag of [undefined, "true"]) {
+      if (flag) vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", flag);
+      for (const slug of ["trend_follower", "value_investor"]) {
+        expect([flag, slug, evalFor(slug, stockBelow).action]).toEqual([flag, slug, "HOLD"]);
+      }
+    }
+  });
+
   it("an avoided trend regime does not block a new entry by default; with the flag on it does", () => {
     expect(process.env.PAPER_LAB_TREND_REGIME_GATES).toBeUndefined();
     // aggressive_investor avoids StrongBear.

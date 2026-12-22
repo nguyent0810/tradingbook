@@ -112,6 +112,12 @@ export type ScannerView = {
   /** False when no Gate 1 level was on record and WARNING was assumed. */
   gate1OnRecord: boolean;
   trendRegime: string | null;
+  /**
+   * VNINDEX close above its MA50 on the session; null when it could not be
+   * computed. A condition for "dual uptrend" managers only when
+   * `marketGates.trendRegimeGates` is on.
+   */
+  indexAboveMa50: boolean | null;
   /** The market conditions that applied to the decision (market-gates.ts). */
   marketGates: { gate1BlocksEntries: boolean; trendRegimeGates: boolean };
   floor: string;
@@ -428,6 +434,7 @@ export function scannerViewFor(
     gate1Level: session.market.gate1Level,
     gate1OnRecord: session.market.gate1OnRecord,
     trendRegime: session.market.regime?.dimensions.trendRegime ?? null,
+    indexAboveMa50: screen.view.relativeStrength?.indexAboveMa50 ?? null,
     marketGates: paperLabMarketGates(),
     floor: screen.floor,
     candidateRank: rank?.rank ?? null,

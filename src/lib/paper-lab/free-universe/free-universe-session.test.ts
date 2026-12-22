@@ -293,6 +293,10 @@ describe("the bundles one agent decides on", () => {
       rankKeys: [{ name: "avgValueVnd20" }],
       scanCandidateQuality: null,
     });
+    // Where the index stood against its MA50 is on every row, as the screen computed it.
+    const big = scannerViewFor(session, "BIG", view.ranked.get("BIG"))!;
+    expect(big.indexAboveMa50).toBe(session.screens.get("BIG")!.view.relativeStrength!.indexAboveMa50);
+    expect(typeof big.indexAboveMa50).toBe("boolean");
     expect(scannerViewFor(session, "MID", view.ranked.get("MID"))).toMatchObject({ inScannerUniverse: true, candidateRank: 2 });
     expect(scannerViewFor(session, "NOPE", undefined)).toBeNull();
   });

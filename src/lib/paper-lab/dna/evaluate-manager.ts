@@ -121,7 +121,14 @@ export function setupPasses(bundle: SetupInputs, dna: FundManagerDna): boolean {
   if (e.customTrigger === "early_entry_ready") {
     if (!bundle.earlyEntry || !isProductionPilotAcceptable(bundle.earlyEntry)) return false;
   }
-  if (e.requireDualUptrend && bundle.relativeStrength?.dualUptrendMa50 !== true) return false;
+  if (e.requireDualUptrend) {
+    // "Dual uptrend" is two conditions. The stock's own (its close above its
+    // MA50) is a stock-picking rule and always applies. The market's (VNINDEX
+    // above its MA50) is a condition on the state of the market, like the trend
+    // regime, and applies only when those are switched on (market-gates.ts).
+    if (bundle.relativeStrength?.stockAboveMa50 !== true) return false;
+    if (trendRegimeGatesPaperLab() && bundle.relativeStrength?.dualUptrendMa50 !== true) return false;
+  }
   if (e.requireStockAboveMa50 && bundle.relativeStrength?.stockAboveMa50 !== true) return false;
   if (e.minRs20 != null) {
     const v = rs(bundle, 20);

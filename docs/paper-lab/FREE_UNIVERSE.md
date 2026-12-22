@@ -13,7 +13,7 @@
 | `PAPER_LAB_FREE_UNIVERSE` | off | `true`: sessions are processed in the free universe |
 | `PAPER_LAB_DNA_ENGINE` | off | must be `true` with it; the job refuses to run otherwise |
 | `PAPER_LAB_GATE1_BLOCKS_ENTRIES` | off | `true`: each manager's own Gate 1 rule applies again |
-| `PAPER_LAB_TREND_REGIME_GATES` | off | `true`: the trend regime applies again as each manager's rules are written: it blocks entries in an avoided regime, is a confirmation that can be missing, and forces exits |
+| `PAPER_LAB_TREND_REGIME_GATES` | off | `true`: the trend regime applies again as each manager's rules are written: it blocks entries in an avoided regime, is a confirmation that can be missing, forces exits, and "dual uptrend" needs the VNINDEX above its MA50 |
 | `EARLY_ENTRY_V1_ENABLED` | off | the scanner's flag; while off, Early Bird (`devils_advocate`) has no signal and never buys |
 
 Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit` and `20261222150000_add_agent_decision_scanner_view` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
@@ -88,6 +88,7 @@ Tradability does not stop an order in the free universe.
 | `scanCandidateQuality` | the tier the scanner's own scan of the session gave it, if it surfaced it |
 | `gate1Level`, `gate1OnRecord` | Gate 1 of the session; `gate1OnRecord: false` means none was stored and WARNING was assumed |
 | `trendRegime` | the lab's trend regime of the session |
+| `indexAboveMa50` | VNINDEX close above its MA50 on the session (null if it could not be computed) |
 | `marketGates` | which market conditions applied to the decision |
 | `floor` | HOSE, HNX or UPCOM |
 | `candidateRank`, `qualifyingForAgent`, `fillableForAgent`, `rankKeys` | where the symbol stood in the agent's order, how many passed its rule, how many of those could have been bought, and the numbers it was ordered by |
@@ -97,9 +98,11 @@ Tradability does not stop an order in the free universe.
 
 ## Market conditions inside the rules
 
-Gate 1 and the trend regime (`avoidedRegimes`, the regime-alignment confirmation, `regimeExitAtOrBelow`) are both off by default in Paper Lab, by the user's decision of 22 December 2026; regime alignment is taken as given. Both are still stored with every decision. One market condition remains, inside a stock-picking rule:
+Gate 1 and the trend regime (`avoidedRegimes`, the regime-alignment confirmation, `regimeExitAtOrBelow`) are both off by default in Paper Lab, by the user's decision of 22 December 2026; regime alignment is taken as given. Both are still stored with every decision.
 
-- `requireDualUptrend` (Trend Rider, Pullback Operator): the stock AND the VNINDEX above their MA50. While the index is below its MA50 neither agent has a single qualifying stock. No switch turns this off; it is written as part of the stock-picking rule.
+`requireDualUptrend` (Trend Rider, Pullback Operator) is two conditions: the stock above its own MA50, and the VNINDEX above its MA50. The stock's half is stock picking and always applies. The index's half is a market condition and, by the user's decision of 22 December 2026, is under the same switch as the trend regime: off by default, on with `PAPER_LAB_TREND_REGIME_GATES=true`. Where the index stood is stored with every buy (`indexAboveMa50`). With the switch off, "dual uptrend" in the table above reads "above MA50".
+
+The confidence score still has a "dual uptrend" feature and a regime feature (`dna/confidence.ts`): with the index below its MA50 a buy is made with a lower confidence, which changes the number stored with the decision, not whether the rule passes.
 
 ## Known limits
 

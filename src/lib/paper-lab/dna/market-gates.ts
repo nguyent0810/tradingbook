@@ -7,7 +7,10 @@
  *    `strategy.entry.allowedGate1` and `portfolio.riskOnRiskOff.haltNewIn*`.
  * 2. The trend regime of the lab's own classifier (StrongBull … StrongBear):
  *    `identity.avoidedRegimes`, the "regime alignment" confirmation and
- *    `position.exit.regimeExitAtOrBelow`.
+ *    `position.exit.regimeExitAtOrBelow`; and with it the market half of
+ *    `strategy.entry.requireDualUptrend` (VNINDEX above its MA50). The stock's
+ *    half of that rule (the stock above its own MA50) is stock picking and
+ *    always applies.
  *
  * Paper Lab exists to learn what the managers' stock-picking rules do in every
  * kind of market, so by default NEITHER IS A CONDITION: Gate 1 does not block a
@@ -27,7 +30,8 @@ export const PAPER_LAB_GATE1_BLOCKS_ENV = "PAPER_LAB_GATE1_BLOCKS_ENTRIES";
 /**
  * "true" makes the trend regime a condition again, as the DNA is written: it
  * blocks entries in an avoided regime, is a confirmation that can be missing,
- * and forces exits at or below a manager's exit regime. Default: none of that.
+ * forces exits at or below a manager's exit regime, and "dual uptrend" needs
+ * VNINDEX above its MA50. Default: none of that.
  */
 export const PAPER_LAB_TREND_REGIME_ENV = "PAPER_LAB_TREND_REGIME_GATES";
 
