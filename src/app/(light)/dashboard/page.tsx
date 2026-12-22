@@ -21,6 +21,7 @@ import { fetchVnindexHistoryCached } from "@/lib/market/fetch-vnindex-history";
 import { loadBreadthContextCached } from "@/lib/market/load-breadth-context";
 import { analyzeMarketDataAlignment } from "@/lib/market/market-data-alignment";
 import { buildMarketFreshnessDto } from "@/lib/market/market-freshness-dto";
+import { sessionLagTone } from "@/components/light/shell/session-lag-banner";
 import { fetchMarketContextUi } from "@/lib/market/fetch-market-context-ui";
 import type { MarketContextUiDto } from "@/lib/market/market-context-ui-dto";
 import type { DailyScanGate2Notes } from "@/lib/scanner/gate2-scan-diagnostics";
@@ -484,7 +485,14 @@ export default async function DashboardPage() {
     "Phán quyết, phễu bộ quét, danh sách thiết lập và định cỡ vị thế bên dưới đều tính trên phiên cũ hơn."
   );
 
-  const staleFlag = freshness.staleFlags.find((f) => f.severity !== "info") ?? null;
+  // Khi băng độ trễ dùng chung đang bật, cờ `data_import_stalled` nói lại đúng ý
+  // đó (dữ liệu dừng ở phiên X, đã N ngày) — bỏ nó khỏi câu hệ quả để một ý
+  // không xuất hiện hai lần trong cùng một băng.
+  const lagActive = sessionLagTone(freshness.sessionLag) !== null;
+  const staleFlag =
+    freshness.staleFlags.find(
+      (f) => f.severity !== "info" && !(lagActive && f.code === "data_import_stalled")
+    ) ?? null;
   const stale = scanBehind
     ? scanBehind
     : staleFlag
@@ -500,6 +508,7 @@ export default async function DashboardPage() {
     <TodayScreen
       model={model}
       stale={stale}
+      sessionLag={freshness.sessionLag}
       loadError={dbLoadError}
       commentary={commentaryResult.data}
       breadth={breadthResult.data}

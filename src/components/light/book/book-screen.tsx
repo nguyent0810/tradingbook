@@ -1,5 +1,7 @@
 "use client";
 
+import { FreshnessBanner } from "@/components/light/shell/session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useState } from "react";
 import { Sparkline } from "@/components/terminal/sparkline";
@@ -22,6 +24,8 @@ import { RiskLockPanel } from "./risk-lock-panel";
 export type BookScreenProps = {
   model: F4ViewModel;
   loadError: string | null;
+  /** Độ trễ dữ liệu so với phiên đáng lẽ đã nhập (`MarketFreshnessDto.sessionLag`). */
+  sessionLag?: SessionLagDto | null;
   /** Ghi chú sau lệnh theo id, để form ghi chú điền sẵn. */
   exitNotesById: Record<string, string>;
   /** Khoá tạo lệnh tiền thật (ADR 0005). */
@@ -86,7 +90,7 @@ function Tone({ value, digits, children }: { value: number | null; digits?: numb
  * ro. Bấm mã để mở ngăn chi tiết; thao tác (dời stop, đóng vị thế,
  * ghi chú) mở form có sẵn.
  */
-export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookScreenProps) {
+export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionLag = null }: BookScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const [modal, setModal] = useState<Modal>(null);
   const close = () => setOpen(null);
@@ -122,6 +126,12 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookSc
         </button>
       </div>
 
+      {/* Sổ lệnh không có lần quét nào để tự suy "dữ liệu cũ", nên chỉ có băng dùng chung. */}
+      <FreshnessBanner
+        lag={sessionLag}
+        stale={null}
+        fallbackConsequence="Giá hiện tại và lãi/lỗ tạm tính của các vị thế đang mở có thể chưa tính phiên gần nhất."
+      />
       {staleRows.length > 0 ? (
         <div className="lt-banner" role="status">
           <strong>

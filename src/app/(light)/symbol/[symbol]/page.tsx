@@ -15,6 +15,7 @@ import { fmtSessionDate } from "@/lib/format/vn";
 import { getLatestDailyScanRun, toCandidateRows } from "@/lib/scanner/setups-queries";
 import { isSmokeSetupCandidateRow } from "@/lib/scanner/production-smoke-markers";
 import { scanBehindMarketNotice } from "@/lib/terminal/scan-session-staleness";
+import { fetchMarketFreshnessDto } from "@/lib/market/market-freshness-dto";
 import "@/styles/light-symbol.css";
 
 /** Số phiên nến hiển thị trên biểu đồ. */
@@ -92,6 +93,7 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
     regime,
     scanHistory,
     marketSession,
+    freshness,
   ] = await Promise.all([
       prisma.stockDailyBar.findMany({
         where: { symbolId: stockSymbol.id },
@@ -139,6 +141,12 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
       getExpectedLatestSessionFromIndexBars(prisma).catch(
         optional("getExpectedLatestSessionFromIndexBars()", null as Date | null)
       ),
+      // Độ trễ dữ liệu so với phiên đáng lẽ đã nhập. Đọc hỏng thì băng không hiện;
+      // lỗi đọc đã được ghi ở các nguồn khác nên không thêm vào `errors`.
+      fetchMarketFreshnessDto(prisma).catch((e) => {
+        console.error("[symbol] market freshness failed:", e);
+        return null;
+      }),
     ]);
 
   const bars: Bar[] = barRows.slice().reverse();
@@ -237,13 +245,20 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
     marketSession,
     "Vùng mua, cắt lỗ và hạng thiết lập trên màn này đều lấy từ lần quét đó."
   );
-  const stale = scanBehind
-    ? scanBehind
-    : lastBarDate && marketSession && lastBarDate.getTime() < marketSession.getTime()
+  // Riêng mã này chậm: nến của mã cũ hơn phiên mà CÁC MÃ KHÁC đã có
+  // (`equitySession`). So với phiên VNINDEX thì khi cả thị trường trễ, mọi mã
+  // đều "chậm" và băng này lặp lại ý của băng độ trễ dùng chung. Chưa có dữ liệu
+  // độ trễ thì lùi về phép so cũ với phiên VNINDEX.
+  const sessionLag = freshness?.sessionLag ?? null;
+  const peerSession = sessionLag?.equitySession
+    ? new Date(`${sessionLag.equitySession}T00:00:00.000Z`)
+    : marketSession;
+  const symbolStale =
+    lastBarDate && peerSession && lastBarDate.getTime() < peerSession.getTime()
       ? {
           sessionLabel: fmtSessionDate(lastBarDate),
           consequence: `Thị trường đã có phiên ${fmtSessionDate(
-            marketSession
+            peerSession
           )} nhưng mã này chưa có nến cho phiên đó. Bảng giá, chỉ báo kỹ thuật và vùng mua bên dưới đều tính trên phiên cũ hơn.`,
         }
       : null;
@@ -255,7 +270,9 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
       verdict={verdict.level}
       equityVnd={equityVnd}
       loadError={errors.length > 0 ? errors.join(String.fromCharCode(10)) : null}
-      stale={stale}
+      stale={scanBehind}
+      symbolStale={symbolStale}
+      sessionLag={sessionLag}
     />
   );
 }

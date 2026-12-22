@@ -2,6 +2,8 @@
 
 import type { BreadthContext } from "@/lib/market/breadth-context";
 import { MarketBreadthCard } from "@/components/light/today/market-breadth-card";
+import { FreshnessBanner } from "@/components/light/shell/session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useState } from "react";
 import { Sparkline } from "@/components/terminal/sparkline";
@@ -23,6 +25,8 @@ export type TodayScreenProps = {
   model: F1ViewModel;
   /** Banner dữ liệu cũ — `null` khi dữ liệu bám đúng phiên gần nhất. */
   stale: { sessionLabel: string; consequence: string } | null;
+  /** Độ trễ dữ liệu so với phiên đáng lẽ đã nhập (`MarketFreshnessDto.sessionLag`). */
+  sessionLag?: SessionLagDto | null;
   /** Lỗi nạp từng phần, kèm bằng chứng thật. */
   loadError: string | null;
   /** Nhận định phiên mới nhất (#31) — `null`/thiếu thì hiện "Chưa có nhận định". */
@@ -77,7 +81,7 @@ function headline(model: F1ViewModel): string {
  * hoặc vào một dòng để mở ngăn chi tiết. Cùng view model với F1 — chỉ đổi lớp
  * trình bày, không đổi số liệu hay phán quyết.
  */
-export function TodayScreen({ model, stale, loadError, commentary = null, breadth }: TodayScreenProps) {
+export function TodayScreen({ model, stale, loadError, commentary = null, breadth, sessionLag = null }: TodayScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const { verdict, index } = model;
@@ -99,12 +103,11 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         <h1 className="lt-head__title">{headline(model)}</h1>
       </div>
 
-      {stale ? (
-        <div className="lt-banner" role="status">
-          <strong>Dữ liệu đang dừng ở phiên {stale.sessionLabel}</strong>
-          {stale.consequence}
-        </div>
-      ) : null}
+      <FreshnessBanner
+        lag={sessionLag}
+        stale={stale}
+        fallbackConsequence="Phán quyết, danh sách thiết lập và định cỡ vị thế bên dưới có thể chưa tính phiên gần nhất."
+      />
       {loadError ? (
         <div className="lt-banner lt-banner--error" role="alert">
           <strong>Một phần dữ liệu không nạp được</strong>

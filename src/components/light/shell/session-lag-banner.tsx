@@ -1,36 +1,17 @@
+import type { SessionLagDto } from "@/lib/market/session-lag";
+
 /**
  * Băng "dữ liệu thị trường đang trễ" dùng chung cho các màn đọc dữ liệu thị
- * trường (Hôm nay, Thiết lập, Chi tiết mã).
+ * trường: Hôm nay, Thiết lập, Chi tiết mã, Sổ lệnh. Đọc `MarketFreshnessDto.sessionLag`.
  *
- * CHƯA NỐI DỮ LIỆU: chưa trang nào dựng băng này. `SessionLagDto` bên dưới là
- * bản khai báo tạm, chép theo hợp đồng của BE (`MarketFreshnessDto.sessionLag`).
- * Khi phần BE được tích hợp, xoá kiểu cục bộ và import từ `src/lib/market`.
+ * Câu hiển thị là `message` của BE, nguyên văn. Lớp giao diện chỉ chọn mức băng
+ * và tiêu đề; không tự suy ra số phiên.
  */
-export type SessionLagDto = {
-  /** YYYY-MM-DD: phiên gần nhất đã quá hạn nhập. */
-  expectedSession: string;
-  benchmarkSession: string | null;
-  equitySession: string | null;
-  benchmarkLagSessions: number | null;
-  equityLagSessions: number | null;
-  lagSessions: number | null;
-  /** 0 phiên · 1–2 phiên · từ 3 phiên · không có nến. */
-  level: "ok" | "late" | "stalled" | "unknown";
-  behind: "benchmark" | "equity" | "both" | null;
-  /** Câu tiếng Việt hiển thị nguyên văn; `null` khi `ok`. */
-  message: string | null;
-};
 
-/** Băng "Dữ liệu đang dừng ở phiên…" mà từng màn đang tự dựng. */
+/** Băng "Dữ liệu đang dừng ở phiên…" mà từng màn tự suy từ lần quét của mình. */
 export type ScreenStale = { sessionLabel: string; consequence: string };
 
 type Tone = "warn" | "error";
-
-const HEADING: Record<Exclude<SessionLagDto["level"], "ok">, string> = {
-  late: "Dữ liệu thị trường đang trễ",
-  stalled: "Dữ liệu thị trường đã ngừng cập nhật",
-  unknown: "Chưa xác định được độ trễ của dữ liệu thị trường",
-};
 
 /** Dùng khi BE báo trễ mà không kèm câu hiển thị — không tự suy ra số phiên. */
 const FALLBACK = "Chưa có mô tả chi tiết cho tình trạng này.";
@@ -39,6 +20,23 @@ const FALLBACK = "Chưa có mô tả chi tiết cho tình trạng này.";
 export function sessionLagTone(lag: SessionLagDto | null | undefined): Tone | null {
   if (!lag || lag.level === "ok") return null;
   return lag.level === "late" ? "warn" : "error";
+}
+
+/**
+ * Tiêu đề theo mức. `stalled` gồm cả ca một chuỗi KHÔNG có nến nào (`missing`):
+ * khi đó nói "thiếu", không nói "đã ngừng" — chuỗi ấy có thể chưa từng được nhập.
+ */
+export function sessionLagHeading(lag: SessionLagDto): string | null {
+  switch (lag.level) {
+    case "ok":
+      return null;
+    case "late":
+      return "Dữ liệu thị trường đang trễ";
+    case "stalled":
+      return lag.missing ? "Thiếu dữ liệu thị trường" : "Dữ liệu thị trường đã ngừng cập nhật";
+    case "unknown":
+      return "Chưa xác định được độ trễ của dữ liệu thị trường";
+  }
 }
 
 /**
@@ -66,7 +64,7 @@ export function SessionLagBanner({
   consequence?: string | null;
 }) {
   const tone = sessionLagTone(lag);
-  if (!lag || !tone || lag.level === "ok") return null;
+  if (!lag || !tone) return null;
   return (
     <div
       className={tone === "error" ? "lt-banner lt-banner--error" : "lt-banner"}
@@ -74,9 +72,38 @@ export function SessionLagBanner({
       data-testid="session-lag-banner"
       data-level={lag.level}
     >
-      <strong>{HEADING[lag.level]}</strong>
+      <strong>{sessionLagHeading(lag)}</strong>
       {lag.message ?? FALLBACK}
       {consequence ? <span> {consequence}</span> : null}
+    </div>
+  );
+}
+
+/**
+ * Chỗ duy nhất một màn dựng băng độ tươi: áp `resolveFreshnessBanner` rồi vẽ
+ * đúng MỘT băng (hoặc không băng nào).
+ *
+ * @param fallbackConsequence Câu hệ quả của màn khi băng dùng chung thắng mà màn
+ *   không có `stale` riêng để mượn câu.
+ */
+export function FreshnessBanner({
+  lag,
+  stale,
+  fallbackConsequence = null,
+}: {
+  lag: SessionLagDto | null | undefined;
+  stale: ScreenStale | null;
+  fallbackConsequence?: string | null;
+}) {
+  const pick = resolveFreshnessBanner(lag, stale);
+  if (!pick) return null;
+  if (pick.kind === "lag") {
+    return <SessionLagBanner lag={pick.lag} consequence={pick.consequence ?? fallbackConsequence} />;
+  }
+  return (
+    <div className="lt-banner" role="status" data-testid="screen-stale-banner">
+      <strong>Dữ liệu đang dừng ở phiên {pick.stale.sessionLabel}</strong>
+      {pick.stale.consequence}
     </div>
   );
 }

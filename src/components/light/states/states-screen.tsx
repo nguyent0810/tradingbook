@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SessionLagBanner } from "@/components/light/shell/session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
 import { TERMINAL_SCREENS } from "@/lib/terminal/nav";
 import { verdictTokens } from "@/lib/terminal/verdict-tokens";
 
@@ -100,6 +102,58 @@ const LEVEL_PILL: Record<string, string> = {
 };
 
 /** Cột skeleton mẫu (px) — giữ đúng tỉ lệ cột của mẫu F8 cũ. */
+/** Mẫu trình bày cho băng độ trễ dữ liệu — không đọc từ DB. */
+const LAG_BASE: SessionLagDto = {
+  expectedSession: "2026-12-21",
+  benchmarkSession: "2026-12-21",
+  equitySession: "2026-12-21",
+  benchmarkLagSessions: 0,
+  equityLagSessions: 0,
+  lagSessions: 0,
+  level: "ok",
+  lagIsLowerBound: false,
+  behind: null,
+  missing: null,
+  message: null,
+  holidaysKnown: true,
+};
+const LAG_SAMPLES: SessionLagDto[] = [
+  LAG_BASE,
+  {
+    ...LAG_BASE,
+    benchmarkSession: "2026-12-18",
+    equitySession: "2026-12-18",
+    benchmarkLagSessions: 1,
+    equityLagSessions: 1,
+    lagSessions: 1,
+    level: "late",
+    behind: "both",
+    message: "Dữ liệu mới tới phiên 18/12/2026, chậm 1 phiên so với phiên 21/12/2026.",
+  },
+  {
+    ...LAG_BASE,
+    benchmarkSession: "2026-12-15",
+    equitySession: "2026-12-15",
+    benchmarkLagSessions: 4,
+    equityLagSessions: 4,
+    lagSessions: 4,
+    level: "stalled",
+    behind: "both",
+    message: "Dữ liệu dừng ở phiên 15/12/2026, đã chậm 4 phiên so với phiên 21/12/2026.",
+  },
+  {
+    ...LAG_BASE,
+    benchmarkSession: null,
+    equitySession: null,
+    benchmarkLagSessions: null,
+    equityLagSessions: null,
+    lagSessions: null,
+    level: "unknown",
+    missing: "both",
+    message: "Chưa có nến nào để đối chiếu với phiên 21/12/2026.",
+  },
+];
+
 const SKELETON_COLUMNS = [34, 160, 52, 40];
 const SKELETON_ROWS = 5;
 
@@ -165,9 +219,22 @@ export function StatesScreen() {
         <h2 id="lt-sts-stale" className="lt-card__title">
           Dữ liệu cũ
         </h2>
-        <div className="lt-banner" role="status">
-          <strong>Dữ liệu đang dừng ở phiên 24/08/2026</strong>
-          Nguồn T+0 chưa đồng bộ — phán quyết và định cỡ vị thế đều tính trên phiên này.
+        <div className="lt-note">
+          Bốn mức của băng độ trễ dữ liệu dùng chung. Mức <code>ok</code> không dựng gì.
+        </div>
+        <div className="lt-col">
+          {LAG_SAMPLES.map((sample) => (
+            <div key={sample.level} data-testid={`lag-sample-${sample.level}`}>
+              <div className="lt-note">
+                <code>{sample.level}</code>
+                {sample.level === "ok" ? " · không hiện băng" : null}
+              </div>
+              <SessionLagBanner
+                lag={sample}
+                consequence="Phán quyết và định cỡ vị thế bên dưới có thể chưa tính phiên gần nhất."
+              />
+            </div>
+          ))}
         </div>
       </section>
 

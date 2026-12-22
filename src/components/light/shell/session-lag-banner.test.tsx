@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  SessionLagBanner,
-  resolveFreshnessBanner,
-  sessionLagTone,
-  type SessionLagDto,
-} from "./session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
+import { FreshnessBanner, SessionLagBanner, resolveFreshnessBanner, sessionLagTone } from "./session-lag-banner";
 
 const OK: SessionLagDto = {
   expectedSession: "2026-12-21",
@@ -15,8 +11,11 @@ const OK: SessionLagDto = {
   equityLagSessions: 0,
   lagSessions: 0,
   level: "ok",
+  lagIsLowerBound: false,
   behind: null,
+  missing: null,
   message: null,
+  holidaysKnown: true,
 };
 const LATE: SessionLagDto = {
   ...OK,
@@ -42,6 +41,7 @@ const UNKNOWN: SessionLagDto = {
   equityLagSessions: null,
   lagSessions: null,
   level: "unknown",
+  missing: "both",
   message: "Chưa có nến nào để đối chiếu với phiên 21/12/2026.",
 };
 
@@ -68,6 +68,21 @@ describe("SessionLagBanner", () => {
     expect(out).toContain("lt-banner--error");
     expect(out).toContain('role="alert"');
     expect(out).toContain(STALLED.message);
+  });
+
+  it("stalled vì một chuỗi không có nến: tiêu đề nói thiếu, không nói đã ngừng", () => {
+    const out = html({
+      ...STALLED,
+      benchmarkSession: null,
+      benchmarkLagSessions: null,
+      behind: "equity",
+      missing: "benchmark",
+      message: "Chưa có nến VN-Index nào.",
+    });
+    expect(out).toContain("lt-banner--error");
+    expect(out).toContain("Thiếu dữ liệu thị trường");
+    expect(out).not.toContain("đã ngừng cập nhật");
+    expect(html(STALLED)).toContain("đã ngừng cập nhật");
   });
 
   it("unknown: băng mức lỗi, không khẳng định là dữ liệu đã dừng", () => {
@@ -106,6 +121,33 @@ describe("resolveFreshnessBanner", () => {
   it("không có gì để báo", () => {
     expect(resolveFreshnessBanner(OK, null)).toBeNull();
     expect(resolveFreshnessBanner(undefined, null)).toBeNull();
+  });
+});
+
+describe("FreshnessBanner", () => {
+  const stale = { sessionLabel: "18/12/2026", consequence: "Thiết lập bên dưới chưa tính phiên mới." };
+  const out = (lag: SessionLagDto | null, s: typeof stale | null, fb?: string) =>
+    renderToStaticMarkup(<FreshnessBanner lag={lag} stale={s} fallbackConsequence={fb} />);
+
+  it("không bao giờ dựng hai băng cho cùng một ý", () => {
+    const both = out(LATE, stale);
+    expect(both.match(/lt-banner"|lt-banner /g)?.length).toBe(1);
+    expect(both).toContain("session-lag-banner");
+    expect(both).toContain(stale.consequence);
+    expect(both).not.toContain("Dữ liệu đang dừng ở phiên");
+  });
+
+  it("BE báo ok: băng của màn hiện như cũ", () => {
+    const o = out(OK, stale);
+    expect(o).toContain("Dữ liệu đang dừng ở phiên 18/12/2026");
+    expect(o).not.toContain("session-lag-banner");
+  });
+
+  it("màn không có stale riêng: dùng câu hệ quả dự phòng của màn", () => {
+    expect(out(STALLED, null, "Giá hiện tại có thể chưa tính phiên gần nhất.")).toContain(
+      "Giá hiện tại có thể chưa tính phiên gần nhất."
+    );
+    expect(out(OK, null, "Giá hiện tại có thể chưa tính phiên gần nhất.")).toBe("");
   });
 });
 

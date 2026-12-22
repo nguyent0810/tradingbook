@@ -1,5 +1,7 @@
 "use client";
 
+import { FreshnessBanner } from "@/components/light/shell/session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +17,8 @@ import { Drawer, KeyValues } from "../drawer";
 export type SetupsScreenProps = {
   model: F2ViewModel;
   stale: { sessionLabel: string; consequence: string } | null;
+  /** Độ trễ dữ liệu so với phiên đáng lẽ đã nhập (`MarketFreshnessDto.sessionLag`). */
+  sessionLag?: SessionLagDto | null;
   loadError: string | null;
   equityVnd: number | null;
 };
@@ -71,7 +75,7 @@ function useIsWide(): boolean {
  * mở trong ngăn chi tiết. Cùng view model với F2 — chỉ đổi lớp trình bày.
  * `?symbol=XXX` chọn sẵn mã đó.
  */
-export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScreenProps) {
+export function SetupsScreen({ model, stale, loadError, equityVnd, sessionLag = null }: SetupsScreenProps) {
   const searchParams = useSearchParams();
   const requested = searchParams.get("symbol")?.toUpperCase() ?? null;
   const initialOpen = useMemo<Open>(
@@ -112,12 +116,11 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
         </h1>
       </div>
 
-      {stale ? (
-        <div className="lt-banner" role="status">
-          <strong>Dữ liệu đang dừng ở phiên {stale.sessionLabel}</strong>
-          {stale.consequence}
-        </div>
-      ) : null}
+      <FreshnessBanner
+        lag={sessionLag}
+        stale={stale}
+        fallbackConsequence="Ứng viên, vùng mua, cắt lỗ và khối lượng đề xuất bên dưới có thể chưa tính phiên gần nhất."
+      />
       {loadError ? (
         <div className="lt-banner lt-banner--error" role="alert">
           <strong>Một phần dữ liệu không nạp được</strong>

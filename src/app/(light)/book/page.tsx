@@ -9,6 +9,7 @@ import { buildF4ViewModel, type TradeRecord } from "@/lib/trades/terminal/f4-vie
 import { BookScreen } from "@/components/light/book/book-screen";
 import { BookSkeleton } from "@/components/light/book/book-skeleton";
 import { loadRiskLockState } from "@/lib/risk-locks/load-lock-state";
+import { fetchMarketFreshnessDto } from "@/lib/market/market-freshness-dto";
 import { toRiskLockView } from "@/lib/risk-locks/view";
 // terminal-f4.css: form dời stop / đóng lệnh / ghi chú (f4-modal__*) vẫn dùng lại.
 import "@/styles/terminal-f4.css";
@@ -43,7 +44,7 @@ async function BookContent() {
   const closedTrades = trades.filter((t) => t.status === "CLOSED");
 
   // Khoá rủi ro (ADR 0005): không bao giờ ném — đọc lỗi thì trả trạng thái khoá kèm lý do.
-  const [marks, equityVnd, riskLock] = await Promise.all([
+  const [marks, equityVnd, riskLock, freshness] = await Promise.all([
     loadOpenPositionMarks(prisma, openTrades.map((t) => t.symbol)).catch((e) => {
       console.error("[book] position marks failed:", e);
       errors.push(`loadOpenPositionMarks → ${String(e)}`);
@@ -60,6 +61,12 @@ async function BookContent() {
       return null;
     }),
     loadRiskLockState(session.userId),
+    // Độ trễ dữ liệu thị trường: giá hiện tại và lãi/lỗ tạm tính phụ thuộc nến
+    // mới nhất. Đọc hỏng thì `sessionLag` là null và băng không hiện.
+    fetchMarketFreshnessDto(prisma).catch((e) => {
+      console.error("[book] market freshness failed:", e);
+      return null;
+    }),
   ]);
 
   // `loadOpenPositionMarks()` tự bắt lỗi bên trong và không bao giờ ném, nên hai
@@ -116,6 +123,7 @@ async function BookContent() {
     <BookScreen
       model={model}
       loadError={errors.length > 0 ? errors.join("\n") : null}
+      sessionLag={freshness?.sessionLag ?? null}
       exitNotesById={exitNotesById}
       riskLock={toRiskLockView(riskLock)}
     />

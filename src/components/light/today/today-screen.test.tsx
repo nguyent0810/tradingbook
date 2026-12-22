@@ -236,4 +236,32 @@ describe("TodayScreen — nhận định phiên (#31)", () => {
     expect(card).toBeLessThan(html.indexOf('id="lt-setups"'));
     expect(card).toBeLessThan(html.indexOf("lt-side"));
   });
+
+  it("băng độ trễ dùng chung thay băng của màn, không hiện cả hai", () => {
+    const stale = { sessionLabel: "18/12/2026", consequence: "Phán quyết tính trên phiên này." };
+    const lag = {
+      expectedSession: "2026-12-21",
+      benchmarkSession: "2026-12-18",
+      equitySession: "2026-12-18",
+      benchmarkLagSessions: 1,
+      equityLagSessions: 1,
+      lagSessions: 1,
+      level: "late" as const,
+      lagIsLowerBound: false,
+      behind: "both" as const,
+      missing: null,
+      message: "Dữ liệu chậm 1 phiên.",
+      holidaysKnown: true,
+    };
+    const withLag = renderToStaticMarkup(
+      <TodayScreen model={MODEL} stale={stale} loadError={null} sessionLag={lag} />
+    );
+    expect(withLag).toContain("Dữ liệu chậm 1 phiên.");
+    expect(withLag).toContain(stale.consequence);
+    expect(withLag).not.toContain("Dữ liệu đang dừng ở phiên");
+
+    const noLag = renderToStaticMarkup(<TodayScreen model={MODEL} stale={stale} loadError={null} />);
+    expect(noLag).toContain("Dữ liệu đang dừng ở phiên 18/12/2026");
+    expect(noLag).not.toContain("session-lag-banner");
+  });
 });

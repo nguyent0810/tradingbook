@@ -20,7 +20,12 @@ describe("StatesScreen", () => {
     expect(html).toContain('class="lt-banner lt-banner--error" role="alert"');
     expect(html).toContain("connection refused");
     expect(html).toContain('href="/dashboard"');
-    expect(html).toContain("Dữ liệu đang dừng ở phiên 24/08/2026");
+    // Bốn mẫu của băng độ trễ dùng chung; mức ok không dựng băng.
+    expect(html.match(/data-testid="session-lag-banner"/g)?.length).toBe(3);
+    for (const level of ["ok", "late", "stalled", "unknown"]) {
+      expect(html).toContain(`data-testid="lag-sample-${level}"`);
+    }
+    expect(html).not.toContain("24/08/2026");
     expect(html.match(/class="lt-sts-empty"/g)).toHaveLength(4);
   });
 

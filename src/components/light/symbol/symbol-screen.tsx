@@ -1,5 +1,7 @@
 "use client";
 
+import { FreshnessBanner } from "@/components/light/shell/session-lag-banner";
+import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { dateLabels, legendItems, linePath, priceTicks, type LegendKey } from "@/lib/symbol/terminal/chart-axis";
@@ -19,7 +21,12 @@ export type SymbolScreenProps = {
   /** Lỗi nạp từng phần, kèm bằng chứng thật. */
   loadError: string | null;
   /** Nến mới nhất của mã cũ hơn phiên thị trường gần nhất. */
+  /** Lệch phiên ở mức thị trường: lần quét đi sau phiên thị trường. */
   stale: { sessionLabel: string; consequence: string } | null;
+  /** Riêng mã này: nến mới nhất của mã cũ hơn phiên mà các mã khác đã có. */
+  symbolStale?: { sessionLabel: string; consequence: string } | null;
+  /** Độ trễ dữ liệu so với phiên đáng lẽ đã nhập (`MarketFreshnessDto.sessionLag`). */
+  sessionLag?: SessionLagDto | null;
 };
 
 type Open = "chart" | "history" | null;
@@ -268,7 +275,16 @@ function Legend({ model }: { model: F7ViewModel }) {
  * chỉ còn cho chú giải biểu đồ và lịch sử quét đầy đủ. Màn hẹp xếp một cột:
  * biểu đồ, cột phải, rồi chỉ báo.
  */
-export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, stale }: SymbolScreenProps) {
+export function SymbolScreen({
+  model,
+  exchange,
+  verdict,
+  equityVnd,
+  loadError,
+  stale,
+  symbolStale = null,
+  sessionLag = null,
+}: SymbolScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const close = () => setOpen(null);
@@ -323,10 +339,18 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
         </p>
       ) : null}
 
-      {stale ? (
-        <div className="lt-banner" role="status">
-          <strong>Nến của mã đang dừng ở phiên {stale.sessionLabel}</strong>
-          {stale.consequence}
+      {/* Hai ý khác nhau, nên có thể cùng hiện: (1) dữ liệu cả thị trường trễ hoặc
+          lần quét đi sau thị trường — một băng, theo quy tắc chung; (2) riêng mã
+          này thiếu nến trong khi các mã khác đã có. */}
+      <FreshnessBanner
+        lag={sessionLag}
+        stale={stale}
+        fallbackConsequence="Bảng giá, chỉ báo kỹ thuật và vùng mua bên dưới có thể chưa tính phiên gần nhất."
+      />
+      {symbolStale ? (
+        <div className="lt-banner" role="status" data-testid="symbol-stale-banner">
+          <strong>Nến của mã đang dừng ở phiên {symbolStale.sessionLabel}</strong>
+          {symbolStale.consequence}
         </div>
       ) : null}
       {loadError ? (

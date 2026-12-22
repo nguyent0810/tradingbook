@@ -13,6 +13,7 @@ import { SetupsScreen } from "@/components/light/setups/setups-screen";
 import SetupsLoading from "./loading";
 import { fmtSessionDate, fmtSessionStamp } from "@/lib/format/vn";
 import { scanBehindMarketNotice } from "@/lib/terminal/scan-session-staleness";
+import { buildMarketFreshnessDto } from "@/lib/market/market-freshness-dto";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import { parseSetupCandidateReasons } from "@/lib/scanner/setup-candidate-reasons";
 import { loadScreenTradeSuggestions } from "@/lib/trades/load-screen-trade-suggestions";
@@ -195,10 +196,23 @@ async function SetupsContent() {
           }
         : null;
 
+  // Độ trễ so với phiên đáng lẽ đã nhập. Hai mốc phiên đã có sẵn trong
+  // `base` (loader có cache), nên dựng DTO từ đó thay vì truy vấn thêm.
+  const freshness = buildMarketFreshnessDto({
+    snapshot: {
+      benchmarkSessionDate: base.expectedSession,
+      latestEquityBarSessionDate: base.latestEquityBarSession,
+      latestScanRunAt: base.latest?.runAt ?? null,
+      error: base.sessionLoadError ?? base.equityMaxLoadError,
+    },
+    now: new Date(),
+  });
+
   return (
     <SetupsScreen
       model={model}
       stale={stale}
+      sessionLag={freshness.sessionLag}
       loadError={loadError}
       equityVnd={sizingDefaults.equityVnd}
     />
