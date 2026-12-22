@@ -386,13 +386,22 @@ export async function markPositionsAndDetectExits(
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
   const open = await prisma.paperPosition.findMany({
-    where: { status: { in: ["OPEN", "PARTIAL"] } },
+    // A position opened after this session did not exist on its bar.
+    where: { status: { in: ["OPEN", "PARTIAL"] }, openedAt: { lte: sessionDate } },
     include: { portfolio: { include: { agent: true } } },
   });
 
   let closedCount = 0;
+  /** Marked for this session with nothing else to write (no trail, no exit). */
+  const markedOnly: string[] = [];
 
   for (const pos of open) {
+    // One check per position per session. Repeating it (a resumed run, the
+    // manual mark-to-market route) would, with trailing on, raise the trail
+    // from this bar and then test the same bar's low against the raised stop.
+    if (pos.lastMarkedSession && pos.lastMarkedSession.getTime() >= sessionDate.getTime()) {
+      continue;
+    }
     const bar = marks.get(pos.symbol);
     if (!bar) continue;
 
@@ -400,6 +409,13 @@ export async function markPositionsAndDetectExits(
     // Uses only the current session bar (no lookahead). Legacy path (flag off)
     // keeps the original static stop/target behavior untouched.
     let effectiveStop = pos.stopLossKvnd;
+    /** Trail and excursion figures to store for the next session (trailing on). */
+    let trail: {
+      highWaterMarkKvnd: number | null;
+      maxFavorableExcursionKvnd: number;
+      maxAdverseExcursionKvnd: number;
+      trailingStopKvnd: number | null;
+    } | null = null;
     if (dnaEnabled) {
       const dna = getManagerDna(pos.portfolio.agent.slug);
       // Exit detection uses the PRIOR trailing stop, so a trail raised from this
@@ -418,16 +434,12 @@ export async function markPositionsAndDetectExits(
         trailingEnabled: dna?.position.trailing.enabled ?? false,
         breakevenAtR: dna?.position.trailing.breakevenAtR ?? null,
       });
-      // Persist the raised trail + excursions for the NEXT session.
-      await prisma.paperPosition.update({
-        where: { id: pos.id },
-        data: {
-          highWaterMarkKvnd: t.highWaterMarkKvnd,
-          maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
-          maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
-          trailingStopKvnd: t.trailingStopKvnd,
-        },
-      });
+      trail = {
+        highWaterMarkKvnd: t.highWaterMarkKvnd,
+        maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
+        maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
+        trailingStopKvnd: t.trailingStopKvnd,
+      };
     }
 
     let exitReason: PaperExitReason | null = null;
@@ -441,7 +453,19 @@ export async function markPositionsAndDetectExits(
       exitKVnd = pos.takeProfitKvnd;
     }
 
-    if (!exitReason) continue;
+    if (!exitReason) {
+      if (trail) {
+        // The raised trail, the excursions and the "marked" stamp in one write:
+        // a position is never left with a moved trail and no stamp.
+        await prisma.paperPosition.update({
+          where: { id: pos.id },
+          data: { ...trail, lastMarkedSession: sessionDate },
+        });
+      } else {
+        markedOnly.push(pos.id);
+      }
+      continue;
+    }
 
     const notional = computeNotionalVnd(exitKVnd, pos.quantity);
     const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
@@ -463,7 +487,15 @@ export async function markPositionsAndDetectExits(
     const closed = await prisma.$transaction(async (tx) => {
       const claimed = await tx.paperPosition.updateMany({
         where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] } },
-        data: { status: "CLOSED", closedAt: sessionDate, quantity: 0 },
+        data: {
+          status: "CLOSED",
+          closedAt: sessionDate,
+          quantity: 0,
+          lastMarkedSession: sessionDate,
+          // With trailing on, the bar's excursions are stored with the exit, so
+          // the stamp is only ever written together with the exit itself.
+          ...(trail ?? {}),
+        },
       });
       if (claimed.count === 0) return false;
 
@@ -504,6 +536,13 @@ export async function markPositionsAndDetectExits(
     });
 
     if (closed) closedCount += 1;
+  }
+
+  if (markedOnly.length > 0) {
+    await prisma.paperPosition.updateMany({
+      where: { id: { in: markedOnly } },
+      data: { lastMarkedSession: sessionDate },
+    });
   }
 
   return closedCount;
