@@ -23,6 +23,17 @@ export function sessionLagTone(lag: SessionLagDto | null | undefined): Tone | nu
 }
 
 /**
+ * Băng dùng chung đang bật VÀ nguyên nhân có phần của nến cổ phiếu (chậm hoặc
+ * không có). Khi đó một băng khác nói "giá của mã X cũ" là nói lại cùng nguyên
+ * nhân: nó chỉ nên giữ phần thông tin riêng, không lặp câu hệ quả.
+ */
+export function lagCoversEquity(lag: SessionLagDto | null | undefined): boolean {
+  if (!lag || !sessionLagTone(lag)) return false;
+  const equity = (side: SessionLagDto["behind"]) => side === "equity" || side === "both";
+  return equity(lag.behind) || equity(lag.missing);
+}
+
+/**
  * Tiêu đề theo mức. `stalled` gồm cả ca một chuỗi KHÔNG có nến nào (`missing`):
  * khi đó nói "thiếu", không nói "đã ngừng" — chuỗi ấy có thể chưa từng được nhập.
  */
