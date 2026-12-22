@@ -73,3 +73,8 @@ export function vnMarketHolidaysCover(from: string, to: string): boolean {
   const hi = from <= to ? to : from;
   return lo >= VN_MARKET_HOLIDAYS_FROM && hi <= VN_MARKET_HOLIDAYS_TO;
 }
+
+/** The holiday set with the range it is known for — the one entry point for callers. */
+export function loadTradingHolidays(): { holidays: ReadonlySet<string>; from: string; to: string } {
+  return { holidays: VN_MARKET_HOLIDAYS, from: VN_MARKET_HOLIDAYS_FROM, to: VN_MARKET_HOLIDAYS_TO };
+}

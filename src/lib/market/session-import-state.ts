@@ -1,0 +1,144 @@
+/**
+ * "Is the session that should be in the database actually in it?" — decided from
+ * the DATA, not from the history of workflow runs.
+ *
+ * Why: a successful run is not proof of an imported session. A manual run with
+ * skip_equity succeeds without equity bars; a run before the feed has published
+ * the day's bar succeeds without the session; and a fallback delayed past the
+ * next day cannot tell from run history which session it belongs to. All three
+ * were review findings on the run-history gate this replaces.
+ *
+ * S, the settled session: the latest trading day whose 15:30 ICT has passed —
+ * the same instant from which the importers accept that day's bar
+ * (unsettled-bar-guard.ts). Holidays the caller does not pass count as trading
+ * days; then S is a day with no bars and the import run ends "no session at
+ * source" (cancelled), never "success".
+ *
+ * Pure: clock, holidays and database facts are parameters.
+ */
+import { missingSymbolsAllowance } from "@/lib/market/fetch-failure-threshold";
+import { expectedLatestSession } from "@/lib/market/session-lag";
+import { SESSION_SETTLED_MINUTES_VN } from "@/lib/market/unsettled-bar-guard";
+
+/** Latest trading day whose 15:30 ICT has passed at `now`. */
+export function settledSession(now: Date, holidays: ReadonlySet<string> = new Set()): string {
+  return expectedLatestSession(now, holidays, SESSION_SETTLED_MINUTES_VN);
+}
+
+export type ImportStateFacts = {
+  /** Latest stored VNINDEX bar day, or null. */
+  benchmarkSession: string | null;
+  /** Symbols of the import universe (effective universe, no smoke tickers). */
+  universeSize: number;
+  /** Of those, how many have a bar dated S. */
+  universeWithBarOnSession: number;
+};
+
+export type ImportState = {
+  /** The settled session S the database is measured against. */
+  session: string;
+  benchmarkSession: string | null;
+  benchmarkCurrent: boolean;
+  missingSymbols: number;
+  missingAllowed: number;
+  equityCurrent: boolean;
+  /** VNINDEX holds S and the equity coverage of S is within the allowance. */
+  complete: boolean;
+};
+
+export function evaluateImportState(session: string, facts: ImportStateFacts): ImportState {
+  const benchmarkCurrent = facts.benchmarkSession != null && facts.benchmarkSession >= session;
+  const missingSymbols = Math.max(0, facts.universeSize - facts.universeWithBarOnSession);
+  const missingAllowed = missingSymbolsAllowance(facts.universeSize);
+  // An empty universe proves nothing about equity coverage.
+  const equityCurrent = facts.universeSize > 0 && missingSymbols <= missingAllowed;
+  return {
+    session,
+    benchmarkSession: facts.benchmarkSession,
+    benchmarkCurrent,
+    missingSymbols,
+    missingAllowed,
+    equityCurrent,
+    complete: benchmarkCurrent && equityCurrent,
+  };
+}
+
+export type GateDecision = { redundant: boolean; reason: string };
+
+/**
+ * Before importing: a run is redundant only when the session is provably
+ * complete. `state` null means the database could not be read — then the run
+ * proceeds: a broken check must never suppress an import.
+ */
+export function gateDecision(state: ImportState | null, force: boolean): GateDecision {
+  if (force) return { redundant: false, reason: "force=true: running regardless of stored data" };
+  if (!state) return { redundant: false, reason: "import state unreadable: running the import" };
+  if (state.complete) {
+    return {
+      redundant: true,
+      reason:
+        `session ${state.session} is already imported (VNINDEX at ${state.benchmarkSession}, ` +
+        `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed})`,
+    };
+  }
+  const why = !state.benchmarkCurrent
+    ? `VNINDEX is at ${state.benchmarkSession ?? "no data"}, session ${state.session} expected`
+    : `${state.missingSymbols} symbol(s) lack the ${state.session} bar (allowed ${state.missingAllowed})`;
+  return { redundant: false, reason: `${why}: running the import` };
+}
+
+export type AssertOutcome =
+  /** The session is in the database: the run may end "success". */
+  | "ok"
+  /**
+   * The index fetch worked and the feed has no bar for S: an exchange holiday,
+   * or the feed has not published yet. The run is cancelled, not successful.
+   */
+  | "no_session_at_source"
+  | "fail";
+
+export type AssertDecision = { outcome: AssertOutcome; reason: string };
+
+/**
+ * After importing: may this run end "success"?
+ *
+ * @param feedLatestSession Latest bar day in the VNINDEX file THIS run fetched;
+ *   null when the file is missing, unreadable or empty. A failed fetch never
+ *   reaches here (its step fails the run), so a non-null value means the request
+ *   succeeded and returned data.
+ * @param skipEquity The run was asked not to import equity bars; only VNINDEX is asserted.
+ */
+export function assertDecision(
+  state: ImportState,
+  feedLatestSession: string | null,
+  skipEquity: boolean
+): AssertDecision {
+  if (!state.benchmarkCurrent) {
+    if (feedLatestSession != null && feedLatestSession < state.session) {
+      return {
+        outcome: "no_session_at_source",
+        reason:
+          `the feed answered with bars through ${feedLatestSession} and none for ${state.session}: ` +
+          `exchange holiday, or the day's bar is not published yet`,
+      };
+    }
+    return {
+      outcome: "fail",
+      reason:
+        `VNINDEX is at ${state.benchmarkSession ?? "no data"} after the import, session ${state.session} expected` +
+        (feedLatestSession == null ? " (fetched index file unreadable or empty)" : ` (feed had ${feedLatestSession})`),
+    };
+  }
+  if (!skipEquity && !state.equityCurrent) {
+    return {
+      outcome: "fail",
+      reason: `${state.missingSymbols} symbol(s) lack the ${state.session} bar after the import (allowed ${state.missingAllowed})`,
+    };
+  }
+  return {
+    outcome: "ok",
+    reason: skipEquity
+      ? `VNINDEX holds session ${state.session} (equity not asserted: skip_equity)`
+      : `session ${state.session} imported (${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed})`,
+  };
+}

@@ -62,7 +62,8 @@ longer the primary trigger.
 | Trigger | When | Role |
 |---------|------|------|
 | Vercel Cron → `/api/cron/bar-import-trigger` → `workflow_dispatch` | Mon–Fri 09:17 UTC (16:17 ICT) | Primary |
-| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback: cancels itself when a successful run was created since that day's 09:00 UTC (`scripts/lib/fallback-gate.mjs`) |
+| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback |
+| Manual `workflow_dispatch` | any time | Repair. Input `force` skips the redundancy gate |
 
 The route needs one Vercel Production env var:
 
@@ -76,6 +77,35 @@ expires: when it does the route answers HTTP 502 with GitHub's 401, and the fall
 On the Vercel Hobby plan a cron fires at some point within its hour, not on the exact minute.
 
 Manual check: `curl -sS -H "Authorization: Bearer $CRON_SECRET" "$DEPLOYMENT_URL/api/cron/bar-import-trigger"`
+
+## Redundancy gate and session assertion (since 2026-12-22)
+
+Both are decided from the **database**, not from the history of runs
+(`src/lib/market/session-import-state.ts`, run by `scripts/check-session-import-state.ts`,
+read-only). **S** is the settled session: the latest trading day whose 15:30 ICT has passed.
+
+- **Gate, before importing — every run** (fallback, Vercel dispatch, manual): if VNINDEX holds S
+  and the universe's bars for S are within the fetch tolerance, the run cancels itself. If the
+  check cannot read the database, the run proceeds. Manual input `force: true` skips the gate.
+- **Assertion, after importing:** the run may end "success" only if VNINDEX holds S (and, unless
+  `skip_equity`, equity coverage of S is within tolerance). If the index fetch worked and the
+  feed has no bar for S — an exchange holiday, or the bar is not published yet — the run is
+  **cancelled** with a notice, and the fallback retries. Anything else is a red failure.
+
+Consequences worth knowing:
+
+- An exchange holiday shows as up to two cancelled runs that day. That is expected. There is no
+  exchange calendar in the app: add confirmed closures to `data/trading-holidays.json` to make
+  S skip them.
+- "15:30 ICT" is an **assumption** about when the feeds have settled the day's bar (the closing
+  auction ends 14:45, negotiated trades 15:00). It is not documented by either feed. It must
+  stay before the earliest trigger (16:00 ICT).
+- **Risk to the prospective registry — a second successful import of the same session.** The
+  Prospective recorder starts after every successful run. Its duplicate guard is per symbol and
+  session, so a second run for a session already recorded **appends any symbol that newly
+  qualifies** (bars that arrived late or were corrected). The gate prevents this for ordinary
+  runs. A manual run with `force: true` after the session was recorded does not: use it only
+  to repair a session whose import failed, never to refresh one that succeeded.
 
 ## Guards in the import (since 2026-12-22)
 

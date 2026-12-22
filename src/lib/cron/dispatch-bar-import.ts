@@ -6,8 +6,9 @@
  * December 2026 (some runs landed in the middle of the next session), and the
  * prospective recorder that follows it cannot record a session after the next
  * open. Vercel Cron fires on time, so it dispatches the workflow and the GitHub
- * schedule stays only as a fallback (it cancels itself when a run already
- * succeeded recently — see the workflow's first step).
+ * schedule stays only as a fallback. Every run first asks the database whether
+ * the settled session is already imported and cancels itself if so, so a
+ * duplicate dispatch is harmless. This route never sends the `force` input.
  *
  * Pure apart from the injected `fetch`: no env, no clock.
  */

@@ -68,11 +68,16 @@ function isTradingDay(day: Date, holidays: ReadonlySet<string>): boolean {
 }
 
 /** Latest trading day whose import deadline has passed at `now`. */
-export function expectedLatestSession(now: Date, holidays: ReadonlySet<string> = new Set()): string {
+export function expectedLatestSession(
+  now: Date,
+  holidays: ReadonlySet<string> = new Set(),
+  /** Minutes after VN midnight from which the day itself counts. */
+  deadlineMinutes: number = IMPORT_DEADLINE_MINUTES_VN
+): string {
   const vn = new Date(now.getTime() + VN_OFFSET_MS);
   const minutes = vn.getUTCHours() * 60 + vn.getUTCMinutes();
   const cursor = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
-  if (minutes < IMPORT_DEADLINE_MINUTES_VN) cursor.setUTCDate(cursor.getUTCDate() - 1);
+  if (minutes < deadlineMinutes) cursor.setUTCDate(cursor.getUTCDate() - 1);
   // Bounded: no closure is anywhere near 60 days.
   for (let i = 0; i < 60 && !isTradingDay(cursor, holidays); i++) {
     cursor.setUTCDate(cursor.getUTCDate() - 1);
