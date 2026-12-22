@@ -91,15 +91,16 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const [labelState, labelAction, labelling] = useActionState(labelClosedTradeDiscipline, undefined);
 
   const chip = CHIP[view.status];
+  const tiles = view.status === "UNAVAILABLE" ? [] : (view.tiles ?? []);
 
   return (
-    <section className="lt-card" aria-labelledby="lt-bk-lock" data-testid="risk-lock-panel">
+    <section className="lt-card lt-bk-lockpanel" aria-labelledby="lt-bk-lock" data-testid="risk-lock-panel">
       <div className="lt-card__head">
         <div>
           <h2 id="lt-bk-lock" className="lt-card__title">
             Khoá rủi ro
           </h2>
-          {view.status === "UNAVAILABLE" ? null : (
+          {view.status === "UNAVAILABLE" || tiles.length > 0 ? null : (
             <div className="lt-card__sub">{view.summary ?? "Số liệu khoá chưa tính được."}</div>
           )}
         </div>
@@ -108,6 +109,29 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
           {chip.text}
         </span>
       </div>
+
+      {tiles.length > 0 ? (
+        <dl className="lt-bk-tiles" data-testid="risk-lock-tiles">
+          {tiles.map((t) => {
+            const tone = t.used >= 1 ? "down" : t.used >= 0.75 ? "warn" : "ok";
+            return (
+              <div key={t.key} className={`lt-bk-tile lt-bk-tile--${tone}`}>
+                <dt>{t.key}</dt>
+                <dd>
+                  <span className="lt-bk-tile__v lt-num">{t.value}</span>
+                  <span className="lt-bk-tile__bar" aria-hidden="true">
+                    <span style={{ width: `${Math.round(t.used * 100)}%` }} />
+                  </span>
+                  <span className="lt-bk-tile__u">
+                    {t.limit}
+                    {t.used >= 1 ? " · đã chạm" : ""}
+                  </span>
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      ) : null}
 
       {/* Lời giải thích xuất hiện đúng một lần; trạng thái luôn có chữ, không chỉ màu. */}
       <div

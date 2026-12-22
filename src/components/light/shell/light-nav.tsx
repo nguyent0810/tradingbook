@@ -12,9 +12,12 @@ export const LIGHT_NAV = [
   { href: "/settings", label: "Cài đặt", icon: "settings" },
 ] as const;
 
-type NavIcon = (typeof LIGHT_NAV)[number]["icon"];
+/** Mục phụ: chỉ có ở thanh bên (> 640px); thanh đáy di động giữ đúng 5 mục chính. */
+export const LIGHT_NAV_MORE = [{ href: "/paper-lab", label: "Đấu trường mô phỏng", icon: "arena" }] as const;
 
-/** Biểu tượng nét 24px. Chỉ hiện ở thanh đáy (≤ 640px); bên cạnh luôn có nhãn chữ. */
+type NavIcon = (typeof LIGHT_NAV)[number]["icon"] | (typeof LIGHT_NAV_MORE)[number]["icon"];
+
+/** Biểu tượng nét 24px, luôn đi kèm nhãn chữ (dải biểu tượng 641–1100px ẩn chữ bằng mắt, không ẩn với trình đọc màn hình). */
 const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
   today: (
     <>
@@ -47,10 +50,36 @@ const ICON_PATHS: Record<NavIcon, React.ReactNode> = {
       <circle cx="10" cy="17" r="2" />
     </>
   ),
+  arena: (
+    <>
+      <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
 };
 
 export function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavIconSvg({ icon }: { icon: NavIcon }) {
+  return (
+    <svg
+      className="lt-nav__icon"
+      aria-hidden="true"
+      focusable="false"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {ICON_PATHS[icon]}
+    </svg>
+  );
 }
 
 export function LightNavView({ pathname }: { pathname: string }) {
@@ -62,21 +91,18 @@ export function LightNavView({ pathname }: { pathname: string }) {
           href={item.href}
           aria-current={isNavActive(pathname, item.href) ? "page" : undefined}
         >
-          <svg
-            className="lt-nav__icon"
-            aria-hidden="true"
-            focusable="false"
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {ICON_PATHS[item.icon]}
-          </svg>
+          <NavIconSvg icon={item.icon} />
+          <span>{item.label}</span>
+        </Link>
+      ))}
+      {LIGHT_NAV_MORE.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          className="lt-nav__more"
+          aria-current={isNavActive(pathname, item.href) ? "page" : undefined}
+        >
+          <NavIconSvg icon={item.icon} />
           <span>{item.label}</span>
         </Link>
       ))}
@@ -85,8 +111,8 @@ export function LightNavView({ pathname }: { pathname: string }) {
 }
 
 /**
- * Trên máy tính là hàng mục trong thanh trên; ≤ 640px CSS ghim nó thành thanh
- * đáy cố định (xem `.lt-nav` trong light.css). Một phần tử duy nhất nên chỉ
+ * Trên máy tính là cột mục trong thanh bên; ≤ 640px CSS ghim nó thành thanh
+ * đáy cố định và ẩn mục phụ (xem `.lt-nav` trong light.css). Một phần tử duy nhất nên chỉ
  * có một landmark "Điều hướng chính".
  */
 export function LightNav() {

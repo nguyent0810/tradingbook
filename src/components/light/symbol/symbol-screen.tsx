@@ -22,7 +22,7 @@ export type SymbolScreenProps = {
   stale: { sessionLabel: string; consequence: string } | null;
 };
 
-type Open = "chart" | "plan" | "quote" | "tech" | "history" | null;
+type Open = "chart" | "history" | null;
 
 /** Nhãn của view model là chữ in hoa kiểu terminal — đổi sang chữ thường dễ đọc. */
 const LABEL: Record<string, string> = {
@@ -56,17 +56,6 @@ function sentence(text: string): string {
   if (text !== text.toLocaleUpperCase("vi")) return text;
   const lower = text.toLocaleLowerCase("vi");
   return lower.charAt(0).toLocaleUpperCase("vi") + lower.slice(1);
-}
-
-/** Ô bảng giá hiện trên thẻ; phần còn lại nằm trong ngăn chi tiết. */
-const QUOTE_SUMMARY = ["Tham chiếu", "Trần", "Sàn", "GTGD 20N"];
-
-function Chevron() {
-  return (
-    <svg className="lt-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
 }
 
 const W = 780;
@@ -273,19 +262,17 @@ function Legend({ model }: { model: F7ViewModel }) {
 }
 
 /**
- * Màn Chi tiết mã (thay F7 terminal). Cùng view model với F7: tiêu đề mã,
- * biểu đồ nến lớn, rồi các thẻ gợi ý · bảng giá · chỉ báo · lịch sử quét —
- * bấm vào thẻ để mở ngăn chi tiết.
+ * Màn Chi tiết mã (thay F7 terminal). Cùng view model với F7: tiêu đề mã, rồi
+ * hai cột — biểu đồ nến và chỉ báo kỹ thuật bên trái; gợi ý tham khảo, bảng giá
+ * phiên và lịch sử quét ở cột phải. Mọi số hiện thẳng trên trang; ngăn chi tiết
+ * chỉ còn cho chú giải biểu đồ và lịch sử quét đầy đủ. Màn hẹp xếp một cột:
+ * biểu đồ, cột phải, rồi chỉ báo.
  */
 export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, stale }: SymbolScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const [ticketOpen, setTicketOpen] = useState(false);
   const close = () => setOpen(null);
 
-  const quoteSummary = QUOTE_SUMMARY.map((k) => model.quote.find((q) => q.key === k)).filter(
-    (q): q is NonNullable<typeof q> => q != null
-  );
-  const target2R = model.rLines.find((l) => l.r === 2)?.price ?? null;
   const hasPlan = model.zone != null || model.stop != null;
   // `evidence` chỉ có khi mã là ứng viên; không ứng viên ⇒ không có gợi ý nào để nói.
   const planEmpty = !hasPlan && model.evidence == null && model.suggestionUnavailable == null;
@@ -301,7 +288,7 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
             </h1>
             {exchange ? <span className="lt-pill">{exchange}</span> : null}
             {model.tier ? (
-              <span className={model.tier === "A" ? "lt-pill lt-pill--up" : "lt-pill"}>
+              <span className={model.tier === "A" ? "lt-pill lt-pill--accent" : "lt-pill"}>
                 Hạng {model.tier} · {fmtNum(model.rankScore, 1)}
               </span>
             ) : (
@@ -350,189 +337,156 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
         </div>
       ) : null}
 
-      {/* ── Biểu đồ ────────────────────────────────────────────────────── */}
-      <section className="lt-card" aria-labelledby="lt-sy-chart">
-        {/* Chỉ phần tiêu đề mở ngăn chú giải: biểu đồ có tương tác riêng
-            (rê chuột, chạm, phím mũi tên) nên không nằm trong nút. */}
-        <button type="button" className="lt-tap" onClick={() => setOpen("chart")}>
+      <div className="lt-sy-grid">
+        {/* ── Biểu đồ ──────────────────────────────────────────────────── */}
+        <section className="lt-card lt-sy-grid__chart" aria-labelledby="lt-sy-chart">
           <div className="lt-card__head">
             <h2 id="lt-sy-chart" className="lt-card__title">
               Nến ngày · {fmtNum(model.candles.length, 0)} phiên
             </h2>
-            <span className="lt-more">Chú giải →</span>
-          </div>
-        </button>
-        {model.chartEmptyReason ? (
-          <div className="lt-empty" style={{ padding: 0 }}>
-            Chưa đủ dữ liệu để vẽ nến. {model.chartEmptyReason}
-          </div>
-        ) : (
-          <CandleChart model={model} height={300} />
-        )}
-        {!model.chartEmptyReason ? <Legend model={model} /> : null}
-      </section>
-
-      {/* ── Gợi ý · Bảng giá ───────────────────────────────────────────── */}
-      {planEmpty ? (
-        // Mã chưa là thiết lập: một dòng toàn chiều rộng; Bảng giá chuyển sang cột phải bên dưới.
-          // Mã chưa là thiết lập: không có gì để tham khảo — một dòng, không chiếm cả khối.
-          <section className="lt-card lt-grow lt-sy-planline" aria-labelledby="lt-sy-plan">
-            <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
-              <div className="lt-sy-planline__row">
-                <h2 id="lt-sy-plan" className="lt-card__title">
-                  Gợi ý tham khảo
-                </h2>
-                <span className="lt-note lt-sy-planline__text">Mã chưa là thiết lập — không có vùng vào hay cắt lỗ.</span>
-                <span className="lt-more">Chi tiết →</span>
-              </div>
+            <button type="button" className="lt-linkbtn" onClick={() => setOpen("chart")}>
+              Chú giải →
             </button>
-          </section>
-      ) : (
-      <div className="lt-row">
-        <section className="lt-card lt-grow" aria-labelledby="lt-sy-plan">
-          <button type="button" className="lt-tap" onClick={() => setOpen("plan")}>
+          </div>
+          {model.chartEmptyReason ? (
+            <div className="lt-empty" style={{ padding: 0 }}>
+              Chưa đủ dữ liệu để vẽ nến. {model.chartEmptyReason}
+            </div>
+          ) : (
+            <CandleChart model={model} height={360} />
+          )}
+          {!model.chartEmptyReason ? <Legend model={model} /> : null}
+        </section>
+
+        {/* ── Cột phải: gợi ý · bảng giá · lịch sử quét ────────────────── */}
+        <div className="lt-col lt-sy-grid__rail">
+          <section className="lt-card" aria-labelledby="lt-sy-plan">
             <div className="lt-card__head">
               <h2 id="lt-sy-plan" className="lt-card__title">
                 Gợi ý tham khảo
               </h2>
-              <span className="lt-more">Chi tiết →</span>
+              {model.evidence ? (
+                <a href={model.evidence.href} target="_blank" rel="noreferrer" className="lt-pill lt-pill--warn">
+                  {model.evidence.label}
+                </a>
+              ) : null}
             </div>
+            {model.suggestionUnavailable ? <div className="lt-banner">{model.suggestionUnavailable}</div> : null}
             {hasPlan ? (
-              <div className="lt-stats">
-                <div className="lt-stat">
-                  <div className="lt-stat__k">Vùng vào</div>
-                  <div className="lt-stat__v lt-num lt-sy-stat-sm">
+              <div className="lt-kv">
+                <div>
+                  <span>Vùng vào</span>
+                  <span className="lt-num">
                     {model.zone ? `${fmtNum(model.zone.low, 2)}–${fmtNum(model.zone.high, 2)}` : GAP}
-                  </div>
+                  </span>
                 </div>
-                <div className="lt-stat">
-                  <div className="lt-stat__k">Cắt lỗ</div>
-                  <div className="lt-stat__v lt-num lt-sy-stat-sm" style={{ color: "var(--lt-down)" }}>
+                <div>
+                  <span>Cắt lỗ (đáy vùng SL)</span>
+                  <span className="lt-num" style={{ color: "var(--lt-down)" }}>
                     {fmtNum(model.stop, 2)}
-                  </div>
+                  </span>
                 </div>
-                <div className="lt-stat">
-                  <div className="lt-stat__k">Mốc 2R</div>
-                  <div className="lt-stat__v lt-num lt-sy-stat-sm" style={{ color: "var(--lt-up)" }}>
-                    {fmtNum(target2R, 2)}
+                {model.rLines.map((l) => (
+                  <div key={l.r}>
+                    <span>Mốc {l.r}R</span>
+                    <span className="lt-num" style={{ color: "var(--lt-up)" }}>
+                      {fmtNum(l.price, 2)}
+                    </span>
                   </div>
-                </div>
+                ))}
               </div>
-            ) : (
+            ) : model.suggestionUnavailable ? null : (
               <p className="lt-note" style={{ margin: 0 }}>
-                {model.suggestionUnavailable ??
-                  (model.tier ? "Không có gợi ý cho ứng viên này." : "Mã chưa là thiết lập — không có vùng vào hay cắt lỗ tham khảo.")}
+                {planEmpty || !model.tier
+                  ? "Mã chưa là thiết lập — không có vùng vào hay cắt lỗ tham khảo."
+                  : "Không có gợi ý cho ứng viên này."}
               </p>
             )}
-          </button>
-          {model.evidence ? (
-            <div className="lt-foot">
-              <a href={model.evidence.href} target="_blank" rel="noreferrer">
-                {model.evidence.label}
-              </a>{" "}
-              · Mức giá tham khảo, không phải chỉ dẫn giao dịch.
-            </div>
-          ) : null}
-        </section>
+            {model.evidence ? (
+              <p className="lt-note lt-sy-railnote">
+                Mức giá tham khảo, chưa được kiểm chứng đủ mẫu; không phải chỉ dẫn giao dịch.
+              </p>
+            ) : null}
+          </section>
 
-        <section className="lt-card lt-side" aria-labelledby="lt-sy-quote">
-          <button type="button" className="lt-tap" onClick={() => setOpen("quote")}>
+          <section className="lt-card" aria-labelledby="lt-sy-quote">
             <div className="lt-card__head">
               <h2 id="lt-sy-quote" className="lt-card__title">
                 Bảng giá phiên
               </h2>
-              <span className="lt-more">Đủ →</span>
             </div>
-            <div className="lt-kv" style={{ width: "100%" }}>
-              {quoteSummary.map((q) => (
+            <div className="lt-kv">
+              {model.quote.map((q) => (
                 <div key={q.key}>
                   <span>{label(q.key)}</span>
                   <span className="lt-num" style={{ color: q.color }}>
-                    {q.value}
+                    {sentence(q.value)}
                   </span>
                 </div>
               ))}
             </div>
-          </button>
-        </section>
-      </div>
-      )}
+            <p className="lt-note lt-sy-railnote">
+              Trần và sàn tính theo biên độ của sàn niêm yết; không rõ sàn thì để trống.
+            </p>
+          </section>
 
-      {/* ── Chỉ báo · Lịch sử quét ─────────────────────────────────────── */}
-      <div className="lt-row">
-        <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-sy-tech">
+          <section className="lt-card lt-card--flush" aria-labelledby="lt-sy-history">
+            <div className="lt-card__head">
+              <h2 id="lt-sy-history" className="lt-card__title">
+                Lịch sử bộ quét
+              </h2>
+              {model.history.length > 4 ? (
+                <button type="button" className="lt-linkbtn" onClick={() => setOpen("history")}>
+                  Tất cả {model.history.length} →
+                </button>
+              ) : null}
+            </div>
+            {model.history.length === 0 ? (
+              <div className="lt-empty">
+                {model.historyEmptyReason ?? "Chưa có lần quét nào ghi nhận mã này."}{" "}
+                <Link href="/setups">Mở Thiết lập</Link>
+              </div>
+            ) : (
+              <ul className="lt-list">
+                {model.history.slice(0, 4).map((h) => (
+                  <li key={`${h.time}-${h.message}`} className="lt-item lt-sy-hist">
+                    <span className="lt-num lt-note">{h.time || GAP}</span>
+                    <span style={{ color: h.color, fontSize: 13 }}>{h.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        {/* ── Chỉ báo kỹ thuật ─────────────────────────────────────────── */}
+        <section className="lt-card lt-card--flush lt-sy-grid__tech" aria-labelledby="lt-sy-tech">
           <div className="lt-card__head">
             <h2 id="lt-sy-tech" className="lt-card__title">
               Chỉ báo kỹ thuật
             </h2>
           </div>
-          <ul className="lt-list">
-            {model.tech.map((t) => (
-              <li key={t.key} className="lt-item">
-                <button type="button" onClick={() => setOpen("tech")} className="lt-sy-techrow">
-                  <span className="lt-item__main">{label(t.key)}</span>
-                  <span className="lt-num" style={{ fontWeight: 600 }}>{t.value}</span>
-                  <span className="lt-sy-status" style={{ color: t.color }}>
-                    {sentence(t.status)}
-                  </span>
-                  <Chevron />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <div className="lt-side lt-sy-sidestack">
-          {planEmpty ? (
-        <section className="lt-card" aria-labelledby="lt-sy-quote">
-          <button type="button" className="lt-tap" onClick={() => setOpen("quote")}>
-            <div className="lt-card__head">
-              <h2 id="lt-sy-quote" className="lt-card__title">
-                Bảng giá phiên
-              </h2>
-              <span className="lt-more">Đủ →</span>
-            </div>
-            <div className="lt-kv" style={{ width: "100%" }}>
-              {quoteSummary.map((q) => (
-                <div key={q.key}>
-                  <span>{label(q.key)}</span>
-                  <span className="lt-num" style={{ color: q.color }}>
-                    {q.value}
-                  </span>
-                </div>
+          <table className="lt-sy-tech">
+            <thead>
+              <tr>
+                <th scope="col">Chỉ báo</th>
+                <th scope="col" className="lt-sy-tech__num">Giá trị</th>
+                <th scope="col" className="lt-sy-tech__num">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {model.tech.map((t) => (
+                <tr key={t.key}>
+                  <th scope="row">{label(t.key)}</th>
+                  <td className="lt-sy-tech__num lt-num">{t.value}</td>
+                  <td className="lt-sy-tech__num" style={{ color: t.color }}>
+                    {t.status && t.status !== GAP ? sentence(t.status) : GAP}
+                  </td>
+                </tr>
               ))}
-            </div>
-          </button>
+            </tbody>
+          </table>
         </section>
-          ) : null}
-        <section className="lt-card lt-card--flush" aria-labelledby="lt-sy-history">
-          <div className="lt-card__head">
-            <h2 id="lt-sy-history" className="lt-card__title">
-              Lịch sử bộ quét
-            </h2>
-            {model.history.length > 4 ? (
-              <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setOpen("history")}>
-                Tất cả {model.history.length} →
-              </button>
-            ) : null}
-          </div>
-          {model.history.length === 0 ? (
-            <div className="lt-empty">
-              {model.historyEmptyReason ?? "Chưa có lần quét nào ghi nhận mã này."}{" "}
-              <Link href="/setups">Mở Thiết lập</Link>
-            </div>
-          ) : (
-            <ul className="lt-list">
-              {model.history.slice(0, 4).map((h) => (
-                <li key={`${h.time}-${h.message}`} className="lt-item lt-sy-hist">
-                  <span className="lt-num lt-note">{h.time || GAP}</span>
-                  <span style={{ color: h.color, fontSize: 14 }}>{h.message}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        </div>
       </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
@@ -545,61 +499,6 @@ export function SymbolScreen({ model, exchange, verdict, equityVnd, loadError, s
           phím mũi tên để xem giá mở/cao/thấp/đóng và khối lượng từng phiên. Vùng vào, vùng cắt lỗ và các mốc R lấy từ gợi ý
           tham khảo; mã không phải thiết lập thì không vẽ các mức này.
         </p>
-      </Drawer>
-
-      <Drawer open={open === "plan"} title="Gợi ý tham khảo" subtitle={model.evidence?.label} onClose={close}>
-        {model.suggestionUnavailable ? <div className="lt-banner">{model.suggestionUnavailable}</div> : null}
-        <KeyValues
-          rows={[
-            { k: "Vùng vào", v: model.zone ? `${fmtNum(model.zone.low, 2)}–${fmtNum(model.zone.high, 2)}` : GAP },
-            { k: "Cắt lỗ (đáy vùng SL)", v: fmtNum(model.stop, 2) },
-            ...model.rLines.map((l) => ({ k: `Mốc ${l.r}R`, v: fmtNum(l.price, 2) })),
-            { k: "Hạng", v: model.tier ? `${model.tier} · điểm ${fmtNum(model.rankScore, 1)}` : "Chưa đạt Cổng 2" },
-          ]}
-        />
-        {model.evidence ? (
-          <p className="lt-note">
-            <a href={model.evidence.href} target="_blank" rel="noreferrer">
-              {model.evidence.label}
-            </a>{" "}
-            — các mức giá là tham khảo, chưa được kiểm chứng đủ mẫu; không phải chỉ dẫn giao dịch.
-          </p>
-        ) : null}
-        <div className="lt-actions">
-          <Link href={`/setups?symbol=${encodeURIComponent(model.symbol)}`} className="lt-btn">
-            Hồ sơ thiết lập
-          </Link>
-        </div>
-      </Drawer>
-
-      <Drawer open={open === "quote"} title="Bảng giá phiên" onClose={close}>
-        <KeyValues
-          rows={model.quote.map((q) => ({
-            k: label(q.key),
-            v: (
-              <span className="lt-num" style={{ color: q.color }}>
-                {sentence(q.value)}
-              </span>
-            ),
-          }))}
-        />
-        <p className="lt-note">Trần và sàn tính theo biên độ của sàn niêm yết; không rõ sàn thì để trống.</p>
-      </Drawer>
-
-      <Drawer open={open === "tech"} title="Chỉ báo kỹ thuật" onClose={close}>
-        <KeyValues
-          rows={model.tech.map((t) => ({
-            k: label(t.key),
-            v: (
-              <span>
-                <span className="lt-num">{t.value}</span>
-                {t.status && t.status !== GAP ? (
-                  <span style={{ color: t.color, marginLeft: 8 }}>{sentence(t.status)}</span>
-                ) : null}
-              </span>
-            ),
-          }))}
-        />
       </Drawer>
 
       <Drawer open={open === "history"} title="Lịch sử bộ quét" subtitle={`${model.history.length} lần ghi nhận`} onClose={close}>

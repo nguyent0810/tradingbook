@@ -20,12 +20,12 @@
   --tm-bg-chrome: var(--lt-surface);
   --tm-bg-chrome-sunken: var(--lt-sunken);
   --tm-bg-chrome-active: var(--lt-accent-soft);
-  --tm-bg-scrim: rgba(26, 29, 33, 0.28);
+  --tm-bg-scrim: rgba(17, 24, 39, 0.32);
 
   /* Viền */
   --tm-line-panel: var(--lt-line);
   --tm-line-row: var(--lt-line-soft);
-  --tm-line-input: #d5d8dd;
+  --tm-line-input: var(--lt-line-strong);
   --tm-line-chrome: var(--lt-line);
   --tm-line-navcell: var(--lt-line);
 
@@ -41,7 +41,7 @@
 
   /* Họ chữ: một họ, số thẳng cột */
   --tm-font-sans: var(--font-be-vietnam), system-ui, sans-serif;
-  --tm-font-mono: var(--font-be-vietnam), system-ui, sans-serif;
+  --tm-font-mono: var(--lt-mono);
 
   /* Nhịp thoáng hơn */
   --tm-h-panel-head: 44px;
@@ -51,9 +51,9 @@
   --tm-h-thead-sm: 30px;
   --tm-h-btn: 36px;
   --tm-pad-cell: 10px;
-  --tm-pad-cell-edge: 20px;
-  --tm-pad-panel: 18px;
-  --tm-radius-ctl: 10px;
+  --tm-pad-cell-edge: 16px;
+  --tm-pad-panel: 16px;
+  --tm-radius-ctl: var(--lt-radius-sm);
   --tm-radius-panel: var(--lt-radius);
   --tm-minw-dash: 0px;
   --tm-minw-symbol: 0px;
@@ -75,15 +75,15 @@
   background: var(--lt-surface);
 }
 .lt-root .tm-panel__head {
-  padding: 0 20px;
-  border-bottom: 1px solid var(--lt-line-soft);
+  padding: 0 16px;
+  border-bottom: 1px solid var(--lt-line);
   background: var(--lt-surface);
 }
 .lt-root .tm-panel__rule {
   display: none;
 }
 .lt-root .tm-panel__title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -99,7 +99,7 @@
 }
 .lt-root .tm-note {
   font-size: 13px;
-  padding: 10px 20px;
+  padding: 10px 16px;
   color: var(--lt-muted);
 }
 .lt-root .tm-body {
@@ -120,31 +120,33 @@
   color: var(--lt-muted);
 }
 .lt-root .tm-kpi__v {
-  font-size: 21px;
-  font-weight: 700;
+  font-family: var(--lt-mono);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 /* ── Bảng ──────────────────────────────────────────────────────────────── */
 .lt-root .tm-table {
-  font-size: 14px;
+  font-size: 13px;
 }
 .lt-root .tm-table th {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   color: var(--lt-muted);
-  background: var(--lt-surface);
+  background: var(--lt-sunken);
 }
 .lt-root .tm-table tbody tr:hover td {
-  background: #fafaf8;
+  background: var(--lt-sunken);
 }
 
 /* ── Nút, ô nhập, tag ──────────────────────────────────────────────────── */
 .lt-root .tm-btn {
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   padding: 0 14px;
@@ -160,9 +162,9 @@
   font-size: 14px;
 }
 .lt-root .tm-tag {
-  border-radius: 999px;
-  padding: 2px 9px;
-  font-size: 12px;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 11.5px;
   letter-spacing: 0;
 }
 

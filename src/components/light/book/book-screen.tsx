@@ -11,7 +11,6 @@ import {
 import { GAP, fmtNum, fmtPct, fmtPctSigned, fmtVndCompactSigned, valueToneVar } from "@/lib/format/vn";
 import type {
   F4ClosedRow,
-  F4Kpi,
   F4OpenRow,
   F4ViewModel,
 } from "@/lib/trades/terminal/f4-view-model";
@@ -82,9 +81,10 @@ function Tone({ value, digits, children }: { value: number | null; digits?: numb
 }
 
 /**
- * Màn "Sổ lệnh" (thay F4 terminal). Vị thế đang mở và rủi ro đang chịu đứng
- * đầu; kết quả, lệnh đã đóng và nhật ký rủi ro bên dưới. Bấm một dòng để mở
- * ngăn chi tiết; thao tác (dời stop, đóng vị thế, ghi chú) mở form có sẵn.
+ * Màn "Sổ lệnh" (thay F4 terminal). Dải chỉ số (rủi ro đang chịu đứng đầu) và
+ * khoá rủi ro ở trên; rồi bảng vị thế đang mở, lệnh đã đóng và nhật ký rủi
+ * ro. Bấm mã để mở ngăn chi tiết; thao tác (dời stop, đóng vị thế,
+ * ghi chú) mở form có sẵn.
  */
 export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookScreenProps) {
   const [open, setOpen] = useState<Open>(null);
@@ -139,157 +139,265 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookSc
         </div>
       ) : null}
 
+      <section className="lt-card lt-card--flush" aria-labelledby="lt-bk-stats">
+        <div className="lt-card__head">
+          <h2 id="lt-bk-stats" className="lt-card__title">
+            Kết quả và rủi ro
+          </h2>
+          <button type="button" className="lt-linkbtn" onClick={() => setOpen({ kind: "stats" })}>
+            Đường vốn và chi tiết →
+          </button>
+        </div>
+        <div className="lt-kpis lt-bk-kpis">
+          <div className="lt-kpi">
+            <span className="lt-kpi__k">Rủi ro đang chịu</span>
+            <span className="lt-kpi__v lt-num" style={{ color: riskKpi?.color }}>
+              {riskKpi?.value ?? GAP}
+            </span>
+            <span className="lt-kpi__u">{riskKpi?.sub ?? "chưa đặt trần"} · nếu mọi vị thế chạm cắt lỗ</span>
+          </div>
+          {statKpis.map((k) => (
+            <div key={k.key} className="lt-kpi">
+              <span className="lt-kpi__k">{sentence(k.key)}</span>
+              <span className="lt-kpi__v lt-num" style={{ color: k.color }}>
+                {k.value}
+              </span>
+              <span className="lt-kpi__u">{k.sub}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <RiskLockPanel view={riskLock} />
 
-      <div className="lt-row">
-        <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-bk-open">
+      <div className="lt-col">
+        <div className="lt-col">
+          <section className="lt-card lt-card--flush" aria-labelledby="lt-bk-open">
+            <div className="lt-card__head">
+              <div>
+                <h2 id="lt-bk-open" className="lt-card__title">
+                  Vị thế đang mở
+                </h2>
+                <div className="lt-card__sub">Giá hiện tại, khoảng cách tới cắt lỗ và bội số R.</div>
+              </div>
+            </div>
+            {model.openRows.length === 0 ? (
+              <div className="lt-empty">
+                {model.openEmptyReason ?? "Chưa có vị thế nào đang mở."}{" "}
+                <Link href="/setups">Xem bảng Thiết lập →</Link>
+              </div>
+            ) : (
+              <>
+                <table className="lt-wtable" data-testid="book-open-table">
+                  <caption className="lt-sr-only">Vị thế đang mở. Bấm mã để xem chi tiết và thao tác.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mã</th>
+                      <th scope="col">Chiều</th>
+                      <th scope="col" className="lt-wtable__num">KL</th>
+                      <th scope="col" className="lt-wtable__num">Giá vào</th>
+                      <th scope="col" className="lt-wtable__num">Giá hiện tại</th>
+                      <th scope="col" className="lt-wtable__num">Cắt lỗ</th>
+                      <th scope="col" className="lt-wtable__num">Cách cắt lỗ</th>
+                      <th scope="col" className="lt-wtable__num">Lãi/lỗ</th>
+                      <th scope="col" className="lt-wtable__num">R</th>
+                      <th scope="col">Sức khoẻ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {model.openRows.map((row) => {
+                      const dist = stopDistancePct(row);
+                      const note = row.staleReason ?? row.alert;
+                      return (
+                        <tr key={row.id}>
+                          <th scope="row">
+                            <button
+                              type="button"
+                              className="lt-rowbtn"
+                              onClick={() => setOpen({ kind: "position", id: row.id })}
+                              aria-label={`Chi tiết vị thế ${row.symbol}`}
+                            >
+                              {row.symbol}
+                            </button>
+                          </th>
+                          <td>{side(row.direction)}</td>
+                          <td className="lt-wtable__num lt-num">{fmtNum(row.quantity, 0)}</td>
+                          <td className="lt-wtable__num lt-num">{fmtNum(row.entryPrice, 2)}</td>
+                          <td className="lt-wtable__num lt-num" style={{ fontWeight: 600 }}>
+                            {fmtNum(row.markPrice, 2)}
+                          </td>
+                          <td className="lt-wtable__num lt-num">{fmtNum(row.stopLoss, 2)}</td>
+                          <td className="lt-wtable__num lt-num">{dist == null ? GAP : fmtPct(dist, 1)}</td>
+                          <td className="lt-wtable__num">
+                            <Tone value={row.unrealizedVnd}>{fmtVndCompactSigned(row.unrealizedVnd)}</Tone>
+                          </td>
+                          <td className="lt-wtable__num">
+                            <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
+                          </td>
+                          <td className="lt-wtable__wrap">
+                            <span style={{ color: row.healthColor, fontWeight: 600 }}>{sentence(row.healthLabel)}</span>
+                            {note ? ` · ${note}` : ""}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <ul className="lt-list lt-watch-list">
+                  {model.openRows.map((row) => {
+                    const dist = stopDistancePct(row);
+                    return (
+                      <li key={row.id} className="lt-item">
+                        <button
+                          type="button"
+                          onClick={() => setOpen({ kind: "position", id: row.id })}
+                          aria-label={`Chi tiết vị thế ${row.symbol}`}
+                        >
+                          <span className="lt-item__sym">
+                            {row.symbol}
+                            <span className="lt-bk-dot" style={{ background: row.healthColor }} aria-hidden="true" />
+                          </span>
+                          <span className="lt-item__main">
+                            {side(row.direction)} {fmtNum(row.quantity, 0)} cp · giá{" "}
+                            <span className="lt-num" style={{ fontWeight: 600 }}>
+                              {fmtNum(row.markPrice, 2)}
+                            </span>
+                            {" · "}
+                            {dist == null ? "chưa có cắt lỗ" : `cách cắt lỗ ${fmtPct(dist, 1)}`}
+                            <div className="lt-item__note">
+                              <span style={{ color: row.healthColor, fontWeight: 600 }}>{sentence(row.healthLabel)}</span>
+                              {row.staleReason ?? row.alert ? ` · ${row.staleReason ?? row.alert}` : ""}
+                            </div>
+                          </span>
+                          <span className="lt-item__end">
+                            <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
+                            <div className="lt-item__note">
+                              <Tone value={row.unrealizedVnd}>{fmtVndCompactSigned(row.unrealizedVnd)}</Tone>
+                            </div>
+                          </span>
+                          <Chevron />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="lt-card lt-card--flush" aria-labelledby="lt-bk-closed">
+            <div className="lt-card__head">
+              <div>
+                <h2 id="lt-bk-closed" className="lt-card__title">
+                  Lệnh đã đóng
+                </h2>
+                {model.closedRows.length > 0 ? (
+                  <div className="lt-card__sub">{fmtNum(model.closedRows.length, 0)} lệnh, mới nhất trước.</div>
+                ) : null}
+              </div>
+            </div>
+            {model.closedRows.length === 0 ? (
+              <div className="lt-empty">{model.closedEmptyReason ?? "Lệnh xuất hiện ở đây sau khi đóng vị thế."}</div>
+            ) : (
+              <>
+                <table className="lt-wtable" data-testid="book-closed-table">
+                  <caption className="lt-sr-only">Lệnh đã đóng. Bấm mã để xem chi tiết và ghi chú.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mã</th>
+                      <th scope="col">Vào → ra</th>
+                      <th scope="col" className="lt-wtable__num">KL</th>
+                      <th scope="col" className="lt-wtable__num">Giá vào</th>
+                      <th scope="col" className="lt-wtable__num">Giá ra</th>
+                      <th scope="col" className="lt-wtable__num">Lãi/lỗ</th>
+                      <th scope="col" className="lt-wtable__num">R</th>
+                      <th scope="col">Lý do đóng</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {model.closedRows.map((row) => (
+                      <tr key={row.id}>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            className="lt-rowbtn"
+                            onClick={() => setOpen({ kind: "closed", id: row.id })}
+                            aria-label={`Chi tiết lệnh đã đóng ${row.symbol}`}
+                          >
+                            {row.symbol}
+                          </button>
+                        </th>
+                        <td>
+                          {row.entryLabel} → {row.exitLabel}
+                        </td>
+                        <td className="lt-wtable__num lt-num">{fmtNum(row.quantity, 0)}</td>
+                        <td className="lt-wtable__num lt-num">{fmtNum(row.entryPrice, 2)}</td>
+                        <td className="lt-wtable__num lt-num">{fmtNum(row.exitPrice, 2)}</td>
+                        <td className="lt-wtable__num">
+                          <Tone value={row.realizedPnlVnd}>{fmtVndCompactSigned(row.realizedPnlVnd)}</Tone>
+                        </td>
+                        <td className="lt-wtable__num">
+                          <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
+                        </td>
+                        <td className="lt-wtable__wrap">{row.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <ul className="lt-list lt-watch-list">
+                  {model.closedRows.map((row) => (
+                    <li key={row.id} className="lt-item">
+                      <button
+                        type="button"
+                        onClick={() => setOpen({ kind: "closed", id: row.id })}
+                        aria-label={`Chi tiết lệnh đã đóng ${row.symbol}`}
+                      >
+                        <span className="lt-item__sym">{row.symbol}</span>
+                        <span className="lt-item__main">
+                          {row.reason}
+                          <div className="lt-item__note">
+                            {row.entryLabel} → {row.exitLabel}
+                          </div>
+                        </span>
+                        <span className="lt-item__end">
+                          <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
+                          <div className="lt-item__note">
+                            <Tone value={row.realizedPnlVnd}>{fmtVndCompactSigned(row.realizedPnlVnd)}</Tone>
+                          </div>
+                        </span>
+                        <Chevron />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        </div>
+
+        <section className="lt-card" aria-labelledby="lt-bk-log">
           <div className="lt-card__head">
             <div>
-              <h2 id="lt-bk-open" className="lt-card__title">
-                Vị thế đang mở
+              <h2 id="lt-bk-log" className="lt-card__title">
+                Nhật ký rủi ro
               </h2>
-              <div className="lt-card__sub">Giá hiện tại, khoảng cách tới cắt lỗ và bội số R.</div>
+              <div className="lt-card__sub">Mốc mở/đóng lệnh và các lần đánh giá sức khoẻ.</div>
             </div>
           </div>
-          {model.openRows.length === 0 ? (
-            <div className="lt-empty">
-              {model.openEmptyReason ?? "Chưa có vị thế nào đang mở."}{" "}
-              <Link href="/setups">Xem bảng Thiết lập →</Link>
-            </div>
+          {model.riskLog.length === 0 ? (
+            <div className="lt-note">{model.riskLogEmptyReason ?? "Sự kiện được ghi khi mở hoặc đóng lệnh."}</div>
           ) : (
-            <ul className="lt-list">
-              {model.openRows.map((row) => {
-                const dist = stopDistancePct(row);
-                return (
-                  <li key={row.id} className="lt-item">
-                    <button
-                      type="button"
-                      onClick={() => setOpen({ kind: "position", id: row.id })}
-                      aria-label={`Chi tiết vị thế ${row.symbol}`}
-                    >
-                      <span className="lt-item__sym">
-                        {row.symbol}
-                        <span className="lt-bk-dot" style={{ background: row.healthColor }} aria-hidden="true" />
-                      </span>
-                      <span className="lt-item__main">
-                        {side(row.direction)} {fmtNum(row.quantity, 0)} cp · giá{" "}
-                        <span className="lt-num" style={{ fontWeight: 600 }}>
-                          {fmtNum(row.markPrice, 2)}
-                        </span>
-                        {" · "}
-                        {dist == null ? "chưa có cắt lỗ" : `cách cắt lỗ ${fmtPct(dist, 1)}`}
-                        <div className="lt-item__note">
-                          <span style={{ color: row.healthColor, fontWeight: 600 }}>{sentence(row.healthLabel)}</span>
-                          {row.staleReason ?? row.alert ? ` · ${row.staleReason ?? row.alert}` : ""}
-                        </div>
-                      </span>
-                      <span className="lt-item__end">
-                        <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
-                        <div className="lt-item__note">
-                          <Tone value={row.unrealizedVnd}>{fmtVndCompactSigned(row.unrealizedVnd)}</Tone>
-                        </div>
-                      </span>
-                      <Chevron />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <RiskLog rows={model.riskLog.slice(0, LOG_PREVIEW)} />
           )}
-        </section>
-
-        <section className="lt-card lt-side" aria-labelledby="lt-bk-risk">
-          <h2 id="lt-bk-risk" className="lt-card__title">
-            Rủi ro đang chịu
-          </h2>
-          <div className="lt-bk-big lt-num" style={{ color: riskKpi?.color }}>
-            {riskKpi?.value ?? GAP}
-          </div>
-          <div className="lt-note">
-            {riskKpi?.sub ?? "chưa đặt trần"} · tổng khoảng lỗ nếu mọi vị thế chạm cắt lỗ.
-          </div>
+          {model.riskLog.length > LOG_PREVIEW ? (
+            <div className="lt-actions">
+              <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setOpen({ kind: "log" })}>
+                Xem cả {fmtNum(model.riskLog.length, 0)} sự kiện →
+              </button>
+            </div>
+          ) : null}
         </section>
       </div>
-
-      <section className="lt-card" aria-labelledby="lt-bk-stats">
-        <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "stats" })}>
-          <div className="lt-card__head">
-            <h2 id="lt-bk-stats" className="lt-card__title">
-              Kết quả
-            </h2>
-            <span className="lt-more">Chi tiết →</span>
-          </div>
-          <div className="lt-bk-stats">
-            {statKpis.slice(0, 4).map((k) => (
-              <Stat key={k.key} kpi={k} />
-            ))}
-          </div>
-        </button>
-      </section>
-
-      <section className="lt-card lt-card--flush" aria-labelledby="lt-bk-closed">
-        <div className="lt-card__head">
-          <div>
-            <h2 id="lt-bk-closed" className="lt-card__title">
-              Lệnh đã đóng
-            </h2>
-            {model.closedRows.length > 0 ? (
-              <div className="lt-card__sub">{fmtNum(model.closedRows.length, 0)} lệnh, mới nhất trước.</div>
-            ) : null}
-          </div>
-        </div>
-        {model.closedRows.length === 0 ? (
-          <div className="lt-empty">{model.closedEmptyReason ?? "Lệnh xuất hiện ở đây sau khi đóng vị thế."}</div>
-        ) : (
-          <ul className="lt-list">
-            {model.closedRows.map((row) => (
-              <li key={row.id} className="lt-item">
-                <button
-                  type="button"
-                  onClick={() => setOpen({ kind: "closed", id: row.id })}
-                  aria-label={`Chi tiết lệnh đã đóng ${row.symbol}`}
-                >
-                  <span className="lt-item__sym">{row.symbol}</span>
-                  <span className="lt-item__main">
-                    {row.reason}
-                    <div className="lt-item__note">
-                      {row.entryLabel} → {row.exitLabel}
-                    </div>
-                  </span>
-                  <span className="lt-item__end">
-                    <Tone value={row.rMultiple}>{fmtR(row.rMultiple)}</Tone>
-                    <div className="lt-item__note">
-                      <Tone value={row.realizedPnlVnd}>{fmtVndCompactSigned(row.realizedPnlVnd)}</Tone>
-                    </div>
-                  </span>
-                  <Chevron />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="lt-card" aria-labelledby="lt-bk-log">
-        <div className="lt-card__head">
-          <div>
-            <h2 id="lt-bk-log" className="lt-card__title">
-              Nhật ký rủi ro
-            </h2>
-            <div className="lt-card__sub">Mốc mở/đóng lệnh và các lần đánh giá sức khoẻ.</div>
-          </div>
-          {model.riskLog.length > LOG_PREVIEW ? (
-            <button type="button" className="lt-btn lt-btn--ghost" onClick={() => setOpen({ kind: "log" })}>
-              Xem cả {fmtNum(model.riskLog.length, 0)} sự kiện →
-            </button>
-          ) : null}
-        </div>
-        {model.riskLog.length === 0 ? (
-          <div className="lt-note">{model.riskLogEmptyReason ?? "Sự kiện được ghi khi mở hoặc đóng lệnh."}</div>
-        ) : (
-          <RiskLog rows={model.riskLog.slice(0, LOG_PREVIEW)} />
-        )}
-      </section>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
       <Drawer
@@ -382,18 +490,6 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock }: BookSc
       {noteRow ? (
         <ClosedTradeModal row={noteRow} exitNote={exitNotesById[noteRow.id] ?? ""} onClose={() => setModal(null)} />
       ) : null}
-    </div>
-  );
-}
-
-function Stat({ kpi }: { kpi: F4Kpi }) {
-  return (
-    <div className="lt-stat">
-      <div className="lt-stat__k">{sentence(kpi.key)}</div>
-      <div className="lt-stat__v lt-num" style={{ color: kpi.color }}>
-        {kpi.value}
-      </div>
-      <div className="lt-stat__u">{kpi.sub}</div>
     </div>
   );
 }

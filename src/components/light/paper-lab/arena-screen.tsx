@@ -56,11 +56,23 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
 
       <div className="lt-pl-sim" role="note">
         <span className="lt-pill lt-pill--warn">Mô phỏng</span>
-        <span>Không dùng vốn thật — mọi danh mục, lệnh và kết quả ở đây đều là giả lập.</span>
-        <span className="lt-pl-sim__meta lt-num">
-          {fmtNum(disclaimer.agentCount, 0)} tác tử · {fmtNum(disclaimer.battleCount, 0)} trận ·{" "}
-          {fmtNum(disclaimer.decisionCount, 0)} quyết định
+        <span className="lt-pl-sim__text">
+          Không dùng vốn thật — mọi danh mục, lệnh và kết quả ở đây đều là giả lập.
         </span>
+        <dl className="lt-pl-sim__stats" data-testid="arena-counts">
+          <div>
+            <dt>Tác tử</dt>
+            <dd>{fmtNum(disclaimer.agentCount, 0)}</dd>
+          </div>
+          <div>
+            <dt>Trận</dt>
+            <dd>{fmtNum(disclaimer.battleCount, 0)}</dd>
+          </div>
+          <div>
+            <dt>Quyết định</dt>
+            <dd>{fmtNum(disclaimer.decisionCount, 0)}</dd>
+          </div>
+        </dl>
       </div>
 
       {stale ? (
@@ -77,6 +89,8 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
         </div>
       ) : null}
 
+      <div className="lt-row">
+        <div className="lt-grow lt-col">
       <section className="lt-card lt-card--flush" aria-labelledby="lt-pl-board">
         <div className="lt-card__head">
           <div>
@@ -94,7 +108,66 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
             {model.agentsEmptyReason ?? "Chưa có danh mục mô phỏng nào được khởi tạo."}
           </div>
         ) : (
-          <ul className="lt-list">
+          <>
+          <table className="lt-wtable" data-testid="arena-board-table">
+            <caption className="lt-sr-only">Bảng xếp hạng tác tử. Bấm tên để xem chi tiết.</caption>
+            <thead>
+              <tr>
+                <th scope="col" className="lt-wtable__num">#</th>
+                <th scope="col">Tác tử</th>
+                <th scope="col">Lớp</th>
+                <th scope="col" className="lt-wtable__num">Lệnh</th>
+                <th scope="col" className="lt-wtable__num">Thắng</th>
+                <th scope="col" className="lt-wtable__num">Sharpe</th>
+                <th scope="col" className="lt-wtable__num">Sụt tối đa</th>
+                <th scope="col">NAV</th>
+                <th scope="col" className="lt-wtable__num">Lãi/lỗ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {model.agents.map((row) => (
+                <tr key={row.agentId}>
+                  <td className="lt-wtable__num">{row.rank}</td>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="lt-rowbtn"
+                      onClick={() => setOpen({ kind: "agent", row })}
+                      aria-label={`Chi tiết tác tử ${row.name}`}
+                    >
+                      {row.name}
+                    </button>
+                  </th>
+                  <td>
+                    <span className="lt-pl-class" style={{ color: row.classColor }}>
+                      {row.classLabel}
+                    </span>
+                  </td>
+                  <td className="lt-wtable__num">{fmtNum(row.tradeCount, 0)}</td>
+                  <td className="lt-wtable__num">{fmtPct(row.winRatePct, 0)}</td>
+                  <td className="lt-wtable__num">{fmtNum(row.sharpeLike, 2)}</td>
+                  <td className="lt-wtable__num">{fmtPct(row.maxDrawdownPct, 1)}</td>
+                  <td>
+                    {row.navSparkline.length >= 2 ? (
+                      <Sparkline
+                        values={row.navSparkline}
+                        width={80}
+                        height={20}
+                        tone="var(--lt-accent)"
+                        label={`NAV ${row.name}`}
+                      />
+                    ) : (
+                      GAP
+                    )}
+                  </td>
+                  <td className="lt-wtable__num" style={{ fontWeight: 600 }}>
+                    <Signed value={row.pnlPct} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="lt-list lt-watch-list">
             {model.agents.map((row) => (
               <li key={row.agentId} className="lt-item">
                 <button
@@ -115,13 +188,15 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
                   </span>
                   <span className="lt-item__end lt-pl-spark">
                     {row.navSparkline.length >= 2 ? (
-                      <Sparkline
-                        values={row.navSparkline}
-                        width={72}
-                        height={22}
-                        tone="var(--lt-accent)"
-                        label={`NAV ${row.name}`}
-                      />
+                      <span className="lt-pl-spark__chart">
+                        <Sparkline
+                          values={row.navSparkline}
+                          width={72}
+                          height={22}
+                          tone="var(--lt-accent)"
+                          label={`NAV ${row.name}`}
+                        />
+                      </span>
                     ) : null}
                     <Signed value={row.pnlPct} />
                   </span>
@@ -130,6 +205,7 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
 
@@ -148,7 +224,44 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
               "Trận được tạo khi tối thiểu 2 tác tử cùng ra quyết định trên một mã trong cùng phiên."}
           </div>
         ) : (
-          <ul className="lt-list">
+          <>
+          <table className="lt-wtable" data-testid="arena-battles-table">
+            <caption className="lt-sr-only">Trận đấu cùng mã. Bấm mã để xem từng tác tử.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Mã</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">Thắng</th>
+                <th scope="col">Phiên</th>
+                <th scope="col">Ghi chú</th>
+                <th scope="col" className="lt-wtable__num">Chuẩn 5 phiên</th>
+              </tr>
+            </thead>
+            <tbody>
+              {model.battles.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="lt-rowbtn"
+                      onClick={() => setOpen({ kind: "battle", id: row.id })}
+                      aria-label={`Chi tiết trận ${row.symbol} phiên ${row.session}`}
+                    >
+                      {row.symbol}
+                    </button>
+                  </th>
+                  <td style={{ fontWeight: 600, color: row.statusColor }}>{row.status}</td>
+                  <td>{row.winner ?? `${GAP} (${fmtNum(row.agentCount, 0)} tác tử)`}</td>
+                  <td className="lt-pl-date">{row.session}</td>
+                  <td className="lt-wtable__wrap">{row.insight || GAP}</td>
+                  <td className="lt-wtable__num">
+                    <Signed value={row.benchmarkPct} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="lt-list lt-watch-list">
             {model.battles.map((row) => (
               <li key={row.id} className="lt-item">
                 <button type="button" onClick={() => setOpen({ kind: "battle", id: row.id })}>
@@ -171,11 +284,13 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
+        </div>
 
-      <div className="lt-row">
-        <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-pl-hof">
+        <div className="lt-side lt-col">
+        <section className="lt-card lt-card--flush" aria-labelledby="lt-pl-hof">
           <div className="lt-card__head">
             <h2 id="lt-pl-hof" className="lt-card__title">
               Bảng vàng
@@ -203,7 +318,7 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
           )}
         </section>
 
-        <section className="lt-card lt-side" aria-labelledby="lt-pl-human">
+        <section className="lt-card" aria-labelledby="lt-pl-human">
           <div className="lt-card__head">
             <h2 id="lt-pl-human" className="lt-card__title">
               Người và tác tử
@@ -224,6 +339,7 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
             </ul>
           )}
         </section>
+        </div>
       </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}

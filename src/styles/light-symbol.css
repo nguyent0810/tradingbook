@@ -117,20 +117,6 @@
   color: var(--lt-surface);
 }
 
-.lt-sy-planline {
-  padding: 14px 20px;
-}
-.lt-sy-planline__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-.lt-sy-planline__text {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
 .lt-sy-xaxis {
   position: relative;
   height: 18px;
@@ -168,25 +154,66 @@
   border-top: 2px dotted var(--lt-up);
 }
 
-.lt-sy-stat-sm {
-  font-size: 17px;
-  overflow-wrap: anywhere;
+/* Hai cột từ 1101px: biểu đồ và chỉ báo bên trái, cột phải chạy dọc cả hai hàng.
+   Hẹp hơn thì một cột theo thứ tự trong DOM: biểu đồ, cột phải, chỉ báo. */
+.lt-sy-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
-
-.lt-item > button.lt-sy-techrow {
-  grid-template-columns: minmax(0, 1fr) auto minmax(84px, auto) 18px;
+@media (min-width: 1101px) {
+  .lt-sy-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    /* Hàng 1 cao đúng bằng biểu đồ; phần cao dư của cột phải dồn xuống hàng 2. */
+    grid-template-rows: auto 1fr;
+  }
+  .lt-sy-grid__chart,
+  .lt-sy-grid__tech {
+    grid-column: 1;
+  }
+  .lt-sy-grid__rail {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
 }
-.lt-sy-status {
+.lt-sy-railnote {
+  margin: 10px 0 0;
+}
+.lt-sy-tech {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 13px;
+}
+.lt-sy-tech th,
+.lt-sy-tech td {
+  padding: 9px 16px;
+  text-align: left;
+  border-top: 1px solid var(--lt-line-soft);
+  font-weight: 400;
+}
+.lt-sy-tech thead th {
+  border-top: 0;
+  background: var(--lt-sunken);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lt-muted);
+}
+.lt-sy-tech tbody th {
   font-weight: 500;
+}
+.lt-sy-tech .lt-sy-tech__num {
   text-align: right;
+}
+.lt-sy-tech td.lt-sy-tech__num:last-child {
+  font-weight: 500;
 }
 .lt-sy-hist {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
   gap: 12px;
   align-items: baseline;
-  padding: 12px 24px;
+  padding: 10px 16px;
 }
 
 @media (max-width: 640px) {
@@ -198,29 +225,12 @@
   .lt-sy-chartrow {
     height: 220px !important;
   }
-  /* light.css ẩn .lt-item__end và đổi lưới 3 cột trên điện thoại; hàng chỉ báo giữ đủ 4 ô. */
-  .lt-item > button.lt-sy-techrow {
-    grid-template-columns: minmax(0, 1fr) auto auto 18px;
-    padding: 12px 16px;
+  .lt-sy-tech th,
+  .lt-sy-tech td {
+    padding: 10px 12px;
   }
   .lt-sy-hist {
     grid-template-columns: 84px minmax(0, 1fr);
     padding: 12px 16px;
   }
-  .lt-stats .lt-sy-stat-sm {
-    font-size: 15px;
-  }
-}
-
-/* Cột phải gộp Bảng giá + Lịch sử quét khi thẻ Gợi ý thu gọn một dòng. */
-.lt-sy-sidestack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.lt-sy-planline__row {
-  width: 100%;
-}
-.lt-sy-planline__row .lt-more {
-  margin-left: auto;
 }

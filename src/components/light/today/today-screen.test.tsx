@@ -158,10 +158,16 @@ describe("TodayScreen — bảng danh mục theo dõi (màn rộng)", () => {
   });
 
   it("ẩn cột không có dữ liệu ở mọi dòng", () => {
-    const html = render({ ...MODEL, watchColumns: { changePct: false, rs20: false } });
-    expect(html).not.toContain(">% ngày<");
-    expect(html).not.toContain(">RS20<");
-    const withChange = render({ ...MODEL, watchColumns: { changePct: true, rs20: false } });
+    // Chỉ xét bảng danh mục: bảng thiết lập phía trên có cột "% ngày" riêng.
+    const watchTable = (html: string) => {
+      const start = html.indexOf('data-testid="watch-table"');
+      return html.slice(start, html.indexOf("</table>", start));
+    };
+    const html = watchTable(render({ ...MODEL, watchColumns: { changePct: false, rs20: false } }));
+    expect(html).toContain("Trạng thái");
+    expect(html).not.toContain("% ngày");
+    expect(html).not.toContain("RS20");
+    const withChange = watchTable(render({ ...MODEL, watchColumns: { changePct: true, rs20: false } }));
     expect(withChange).toContain("% ngày");
   });
 });

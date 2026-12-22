@@ -1,5 +1,7 @@
 "use client";
 
+import type { BreadthContext } from "@/lib/market/breadth-context";
+import { MarketBreadthCard } from "@/components/light/today/market-breadth-card";
 import Link from "next/link";
 import { useState } from "react";
 import { Sparkline } from "@/components/terminal/sparkline";
@@ -9,7 +11,6 @@ import type {
   F1ViewModel,
 } from "@/lib/dashboard/terminal/f1-view-model";
 import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
-import { formatFunnelSummary } from "@/lib/dashboard/v3-user-copy";
 import { symbolHref } from "@/lib/terminal/nav";
 import {
   COMMENTARY_EMPTY_TEXT,
@@ -17,8 +18,6 @@ import {
 } from "@/lib/commentary/commentary-view";
 import { Drawer, KeyValues } from "../drawer";
 import { WatchTable } from "./watch-table";
-import type { BreadthContext } from "@/lib/market/breadth-context";
-import { MarketBreadthCard } from "@/components/light/today/market-breadth-card";
 
 export type TodayScreenProps = {
   model: F1ViewModel;
@@ -114,75 +113,58 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         </div>
       ) : null}
 
-      <div className="lt-row">
-        <section className="lt-card lt-grow" aria-labelledby="lt-market">
-          <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "market" })}>
-            <div className="lt-card__head">
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                <h2 id="lt-market" className="lt-card__title">
-                  Thị trường
-                </h2>
-                <span className={pillClass}>{verdict.untrusted ? "Chưa đo được" : verdict.headline}</span>
-              </div>
-              <span className="lt-more">Vì sao? →</span>
-            </div>
-            <p className="lt-lead">{verdict.explanation}</p>
-            <div className="lt-stats">
-              <div className="lt-stat">
-                <div className="lt-stat__k">VN-Index</div>
-                <div className="lt-stat__v lt-num">{fmtNum(index.latestClose, 2)}</div>
-                <div className="lt-stat__u">
-                  <Change value={index.changePct} />
-                </div>
-              </div>
-              <div className="lt-stat">
-                <div className="lt-stat__k">Phân bổ tham khảo</div>
-                <div className="lt-stat__v lt-num">{verdict.allocation}</div>
-                <div className="lt-stat__u">rủi ro/lệnh {verdict.perTrade}</div>
-              </div>
-              <div className="lt-stat">
-                <div className="lt-stat__k">Điều kiện đầu vào</div>
-                <div className="lt-stat__v">{verdict.confidenceLabel}</div>
-                <div className="lt-stat__u">không phải xác suất thắng</div>
-              </div>
-            </div>
+      <section className="lt-card lt-card--flush" aria-labelledby="lt-market">
+        <div className="lt-kpis">
+          <button type="button" className="lt-kpi lt-kpi--tap" onClick={() => setOpen({ kind: "market" })}>
+            <h2 id="lt-market" className="lt-kpi__k">
+              Thị trường
+            </h2>
+            <span className="lt-kpi__v">
+              <span className={pillClass}>{verdict.untrusted ? "Chưa đo được" : verdict.headline}</span>
+            </span>
+            <span className="lt-more">Vì sao? →</span>
           </button>
-          <div className="lt-foot">
-            <Link href={verdict.evidence.href}>{verdict.evidence.label}</Link> · Mô tả điều kiện thị
-            trường, không phải chỉ dẫn giao dịch.
-          </div>
-        </section>
-
-        <section className="lt-card lt-side" aria-labelledby="lt-index">
-          <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "index" })}>
-            <div className="lt-card__head">
-              <h2 id="lt-index" className="lt-card__title">
-                VN-Index · {index.points.length || GAP} phiên
-              </h2>
+          <button type="button" className="lt-kpi lt-kpi--tap" onClick={() => setOpen({ kind: "index" })}>
+            <span className="lt-kpi__k">VN-Index · {index.points.length || GAP} phiên</span>
+            <span className="lt-kpi__v lt-kpi__v--row">
+              <span className="lt-num">{fmtNum(index.latestClose, 2)}</span>
+              {index.error || index.points.length < 2 ? null : (
+                <Sparkline
+                  values={index.points}
+                  width={84}
+                  height={28}
+                  tone="var(--lt-accent)"
+                  label={`VN-Index ${index.points.length} phiên gần nhất`}
+                />
+              )}
+            </span>
+            <span className="lt-kpi__u">
               <Change value={index.changePct} />
-            </div>
-            {index.error || index.points.length < 2 ? (
-              <div className="lt-note">{index.error ? "Không đọc được lịch sử VN-Index." : "Chưa đủ dữ liệu để vẽ."}</div>
-            ) : (
-              <Sparkline
-                values={index.points}
-                width={260}
-                height={96}
-                tone="var(--lt-accent)"
-                label={`VN-Index ${index.points.length} phiên gần nhất`}
-              />
-            )}
-            <div className="lt-note">
-              {index.firstLabel} → {index.lastLabel}
-            </div>
+              {index.error ? " · không đọc được lịch sử" : index.points.length < 2 ? " · chưa đủ dữ liệu để vẽ" : null}
+            </span>
           </button>
-        </section>
-      </div>
+          <div className="lt-kpi">
+            <span className="lt-kpi__k">Phân bổ tham khảo</span>
+            <span className="lt-kpi__v lt-num">{verdict.allocation}</span>
+            <span className="lt-kpi__u">rủi ro/lệnh {verdict.perTrade}</span>
+          </div>
+          <div className="lt-kpi">
+            <span className="lt-kpi__k">Điều kiện đầu vào</span>
+            <span className="lt-kpi__v">{verdict.confidenceLabel}</span>
+            <span className="lt-kpi__u">không phải xác suất thắng</span>
+          </div>
+        </div>
+        <div className="lt-kpis__foot">
+          <p className="lt-lead">{verdict.explanation}</p>
+          <div className="lt-note">
+            <Link href={verdict.evidence.href}>{verdict.evidence.label}</Link> · Mô tả điều kiện thị trường, không
+            phải chỉ dẫn giao dịch.
+          </div>
+        </div>
+      </section>
 
-      {breadth !== undefined ? <MarketBreadthCard breadth={breadth} /> : null}
-
-      <SessionCommentaryCard commentary={commentary} />
-
+      <div className="lt-row">
+        <div className="lt-grow lt-col">
       {model.setups.length === 0 ? (
         // Rỗng thì một dòng: tiêu đề · lý do · lối sang Thiết lập. Không dựng cả
         // một khối chỉ để nói "không có".
@@ -212,7 +194,52 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
               Mở Thiết lập →
             </Link>
           </div>
-          <ul className="lt-list">
+          <table className="lt-wtable" data-testid="setups-table">
+            <caption className="lt-sr-only">Thiết lập đủ điều kiện. Bấm mã để xem chi tiết.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Mã</th>
+                <th scope="col">Hạng</th>
+                <th scope="col" className="lt-wtable__num">Vùng vào</th>
+                <th scope="col" className="lt-wtable__num">Cắt lỗ</th>
+                <th scope="col" className="lt-wtable__num">Mốc 2R</th>
+                <th scope="col" className="lt-wtable__num">Giá đóng</th>
+                <th scope="col" className="lt-wtable__num">% ngày</th>
+                <th scope="col" className="lt-wtable__num">Điểm</th>
+                <th scope="col">Rủi ro chính</th>
+              </tr>
+            </thead>
+            <tbody>
+              {model.setups.map((row) => (
+                <tr key={row.symbol}>
+                  <th scope="row">
+                    <button type="button" className="lt-rowbtn" onClick={() => setOpen({ kind: "setup", row })}>
+                      {row.symbol}
+                    </button>
+                  </th>
+                  <td>
+                    <span className={row.tier === "A" ? "lt-pill lt-pill--accent" : "lt-pill"}>Hạng {row.tier}</span>
+                  </td>
+                  <td className="lt-wtable__num lt-num">
+                    {row.zoneLow != null && row.zoneHigh != null
+                      ? `${fmtNum(row.zoneLow, 2)}–${fmtNum(row.zoneHigh, 2)}`
+                      : GAP}
+                  </td>
+                  <td className="lt-wtable__num lt-num">{fmtNum(row.stop, 2)}</td>
+                  <td className="lt-wtable__num lt-num">{fmtNum(row.target2R, 2)}</td>
+                  <td className="lt-wtable__num lt-num" style={{ fontWeight: 600 }}>
+                    {fmtNum(row.close, 2)}
+                  </td>
+                  <td className="lt-wtable__num">
+                    <Change value={row.changePct} />
+                  </td>
+                  <td className="lt-wtable__num lt-num">{fmtNum(row.rankScore, 1)}</td>
+                  <td className="lt-wtable__wrap">{row.suggestionUnavailable ?? row.topRisk?.text ?? row.actionHint}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="lt-list lt-watch-list">
             {model.setups.map((row) => (
               <li key={row.symbol} className="lt-item">
                 <button type="button" onClick={() => setOpen({ kind: "setup", row })}>
@@ -275,8 +302,7 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         )}
       </section>
 
-      <div className="lt-row">
-        <section className="lt-card lt-card--flush lt-grow" aria-labelledby="lt-watch">
+        <section className="lt-card lt-card--flush" aria-labelledby="lt-watch">
           <div className="lt-card__head">
             <h2 id="lt-watch" className="lt-card__title">
               Danh mục theo dõi
@@ -315,8 +341,14 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
             </>
           )}
         </section>
+        </div>
 
-        <section className="lt-card lt-side" aria-labelledby="lt-plan">
+        <div className="lt-side lt-col">
+          {breadth !== undefined ? <MarketBreadthCard breadth={breadth} /> : null}
+
+      <SessionCommentaryCard commentary={commentary} />
+
+        <section className="lt-card" aria-labelledby="lt-plan">
           <h2 id="lt-plan" className="lt-card__title">
             Kế hoạch phiên tới
           </h2>
@@ -333,20 +365,34 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
             </ol>
           )}
         </section>
-      </div>
 
-      <section className="lt-card" aria-labelledby="lt-scan">
-        <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "scan" })}>
-          <div className="lt-card__head">
-            <h2 id="lt-scan" className="lt-card__title">
-              Chi tiết bộ quét
-            </h2>
-            <span className="lt-more lt-num">
-              {formatFunnelSummary(model.funnel, (n) => fmtNum(n, 0)) || GAP} · xem →
-            </span>
-          </div>
-        </button>
-      </section>
+          <section className="lt-card" aria-labelledby="lt-scan">
+            <div className="lt-card__head">
+              <h2 id="lt-scan" className="lt-card__title">
+                Chi tiết bộ quét
+              </h2>
+              <button type="button" className="lt-linkbtn" onClick={() => setOpen({ kind: "scan" })}>
+                Nguồn số liệu →
+              </button>
+            </div>
+            {model.funnel.length === 0 ? (
+              <div className="lt-note">Chưa có lần quét.</div>
+            ) : (
+              <div className="lt-funnel">
+                {model.funnel.map((f) => (
+                  <div key={f.key} className="lt-funnel__row">
+                    <span className="lt-funnel__k">{f.key}</span>
+                    <span className="lt-bar" aria-hidden="true">
+                      <span style={{ width: `${f.barWidth}%` }} />
+                    </span>
+                    <span className="lt-funnel__v lt-num">{fmtNum(f.value, 0)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
       <Drawer open={open?.kind === "market"} title="Thị trường hôm nay" subtitle={verdict.headline} onClose={close}>

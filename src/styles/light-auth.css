@@ -1,0 +1,196 @@
+/*
+ * Màn đăng nhập / đăng ký. Dùng token của `.lt-root`; `.lt-auth` bỏ lưới thanh
+ * bên của khung chính.
+ */
+.lt-root.lt-auth {
+  display: block;
+}
+.lt-auth__split {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-wrap: wrap;
+}
+.lt-auth__intro {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 40px;
+  background: var(--lt-side-bg);
+  color: var(--lt-side-ink);
+}
+.lt-auth__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+.lt-auth__pitch {
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lt-auth__title {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.lt-auth__lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lt-auth__facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.lt-auth__facts li {
+  display: flex;
+  gap: 10px;
+}
+.lt-auth__facts li::before {
+  content: "—";
+  color: #6e9bff;
+}
+.lt-auth__main {
+  flex: 1 1 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+.lt-auth__card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--lt-surface);
+  border: 1px solid var(--lt-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.lt-auth__tabs {
+  display: flex;
+  border-bottom: 1px solid var(--lt-line);
+}
+.lt-root .lt-auth__tab {
+  flex: 1;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: var(--lt-muted);
+  box-shadow: inset 0 -2px 0 transparent;
+}
+.lt-root .lt-auth__tab:hover {
+  color: var(--lt-ink);
+  text-decoration: none;
+}
+.lt-root .lt-auth__tab[aria-current="page"] {
+  color: var(--lt-ink);
+  box-shadow: inset 0 -2px 0 var(--lt-accent);
+}
+.lt-root .lt-auth__tab:focus-visible {
+  outline-offset: -2px;
+}
+.lt-auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+.lt-auth__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lt-auth__field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lt-ink-2);
+}
+.lt-auth__field input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--lt-line-strong);
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-surface);
+  color: var(--lt-ink);
+  font: inherit;
+  font-size: 16px; /* < 16px thì iOS tự phóng to khi focus. */
+}
+.lt-auth__field input::placeholder {
+  color: var(--lt-muted);
+}
+.lt-auth__field input[aria-invalid="true"] {
+  border-color: var(--lt-down);
+}
+.lt-auth__alert {
+  padding: 8px 12px;
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-down-soft);
+  color: #a32017;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.lt-auth__submit {
+  min-height: 46px;
+  justify-content: center;
+  font-size: 14px;
+}
+.lt-auth__submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.lt-auth__meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--lt-muted);
+}
+.lt-auth__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--lt-line);
+  background: var(--lt-sunken);
+  font-size: 12px;
+  color: var(--lt-muted);
+}
+.lt-auth__status .lt-dot {
+  background: var(--lt-up);
+}
+.lt-auth__status--down {
+  color: #a32017;
+}
+.lt-auth__status--down .lt-dot {
+  background: var(--lt-down);
+}
+@media (max-width: 640px) {
+  .lt-auth__intro {
+    padding: 24px 20px;
+    gap: 20px;
+  }
+  .lt-auth__title {
+    font-size: 24px;
+  }
+  .lt-auth__main {
+    padding: 24px 16px 40px;
+    align-items: flex-start;
+  }
+}

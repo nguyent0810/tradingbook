@@ -1,9 +1,7 @@
 /* Màn Thiết lập (giao diện nhẹ). Chỉ lớp `lt-su-`; nền dùng light.css. */
 
 .lt-su-funnel {
-  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
 }
 .lt-su-kpis {
   display: grid;
@@ -50,14 +48,39 @@
   text-overflow: ellipsis;
 }
 
-/* Hai bảng theo dõi: xếp chồng toàn chiều rộng, không kéo giãn chiều cao. */
-.lt-su-stack {
+/* Danh sách bên trái, hồ sơ mã bên phải. Dưới 1101px chỉ còn cột danh sách;
+   hồ sơ mở trong ngăn chi tiết (xem setups-screen.tsx, cùng ngưỡng). */
+.lt-su-split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
-.lt-su-stack > .lt-su-half {
-  min-width: 0;
+.lt-su-pane {
+  display: none;
+}
+.lt-su-pane__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lt-su-cands tr.lt-su-row--on > * {
+  background: var(--lt-accent-soft);
+}
+.lt-su-cands tr.lt-su-row--on > th:first-child {
+  box-shadow: inset 3px 0 0 var(--lt-accent);
+}
+@media (min-width: 1101px) {
+  .lt-su-split--pane {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  }
+  .lt-su-pane {
+    display: block;
+    position: sticky;
+    top: 72px;
+    max-height: calc(100vh - 88px);
+    overflow-y: auto;
+  }
 }
 .lt-su-table {
   width: 100%;
@@ -76,7 +99,7 @@
 .lt-su-table th:first-child,
 .lt-su-table td:first-child {
   width: 96px;
-  padding-left: 24px;
+  padding-left: 16px;
 }
 .lt-su-table thead th {
   border-top: 0;
@@ -91,14 +114,14 @@
 }
 .lt-su-table .lt-su-table__go {
   width: 42px;
-  padding-right: 24px;
+  padding-right: 16px;
   text-align: right;
 }
 .lt-su-table tbody tr {
   cursor: pointer;
 }
 .lt-su-table tbody tr:hover {
-  background: #fafaf8;
+  background: var(--lt-sunken);
 }
 .lt-su-table__link {
   color: inherit !important;

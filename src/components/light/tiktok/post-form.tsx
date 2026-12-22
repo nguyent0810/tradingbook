@@ -233,13 +233,14 @@ export function TikTokPostForm({ userId }: { userId: string }) {
 
   return (
     <form
-      className="lt-tk-stack"
+      className="lt-tk-form"
       onSubmit={(e) => {
         e.preventDefault();
         void publish();
       }}
       data-testid="tiktok-post-form"
     >
+      <div className="lt-tk-stack">
       <section className="lt-card" aria-labelledby="lt-tk-account">
         <h2 id="lt-tk-account" className="lt-card__title">
           Đăng lên tài khoản
@@ -306,7 +307,9 @@ export function TikTokPostForm({ userId }: { userId: string }) {
           ) : null}
         </div>
       </section>
+      </div>
 
+      <div className="lt-tk-stack">
       <section className="lt-card" aria-labelledby="lt-tk-details">
         <h2 id="lt-tk-details" className="lt-card__title">
           Chi tiết bài đăng
@@ -366,6 +369,7 @@ export function TikTokPostForm({ userId }: { userId: string }) {
 
           <fieldset className="lt-tk-fieldset">
             <legend>Cho phép người xem</legend>
+            <div className="lt-tk-inline">
             <InteractionCheck
               label="Bình luận"
               checked={draft.allowComment}
@@ -387,6 +391,7 @@ export function TikTokPostForm({ userId }: { userId: string }) {
               locked={locked}
               onChange={(v) => set("allowStitch", v)}
             />
+            </div>
           </fieldset>
 
           <fieldset className="lt-tk-fieldset">
@@ -518,6 +523,7 @@ export function TikTokPostForm({ userId }: { userId: string }) {
           </p>
         </div>
       </section>
+      </div>
     </form>
   );
 }

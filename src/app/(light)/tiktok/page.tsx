@@ -3,17 +3,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { disconnectTikTok } from "@/app/actions/tiktok";
 import { getTikTokConfig, isUploadStorageConfigured } from "@/lib/tiktok/config";
 import { loadRecentPosts } from "@/lib/tiktok/posts";
 import { TikTokPostForm } from "@/components/light/tiktok/post-form";
-import {
-  PRIVACY_LABEL,
-  apiErrorLabel,
-  failReasonLabel,
-  statusLabel,
-} from "@/components/light/tiktok/labels";
-import type { PrivacyLevel } from "@/lib/tiktok/api";
+import { TikTokSide } from "@/components/light/tiktok/tiktok-side";
+import { apiErrorLabel } from "@/components/light/tiktok/labels";
 import { fmtSessionStamp } from "@/lib/format/vn";
 import "@/styles/light-settings.css";
 import "@/styles/light-tiktok.css";
@@ -28,8 +22,8 @@ type Search = Promise<{ error?: string; connected?: string }>;
 function Skeleton() {
   return (
     <div className="lt-page" aria-busy="true">
-      <div style={{ height: 40, width: 220, borderRadius: 12, background: "#ecece7" }} />
-      <div style={{ height: 320, borderRadius: 16, background: "#ecece7" }} />
+      <div style={{ height: 40, width: 220, borderRadius: 8, background: "var(--lt-line)" }} />
+      <div style={{ height: 320, borderRadius: 8, background: "var(--lt-line)" }} />
     </div>
   );
 }
@@ -72,7 +66,7 @@ async function Content({ searchParams }: { searchParams: Search }) {
           </div>
         </section>
       ) : !account ? (
-        <section className="lt-card" aria-labelledby="lt-tk-connect">
+        <section className="lt-card lt-tk-connect" aria-labelledby="lt-tk-connect">
           <h2 id="lt-tk-connect" className="lt-card__title">
             Kết nối tài khoản TikTok
           </h2>
@@ -95,52 +89,10 @@ async function Content({ searchParams }: { searchParams: Search }) {
         <div className="lt-tk-layout">
           <TikTokPostForm userId={session.userId} />
 
-          <div className="lt-tk-stack">
-            <section className="lt-card" aria-labelledby="lt-tk-recent">
-              <h2 id="lt-tk-recent" className="lt-card__title">
-                Bài đăng gần đây
-              </h2>
-              {posts.length === 0 ? (
-                <p className="lt-note">Chưa có bài đăng nào.</p>
-              ) : (
-                <ul className="lt-tk-posts">
-                  {posts.map((p) => {
-                    const s = statusLabel(p.status);
-                    const reason = failReasonLabel(p.failReason);
-                    return (
-                      <li key={p.id}>
-                        <span className={`lt-pill lt-pill--${s.tone}`} style={{ alignSelf: "flex-start" }}>
-                          {s.text}
-                        </span>
-                        <span className="lt-tk-posts__title">{p.title || "(không có tiêu đề)"}</span>
-                        <span className="lt-note">
-                          {PRIVACY_LABEL[p.privacyLevel as PrivacyLevel] ?? p.privacyLevel} ·{" "}
-                          {fmtSessionStamp(new Date(p.createdAt))}
-                        </span>
-                        {reason ? <span className="lt-note">{reason}</span> : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-
-            <section className="lt-card" aria-labelledby="lt-tk-conn">
-              <h2 id="lt-tk-conn" className="lt-card__title">
-                Kết nối
-              </h2>
-              <p className="lt-note">
-                {account.displayName ? `Đang kết nối với ${account.displayName}. ` : ""}
-                Kết nối từ {fmtSessionStamp(account.createdAt)}. Ngắt kết nối sẽ thu hồi quyền của
-                TradeLog trên TikTok và xoá khoá truy cập đang lưu.
-              </p>
-              <form action={disconnectTikTok} style={{ marginTop: 12 }}>
-                <button type="submit" className="lt-btn" data-testid="tiktok-disconnect">
-                  Ngắt kết nối TikTok
-                </button>
-              </form>
-            </section>
-          </div>
+          <TikTokSide
+            posts={posts}
+            account={{ displayName: account.displayName, connectedLabel: fmtSessionStamp(account.createdAt) }}
+          />
         </div>
       )}
     </div>

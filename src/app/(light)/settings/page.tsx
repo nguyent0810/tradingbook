@@ -2,18 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { logout } from "@/app/actions/auth";
 import { prisma } from "@/lib/prisma";
 import { loadSystemStatus } from "@/lib/terminal/system-status";
 import { GAP, fmtSessionStamp } from "@/lib/format/vn";
-import {
-  DangerCard,
-  PasswordCard,
-  ProfileCard,
-  TradingParamsCard,
-} from "@/components/light/settings/settings-forms";
-import { ApiKeysCard } from "@/components/light/settings/api-keys-card";
-import { KeyValues } from "@/components/light/drawer";
+import { SettingsView } from "@/components/light/settings/settings-view";
 import { listApiKeys, MAX_API_KEYS_PER_USER } from "@/lib/api-keys";
 import { correctableCapitalEvents, netDepositsOf } from "@/lib/risk-locks/capital-ledger";
 import "@/styles/light-settings.css";
@@ -24,16 +16,18 @@ export const metadata: Metadata = {
 };
 
 function SettingsSkeleton() {
-  const block = (h: number) => <div style={{ height: h, borderRadius: 16, background: "#ecece7" }} />;
+  const block = (h: number) => (
+    <div style={{ height: h, borderRadius: 8, background: "var(--lt-line)" }} />
+  );
   return (
     <div className="lt-page" aria-busy="true" data-testid="settings-loading">
-      <div style={{ height: 40, width: 200, borderRadius: 12, background: "#ecece7" }} />
+      <div style={{ height: 40, width: 200, borderRadius: 8, background: "var(--lt-line)" }} />
       <div className="lt-st-layout">
+        <div className="lt-st-nav">{block(240)}</div>
         <div className="lt-st-main">
           {block(420)}
           {block(220)}
         </div>
-        <div className="lt-st-side">{block(300)}</div>
       </div>
     </div>
   );
@@ -78,92 +72,34 @@ async function SettingsContent() {
   const correctables = correctableCapitalEvents(capitalEvents, new Date());
 
   return (
-    <div className="lt-page" data-testid="f5-settings">
-      <div>
-        <div className="lt-head__kicker">Tài khoản</div>
-        <h1 className="lt-head__title">Cài đặt</h1>
-      </div>
-
-      <div className="lt-st-layout">
-        <div className="lt-st-main">
-          <TradingParamsCard
-            initial={{
-              accountEquityVnd: ledgerNet ?? settings?.accountEquityVnd ?? null,
-              riskPerTradePct: settings?.riskPerTradePct ?? null,
-              maxPositionPct: settings?.maxPositionPct ?? null,
-              liquidityCapPct: settings?.liquidityCapPct ?? null,
-            }}
-            capital={{
-              hasLedger: capitalEvents.length > 0,
-              correctables: correctables.map((c) => ({
-                id: c.event.id,
-                kind: c.event.kind,
-                amountVnd: c.event.amountVnd,
-                effectiveAmountVnd: c.effectiveAmountVnd,
-                recordedAt: c.event.createdAt.toISOString(),
-                deadline: c.deadline.toISOString(),
-              })),
-            }}
-          />
-          <div className="lt-st-pair">
-            <ProfileCard name={user?.name ?? null} email={user?.email ?? session.email} />
-            <PasswordCard />
-          </div>
-          <ApiKeysCard keys={apiKeys} max={MAX_API_KEYS_PER_USER} />
-          <DangerCard />
-        </div>
-
-        <div className="lt-st-side">
-          <section className="lt-card" aria-labelledby="lt-st-system">
-            <h2 id="lt-st-system" className="lt-card__title">
-              Tình trạng hệ thống
-            </h2>
-            <ul className="lt-st-status">
-              {systemStatus.map((row) => (
-                <li key={row.key}>
-                  <span className="lt-dot" style={{ background: row.color }} />
-                  <span className="lt-st-status__k">{row.key}</span>
-                  <span className="lt-st-status__v lt-num" style={{ color: row.color }}>
-                    {row.value}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="lt-card" aria-labelledby="lt-st-session">
-            <h2 id="lt-st-session" className="lt-card__title">
-              Phiên đăng nhập
-            </h2>
-            {/* Thiết bị và IP không được lưu vào phiên nên không hiển thị. */}
-            <KeyValues
-              rows={[
-                { k: "Tài khoản", v: session.email },
-                {
-                  k: "Hết hạn",
-                  v: session.expiresAt ? fmtSessionStamp(new Date(session.expiresAt)) : GAP,
-                },
-                { k: "Tạo tài khoản", v: user?.createdAt ? fmtSessionStamp(user.createdAt) : GAP },
-              ]}
-            />
-          </section>
-
-          {/* Chỉ hiện ≤ 640px: thanh trên di động không còn chỗ cho nút Đăng xuất.
-              Máy tính giữ nút ở thanh trên nên thẻ này ẩn. */}
-          <section className="lt-card lt-st-signout" aria-labelledby="lt-st-signout">
-            <h2 id="lt-st-signout" className="lt-card__title">
-              Đăng xuất
-            </h2>
-            <p className="lt-note">Kết thúc phiên trên thiết bị này.</p>
-            <form action={logout}>
-              <button type="submit" className="lt-btn" data-testid="settings-signout">
-                Đăng xuất
-              </button>
-            </form>
-          </section>
-        </div>
-      </div>
-    </div>
+    <SettingsView
+      trading={{
+        accountEquityVnd: ledgerNet ?? settings?.accountEquityVnd ?? null,
+        riskPerTradePct: settings?.riskPerTradePct ?? null,
+        maxPositionPct: settings?.maxPositionPct ?? null,
+        liquidityCapPct: settings?.liquidityCapPct ?? null,
+      }}
+      capital={{
+        hasLedger: capitalEvents.length > 0,
+        correctables: correctables.map((c) => ({
+          id: c.event.id,
+          kind: c.event.kind,
+          amountVnd: c.event.amountVnd,
+          effectiveAmountVnd: c.effectiveAmountVnd,
+          recordedAt: c.event.createdAt.toISOString(),
+          deadline: c.deadline.toISOString(),
+        })),
+      }}
+      profile={{ name: user?.name ?? null, email: user?.email ?? session.email }}
+      apiKeys={apiKeys}
+      maxApiKeys={MAX_API_KEYS_PER_USER}
+      systemStatus={systemStatus}
+      session={{
+        email: session.email,
+        expiresLabel: session.expiresAt ? fmtSessionStamp(new Date(session.expiresAt)) : GAP,
+        createdLabel: user?.createdAt ? fmtSessionStamp(user.createdAt) : GAP,
+      }}
+    />
   );
 }
 

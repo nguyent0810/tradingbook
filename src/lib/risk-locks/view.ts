@@ -14,6 +14,18 @@ export type RiskLockView = {
   softHalt: { lockedAt: string; unlabeledTrades: { id: string; symbol: string }[] } | null;
   /** Một dòng số liệu hiện tại; null khi không tính được. */
   summary: string | null;
+  /** Cùng số liệu với `summary`, tách thành từng ô so với ngưỡng; thiếu/rỗng khi không tính được. */
+  tiles?: RiskLockTile[];
+};
+
+/** Một số liệu khoá so với ngưỡng soft halt của nó (ADR 0005). */
+export type RiskLockTile = {
+  key: string;
+  value: string;
+  /** Ngưỡng, viết thành chữ. */
+  limit: string;
+  /** Phần đã dùng của ngưỡng, 0–1 (1 = đã chạm). */
+  used: number;
 };
 
 const LABEL: Record<RiskLockStatus, string> = {
@@ -26,6 +38,40 @@ const LABEL: Record<RiskLockStatus, string> = {
 
 function pct(n: number): string {
   return n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+}
+
+function used(amount: number, limit: number): number {
+  if (!Number.isFinite(amount) || limit <= 0) return 0;
+  return Math.min(1, Math.max(0, amount / limit));
+}
+
+export function toRiskLockTiles(m: NonNullable<RiskLockState["metrics"]>): RiskLockTile[] {
+  return [
+    {
+      key: "Drawdown từ đỉnh vốn",
+      value: `${pct(m.drawdownPct)}%`,
+      limit: `ngưỡng −${T.softHaltDrawdownPct}% · trần −${T.hardCapDrawdownPct}%`,
+      used: used(-m.drawdownPct, T.softHaltDrawdownPct),
+    },
+    {
+      key: "Lãi/lỗ tuần",
+      value: `${pct(m.weeklyPct)}%`,
+      limit: `ngưỡng −${T.weeklyLossPct}%`,
+      used: used(-m.weeklyPct, T.weeklyLossPct),
+    },
+    {
+      key: "Chuỗi thua",
+      value: `${m.lossStreak}/${T.lossStreak}`,
+      limit: `ngưỡng ${T.lossStreak} lệnh liên tiếp`,
+      used: used(m.lossStreak, T.lossStreak),
+    },
+    {
+      key: "Vi phạm quy tắc",
+      value: `${m.ruleViolationsInWindow}/${T.ruleViolations}`,
+      limit: `trong ${T.ruleViolationWindow} lệnh gần nhất`,
+      used: used(m.ruleViolationsInWindow, T.ruleViolations),
+    },
+  ];
 }
 
 export function toRiskLockView(state: RiskLockState): RiskLockView {
@@ -45,5 +91,6 @@ export function toRiskLockView(state: RiskLockState): RiskLockView {
         `lãi/lỗ tuần ${pct(m.weeklyPct)}% (ngưỡng −${T.weeklyLossPct}%) · chuỗi thua ${m.lossStreak}/${T.lossStreak} · ` +
         `vi phạm trong ${T.ruleViolationWindow} lệnh gần nhất ${m.ruleViolationsInWindow}/${T.ruleViolations}`
       : null,
+    tiles: m ? toRiskLockTiles(m) : [],
   };
 }

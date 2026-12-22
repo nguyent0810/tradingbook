@@ -71,11 +71,11 @@
 }
 .lt-sts-table th:first-child,
 .lt-sts-table td:first-child {
-  padding-left: 24px;
+  padding-left: 16px;
 }
 .lt-sts-table th:last-child,
 .lt-sts-table td:last-child {
-  padding-right: 24px;
+  padding-right: 16px;
 }
 .lt-sts-table thead th {
   font-size: 12px;

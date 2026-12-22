@@ -1,9 +1,9 @@
-import { Be_Vietnam_Pro } from "next/font/google";
+import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 
 /**
- * Giao diện nhẹ (thay giao diện terminal theo từng màn): một họ chữ duy nhất,
- * Be Vietnam Pro — thiết kế cho tiếng Việt, dấu không chạm dòng trên. Số liệu
- * dùng `font-variant-numeric: tabular-nums` (lớp `.lt-num`), không cần font mono.
+ * Giao diện nhẹ: Be Vietnam Pro cho chữ (thiết kế cho tiếng Việt, dấu không
+ * chạm dòng trên) và JetBrains Mono cho số liệu (lớp `.lt-num`, biến
+ * `--lt-mono`) để giá, khối lượng và R thẳng cột trong bảng.
  */
 export const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
@@ -12,4 +12,10 @@ export const beVietnamPro = Be_Vietnam_Pro({
   display: "swap",
 });
 
-export const lightFontClass = beVietnamPro.variable;
+export const jetBrainsMono = JetBrains_Mono({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+export const lightFontClass = `${beVietnamPro.variable} ${jetBrainsMono.variable}`;

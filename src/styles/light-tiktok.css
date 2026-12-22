@@ -1,14 +1,37 @@
 /* Màn "Đăng video lên TikTok". Dùng token của light.css, không thêm màu mới. */
+/* Từ 1101px: form bên trái, bài đăng gần đây và kết nối ở cột phải. */
 .lt-tk-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
-@media (max-width: 900px) {
+@media (min-width: 1101px) {
   .lt-tk-layout {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
+}
+/* Form: tài khoản và video một cột, chi tiết và nút đăng cột kia (từ 761px). */
+.lt-tk-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+  color-scheme: light;
+}
+@media (min-width: 761px) {
+  .lt-tk-form {
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  }
+}
+.lt-tk-connect {
+  max-width: 640px;
+}
+.lt-tk-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
 }
 .lt-tk-stack {
   display: flex;
@@ -42,8 +65,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 20px;
-  border: 1px dashed #c3c7ce;
+  padding: 16px;
+  min-width: 0;
+  border: 1px dashed var(--lt-line-strong);
   border-radius: var(--lt-radius-sm);
   background: var(--lt-sunken);
 }
@@ -117,28 +141,42 @@
   width: 100%;
   height: 8px;
 }
+.lt-tk-drop input[type="file"] {
+  max-width: 100%;
+  font: inherit;
+  font-size: 13px;
+}
 .lt-tk-posts {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 .lt-tk-posts li {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--lt-line-soft);
+  padding: 10px 16px;
+  border-top: 1px solid var(--lt-line-soft);
 }
-.lt-tk-posts li:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+.lt-tk-posts li:first-child {
+  border-top: 0;
+}
+.lt-tk-posts__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lt-tk-posts__top .lt-pill {
+  flex: none;
 }
 .lt-tk-posts__title {
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+.lt-tk-posts__reason {
+  color: var(--lt-down);
 }
 /* globals.css đặt color-scheme: dark cho toàn trang; ô chọn và danh sách ở đây phải sáng. */
 .lt-tk-stack {

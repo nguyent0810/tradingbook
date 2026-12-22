@@ -1,24 +1,76 @@
 /* Màn Cài đặt (giao diện nhẹ). Tiền tố lt-st-. Token từ light.css (.lt-root). */
 
+/* Mục lục bám bên trái, các thẻ một cột bên phải. Dưới 1101px mục lục thành
+   một hàng cuộn ngang phía trên. */
 .lt-st-layout {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: flex-start;
+  align-items: start;
 }
 .lt-st-main {
-  flex: 999 1 560px;
   min-width: 0;
+  max-width: 880px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-.lt-st-side {
-  flex: 1 1 300px;
+/* Tiêu đề thẻ là đích của mục lục: chừa chỗ cho thanh trên đang bám. */
+.lt-st-main h2[id] {
+  scroll-margin-top: 84px;
+}
+.lt-st-nav {
   min-width: 0;
+}
+.lt-st-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  gap: 6px;
+  overflow-x: auto;
+}
+.lt-st-nav a {
+  display: block;
+  padding: 7px 12px;
+  border: 1px solid var(--lt-line);
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-surface);
+  color: var(--lt-ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.lt-st-nav a:hover {
+  background: var(--lt-sunken);
+  color: var(--lt-ink);
+}
+.lt-st-nav a.lt-st-nav__danger {
+  color: var(--lt-down);
+}
+@media (min-width: 1101px) {
+  .lt-st-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .lt-st-nav {
+    position: sticky;
+    top: 72px;
+  }
+  .lt-st-nav ul {
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+  }
+  .lt-st-nav a {
+    border-color: transparent;
+    background: transparent;
+    white-space: normal;
+  }
+  .lt-st-nav a:hover {
+    background: var(--lt-line-soft);
+  }
 }
 .lt-st-pair {
   display: grid;
@@ -60,10 +112,10 @@
 .lt-st-input input,
 .lt-st-text {
   width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid #d5d8dd;
-  border-radius: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--lt-line-strong);
+  border-radius: var(--lt-radius-sm);
   background: var(--lt-surface);
   color: var(--lt-ink);
   font: inherit;
@@ -105,7 +157,7 @@
   font-size: 14px;
   color: var(--lt-up);
   background: var(--lt-up-soft);
-  border-radius: 10px;
+  border-radius: var(--lt-radius-sm);
   padding: 10px 12px;
 }
 
@@ -205,8 +257,9 @@ fieldset.lt-st-preview {
   display: block;
   margin-top: 8px;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-surface);
+  font-family: var(--lt-mono);
   font-size: 13px;
   word-break: break-all;
   user-select: all;

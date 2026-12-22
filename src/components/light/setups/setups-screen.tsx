@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SortableTh } from "../sortable-th";
 import { ariaSortFor, nextWatchSort, sortWatchRows, type WatchSort } from "@/lib/setups/terminal/sort-watch-rows";
@@ -43,14 +43,32 @@ function Change({ value }: { value: number | null }) {
 }
 
 function TierPill({ tier }: { tier: "A" | "B" }) {
-  return <span className={tier === "A" ? "lt-pill lt-pill--up" : "lt-pill"}>Hạng {tier}</span>;
+  return <span className={tier === "A" ? "lt-pill lt-pill--accent" : "lt-pill"}>Hạng {tier}</span>;
+}
+
+/** Cùng ngưỡng với CSS: từ 1101px hồ sơ mã nằm cố định bên phải, không mở ngăn. */
+const WIDE_QUERY = "(min-width: 1101px)";
+
+function subscribeWide(onChange: () => void) {
+  const mq = window.matchMedia(WIDE_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function useIsWide(): boolean {
+  return useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_QUERY).matches,
+    () => false
+  );
 }
 
 /**
- * Màn "Thiết lập" (thay F2 terminal). Danh sách ứng viên A/B; bấm một mã để
- * mở hồ sơ trong ngăn chi tiết (gợi ý lệnh tham khảo, định cỡ, tiêu chí Cổng 2,
- * ghi vào sổ lệnh). Cùng view model với F2 — chỉ đổi lớp trình bày.
- * `?symbol=XXX` mở sẵn hồ sơ của mã đó.
+ * Màn "Thiết lập" (thay F2 terminal). Danh sách ứng viên A/B bên trái, hồ sơ
+ * của mã đang chọn (gợi ý lệnh tham khảo, định cỡ, tiêu chí Cổng 2, ghi vào sổ
+ * lệnh) cố định bên phải. Màn hẹp hơn 1101px không đủ chỗ cho hai cột nên hồ sơ
+ * mở trong ngăn chi tiết. Cùng view model với F2 — chỉ đổi lớp trình bày.
+ * `?symbol=XXX` chọn sẵn mã đó.
  */
 export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScreenProps) {
   const searchParams = useSearchParams();
@@ -64,8 +82,18 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
   const [ticketFor, setTicketFor] = useState<F2Detail | null>(null);
   const close = () => setOpen(null);
 
-  const detail = current?.kind === "setup" ? (model.details[current.symbol] ?? null) : null;
+  const isWide = useIsWide();
+  const [picked, setPicked] = useState<string | null>(null);
   const n = model.candidates.length;
+  // Mã đang chọn cho khung hồ sơ: mã vừa bấm, không thì mã trên URL, không thì dòng đầu.
+  const fallback = requested && model.details[requested] ? requested : (model.candidates[0]?.symbol ?? null);
+  const selected = picked && model.details[picked] ? picked : fallback;
+  const paneDetail = selected ? (model.details[selected] ?? null) : null;
+  const detail = current?.kind === "setup" ? (model.details[current.symbol] ?? null) : null;
+  const pick = (symbol: string) => {
+    setPicked(symbol);
+    setOpen(window.matchMedia(WIDE_QUERY).matches ? null : { kind: "setup", symbol });
+  };
 
   return (
     <div className="lt-page" data-testid="setups-screen">
@@ -90,95 +118,166 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
         </div>
       ) : null}
 
-      <section className="lt-card" aria-labelledby="lt-su-funnel">
-        <button type="button" className="lt-tap" onClick={() => setOpen({ kind: "scan" })}>
-          <div className="lt-card__head">
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-              <h2 id="lt-su-funnel" className="lt-card__title">
-                Đường ống bộ quét
-              </h2>
-              {model.verdict ? (
-                <span className={LEVEL_PILL[model.verdict.level] ?? "lt-pill"}>
-                  Phân bổ tham khảo {model.verdict.allocation}
-                </span>
-              ) : null}
-            </div>
-            <span className="lt-more">Nhật ký quét →</span>
-          </div>
-          <div className="lt-su-funnel">
-            {model.funnel.map((cell) => (
-              <div key={cell.key} className="lt-stat">
-                <div className="lt-stat__k">{cell.key}</div>
-                <div className="lt-stat__v lt-num">{fmtNum(cell.value, 0)}</div>
-                <div className="lt-stat__u">{cell.sub}</div>
-              </div>
-            ))}
-          </div>
-        </button>
-        {model.verdictBlockedReason ? <div className="lt-foot">{model.verdictBlockedReason}</div> : null}
-      </section>
-
-      <section className="lt-card lt-card--flush" aria-labelledby="lt-su-cands">
+      <section className="lt-card lt-card--flush" aria-labelledby="lt-su-funnel">
         <div className="lt-card__head">
-          <div>
-            <h2 id="lt-su-cands" className="lt-card__title">
-              Ứng viên đã lọc
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <h2 id="lt-su-funnel" className="lt-card__title">
+              Đường ống bộ quét
             </h2>
-            <div className="lt-card__sub">Bấm một mã để xem hồ sơ, gợi ý tham khảo và định cỡ.</div>
+            {model.verdict ? (
+              <span className={LEVEL_PILL[model.verdict.level] ?? "lt-pill"}>
+                Phân bổ tham khảo {model.verdict.allocation}
+              </span>
+            ) : null}
           </div>
+          <button type="button" className="lt-linkbtn" onClick={() => setOpen({ kind: "scan" })}>
+            Nhật ký quét →
+          </button>
         </div>
-        {n === 0 ? (
-          <div className="lt-empty">
-            {model.candidatesEmptyReason ?? "Lần quét gần nhất không đưa mã nào qua đủ tiêu chí Cổng 2."}
-          </div>
-        ) : (
-          <ul className="lt-list">
-            {model.candidates.map((row) => {
-              const d = model.details[row.symbol];
-              return (
-                <li key={row.symbol} className="lt-item">
-                  <button type="button" onClick={() => setOpen({ kind: "setup", symbol: row.symbol })}>
-                    <span className="lt-item__sym">{row.symbol}</span>
-                    <span className="lt-item__main">
-                      <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                        <TierPill tier={row.tier} />
-                        {d && !d.suggestion.unavailable ? (
-                          <span className="lt-num">
-                            vùng {fmtNum(d.zoneLow, 2)}–{fmtNum(d.zoneHigh, 2)} · SL {fmtNum(d.stop, 2)}
-                          </span>
-                        ) : null}
-                      </span>
-                      <div className="lt-item__note">{row.hint}</div>
-                    </span>
-                    <span className="lt-item__end">
-                      <Change value={row.changePct} />
-                      <div className="lt-item__note lt-num">điểm {fmtNum(row.rankScore, 1)}</div>
-                    </span>
-                    <Chevron />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <div className="lt-kpis lt-su-funnel">
+          {model.funnel.map((cell) => (
+            <div key={cell.key} className="lt-kpi">
+              <span className="lt-kpi__k">{cell.key}</span>
+              <span className="lt-kpi__v lt-num">{fmtNum(cell.value, 0)}</span>
+              <span className="lt-kpi__u">{cell.sub}</span>
+            </div>
+          ))}
+        </div>
+        {model.verdictBlockedReason ? <div className="lt-kpis__foot lt-note">{model.verdictBlockedReason}</div> : null}
       </section>
 
-      <div className="lt-su-stack">
-        <WatchCard
-          id="lt-su-near"
-          title="Suýt đạt"
-          sub="Gần qua Cổng 2. Không phải thiết lập."
-          rows={model.nearMiss}
-          emptyReason={model.nearMissEmptyReason ?? "Không có mã suýt đạt."}
-        />
-        <WatchCard
-          id="lt-su-rs"
-          title="RS dẫn dắt · trượt Cổng 2"
-          sub="Mạnh hơn VN-Index nhưng chưa đủ tiêu chí."
-          rows={model.rsWatch}
-          emptyReason={model.rsWatchEmptyReason ?? "Không có mã nào."}
-          plainStatus
-        />
+      <div className={`lt-su-split${paneDetail ? " lt-su-split--pane" : ""}`}>
+        <div className="lt-col">
+          <section className="lt-card lt-card--flush" aria-labelledby="lt-su-cands">
+            <div className="lt-card__head">
+              <div>
+                <h2 id="lt-su-cands" className="lt-card__title">
+                  Ứng viên đã lọc
+                </h2>
+                <div className="lt-card__sub">Bấm một mã để xem hồ sơ, gợi ý tham khảo và định cỡ.</div>
+              </div>
+            </div>
+            {n === 0 ? (
+              <div className="lt-empty">
+                {model.candidatesEmptyReason ?? "Lần quét gần nhất không đưa mã nào qua đủ tiêu chí Cổng 2."}
+              </div>
+            ) : (
+              <>
+                <table className="lt-wtable lt-su-cands" data-testid="setups-candidates">
+                  <caption className="lt-sr-only">Ứng viên đã lọc. Bấm mã để xem hồ sơ bên cạnh.</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mã</th>
+                      <th scope="col">Hạng</th>
+                      <th scope="col" className="lt-wtable__num">Vùng vào</th>
+                      <th scope="col" className="lt-wtable__num">Cắt lỗ</th>
+                      <th scope="col" className="lt-wtable__num">% ngày</th>
+                      <th scope="col" className="lt-wtable__num">Điểm</th>
+                      <th scope="col">Ghi chú</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {model.candidates.map((row) => {
+                      const d = model.details[row.symbol];
+                      const hasZone = d != null && !d.suggestion.unavailable;
+                      const on = row.symbol === selected;
+                      return (
+                        <tr key={row.symbol} className={on ? "lt-su-row--on" : undefined}>
+                          <th scope="row">
+                            <button
+                              type="button"
+                              className="lt-rowbtn"
+                              aria-pressed={on}
+                              onClick={() => pick(row.symbol)}
+                            >
+                              {row.symbol}
+                            </button>
+                          </th>
+                          <td>
+                            <TierPill tier={row.tier} />
+                          </td>
+                          <td className="lt-wtable__num lt-num">
+                            {hasZone ? `${fmtNum(d.zoneLow, 2)}–${fmtNum(d.zoneHigh, 2)}` : GAP}
+                          </td>
+                          <td className="lt-wtable__num lt-num">{hasZone ? fmtNum(d.stop, 2) : GAP}</td>
+                          <td className="lt-wtable__num">
+                            <Change value={row.changePct} />
+                          </td>
+                          <td className="lt-wtable__num lt-num">{fmtNum(row.rankScore, 1)}</td>
+                          <td className="lt-wtable__wrap">{row.hint}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <ul className="lt-list lt-watch-list">
+                  {model.candidates.map((row) => {
+                    const d = model.details[row.symbol];
+                    return (
+                      <li key={row.symbol} className="lt-item">
+                        <button type="button" onClick={() => pick(row.symbol)}>
+                          <span className="lt-item__sym">{row.symbol}</span>
+                          <span className="lt-item__main">
+                            <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                              <TierPill tier={row.tier} />
+                              {d && !d.suggestion.unavailable ? (
+                                <span className="lt-num">
+                                  vùng {fmtNum(d.zoneLow, 2)}–{fmtNum(d.zoneHigh, 2)} · SL {fmtNum(d.stop, 2)}
+                                </span>
+                              ) : null}
+                            </span>
+                            <div className="lt-item__note">{row.hint}</div>
+                          </span>
+                          <span className="lt-item__end">
+                            <Change value={row.changePct} />
+                            <div className="lt-item__note lt-num">điểm {fmtNum(row.rankScore, 1)}</div>
+                          </span>
+                          <Chevron />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <WatchCard
+            id="lt-su-near"
+            title="Suýt đạt"
+            sub="Gần qua Cổng 2. Không phải thiết lập."
+            rows={model.nearMiss}
+            emptyReason={model.nearMissEmptyReason ?? "Không có mã suýt đạt."}
+          />
+          <WatchCard
+            id="lt-su-rs"
+            title="RS dẫn dắt · trượt Cổng 2"
+            sub="Mạnh hơn VN-Index nhưng chưa đủ tiêu chí."
+            rows={model.rsWatch}
+            emptyReason={model.rsWatchEmptyReason ?? "Không có mã nào."}
+            plainStatus
+          />
+        </div>
+
+        {paneDetail ? (
+          <section className="lt-card lt-su-pane" aria-labelledby="lt-su-pane-title" data-testid="setups-pane">
+            <div className="lt-card__head">
+              <div>
+                <h2 id="lt-su-pane-title" className="lt-card__title">
+                  Hồ sơ {paneDetail.symbol}
+                </h2>
+                <div className="lt-card__sub">Điểm Cổng 2 {fmtNum(paneDetail.rankScore, 1)}</div>
+              </div>
+            </div>
+            <div className="lt-su-pane__body">
+              <SetupDetail
+                detail={paneDetail}
+                verdictNote={paneDetail.sizingNote ?? model.verdictBlockedReason}
+                onLogTrade={() => setTicketFor(paneDetail)}
+              />
+            </div>
+          </section>
+        ) : null}
       </div>
 
       {/* ── Ngăn chi tiết ─────────────────────────────────────────────── */}
@@ -216,7 +315,7 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
       </Drawer>
 
       <Drawer
-        open={current?.kind === "setup" && detail != null}
+        open={!isWide && current?.kind === "setup" && detail != null}
         title={detail ? `${detail.symbol} · Hạng ${detail.tier}` : ""}
         subtitle={detail ? `Điểm Cổng 2 ${fmtNum(detail.rankScore, 1)}` : undefined}
         onClose={close}
@@ -268,7 +367,7 @@ function WatchCard({
   const [sort, setSort] = useState<WatchSort | null>(null);
   const sorted = useMemo(() => sortWatchRows(rows, sort), [rows, sort]);
   return (
-    <section className="lt-card lt-card--flush lt-su-half" aria-labelledby={id}>
+    <section className="lt-card lt-card--flush" aria-labelledby={id}>
       <div className="lt-card__head">
         <div>
           <h2 id={id} className="lt-card__title">

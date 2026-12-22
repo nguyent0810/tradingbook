@@ -26,6 +26,34 @@ const BASE: RiskLockView = {
 const render = (v: Partial<RiskLockView>) => renderToStaticMarkup(<RiskLockPanel view={{ ...BASE, ...v }} />);
 const count = (html: string, s: string) => html.split(s).length - 1;
 
+describe("RiskLockPanel — ô số liệu so với ngưỡng", () => {
+  const TILES = [
+    { key: "Drawdown từ đỉnh vốn", value: "-6,5%", limit: "ngưỡng −8% · trần −15%", used: 0.81 },
+    { key: "Chuỗi thua", value: "5/5", limit: "ngưỡng 5 lệnh liên tiếp", used: 1 },
+  ];
+
+  it("có ô số liệu thì hiện từng ô thay cho dòng tóm tắt; ô chạm ngưỡng nói bằng chữ", () => {
+    const html = render({ tiles: TILES });
+    expect(html).toContain('data-testid="risk-lock-tiles"');
+    expect(html).toContain("-6,5%");
+    expect(html).toContain("lt-bk-tile--warn");
+    expect(html).toContain("lt-bk-tile--down");
+    expect(count(html, "đã chạm")).toBe(1);
+    expect(html).not.toContain("Drawdown 0%");
+  });
+
+  it("không có ô số liệu thì giữ dòng tóm tắt", () => {
+    const html = render({});
+    expect(html).not.toContain("risk-lock-tiles");
+    expect(html).toContain("Drawdown 0%");
+  });
+
+  it("UNAVAILABLE không hiện ô số liệu", () => {
+    const html = render({ status: "UNAVAILABLE", locked: true, reasons: ["x"], summary: null, tiles: TILES });
+    expect(html).not.toContain("risk-lock-tiles");
+  });
+});
+
 describe("RiskLockPanel", () => {
   const capital = MISSING_CAPITAL_REASON;
 
