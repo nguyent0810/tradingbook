@@ -54,6 +54,29 @@ VN cash session alignment: import runs after the prior session close; backup sca
 
 **Never commit** secrets or `.env.prod.local`.
 
+## Trigger (since 2026-12-22)
+
+GitHub's `schedule` trigger started this workflow 6–21 hours late in December 2026, so it is no
+longer the primary trigger.
+
+| Trigger | When | Role |
+|---------|------|------|
+| Vercel Cron → `/api/cron/bar-import-trigger` → `workflow_dispatch` | Mon–Fri 09:17 UTC (16:17 ICT) | Primary |
+| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback: cancels itself when a run succeeded in the last 22 h |
+
+The route needs one Vercel Production env var:
+
+| Vercel env | Purpose |
+|------------|---------|
+| `GITHUB_DISPATCH_TOKEN` | Fine-grained GitHub token, this repository only, **Actions: Read and write** |
+| `GITHUB_DISPATCH_REPO` / `GITHUB_DISPATCH_REF` | Optional; default `nguyent0810/tradingbook` / `main` |
+
+Without the token the route answers HTTP 500 and only the fallback schedule runs. The token
+expires: when it does the route answers HTTP 502 with GitHub's 401, and the fallback takes over.
+On the Vercel Hobby plan a cron fires at some point within its hour, not on the exact minute.
+
+Manual check: `curl -sS -H "Authorization: Bearer $CRON_SECRET" "$DEPLOYMENT_URL/api/cron/bar-import-trigger"`
+
 ---
 
 ## Guardrails
