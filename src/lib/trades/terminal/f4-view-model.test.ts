@@ -1,3 +1,4 @@
+import { collectDisplayStrings, findInternalCodes } from "@/lib/terminal/display-strings";
 import { describe, expect, it } from "vitest";
 import {
   buildF4ViewModel,
@@ -113,8 +114,8 @@ describe("lãi/lỗ chưa thực hiện", () => {
     ).openRows[0];
     expect(row.markPrice).toBe(27.85);
     expect(row.stale).toBe(true);
-    expect(row.staleReason).toContain("2026-08-22");
-    expect(row.staleReason).toContain("2026-08-25");
+    expect(row.staleReason).toContain("22/08/2026");
+    expect(row.staleReason).toContain("25/08/2026");
   });
 
   it("bar đúng phiên chuẩn thì không đánh dấu cũ", () => {
@@ -404,5 +405,29 @@ describe("nhãn đơn vị giá của lệnh", () => {
   it("ngưỡng đúng bằng 1.000 được coi là đồng — cùng quy tắc với khoá rủi ro", () => {
     expect(buildF4ViewModel(input({ openTrades: [openTrade({ entryPrice: 1_000 })] })).openRows[0].priceUnitLabel).toBe("₫");
     expect(buildF4ViewModel(input({ openTrades: [openTrade({ entryPrice: 999.9 })] })).openRows[0].priceUnitLabel).toBe("nghìn ₫");
+  });
+});
+
+describe("không lộ mã nội bộ ra giao diện", () => {
+  // Trường không hiển thị: khoá tra cứu, id, đường dẫn.
+  const NOT_DISPLAYED = new Set<string>([]);
+
+  it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {
+    const strings = collectDisplayStrings(buildF4ViewModel(input()), NOT_DISPLAYED);
+    expect(strings.length).toBeGreaterThan(0);
+    expect(findInternalCodes(strings)).toEqual([]);
+  });
+});
+
+describe("lý do đóng lệnh", () => {
+  const reasonOf = (over: Partial<TradeRecord>) =>
+    buildF4ViewModel(input({ closedTrades: [closedTrade(over)] })).closedRows[0].reason;
+
+  it("hiện lời tiếng Việt của lý do, không in tên enum", () => {
+    expect(reasonOf({ exitReason: "STOP_LOSS_HIT" } as never)).toBe("Chạm cắt lỗ");
+  });
+
+  it("lệnh cũ không ghi lý do thì nêu kết quả bằng tiếng Việt", () => {
+    expect(reasonOf({ exitReason: null, outcome: "LOSS" } as never)).toBe("Lỗ");
   });
 });

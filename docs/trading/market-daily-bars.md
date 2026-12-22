@@ -26,14 +26,35 @@ Use raw prices for fills, limits and order value. Use adjusted prices for indica
 
 finfo returns `ad_*` adjusted as of the request. A row stored on Monday keeps Monday's adjustment. When a stock goes ex-rights on Tuesday the feed re-adjusts its whole history: Tuesday's row is on the new basis, every stored row on the old one, and the series shows a fall that never happened. `stock_daily_bars` has exactly this fault (SSI: 33.35 stored for 2026-01-14, 26.10 for 2026-01-15; the stock really went 33.35 to 32.65).
 
-So after storing a session the import reads the previous stored session again. A symbol whose adjusted close there no longer equals the stored one has been re-adjusted. Its `ad_*` are then replaced for every stored date from the symbol's history, in one transaction, and `adjusted_as_of` is set to the day of the reload. Raw columns are not in that update.
+So the adjusted prices are checked against the feed, and a symbol the feed has re-adjusted has its `ad_*` replaced for every stored date from the symbol's history, in one transaction, with `adjusted_as_of` set to the day of the reload. Raw columns are not in that update.
+
+**The check looks at what is stored, not at what the last run did.** Every row says when its adjusted prices were read (`adjusted_as_of`). For each symbol the rows read longest ago are the stalest: any corporate action since then changed what the feed says for them. One of those rows is compared with the feed. If it agrees, no row of the symbol is stale; if not, the whole symbol is reloaded. A run that fails changes nothing in the table, so the next run finds the same symbol again. No run has to succeed for the series to end up right. (The proof that one row per symbol is enough is at the top of `src/lib/market/market-bars-reconcile.ts`.)
+
+A stored price counts as re-adjusted when the feed's value is more than 0.0015 (one and a half rounding steps) and more than 0.02% away. Measured on 22 December 2026: four sessions read twice some hours apart agreed to the last digit in all 6,231 rows.
+
+| Mode | Run by | Symbols | Limits |
+|---|---|---|---|
+| daily | the import, after storing a session | those with a row on the newest stored session | at most 150 symbols reloaded; at most 40 stored sessions read again, the others taking turns over the following days |
+| full | the end of every history load; `scripts/reconcile-market-bars.ts` | every symbol | none |
+| exact | `scripts/reconcile-market-bars.ts --exact` | every stored session, row by row | none |
+
+After a history load nearly every symbol's stalest rows share one session, so the daily check is one request, plus one for each symbol that has since been listed or reloaded on a day of its own.
+
+```bash
+npx tsx scripts/reconcile-market-bars.ts                 # dry run: what would be reloaded
+npx tsx scripts/reconcile-market-bars.ts --apply
+npx tsx scripts/reconcile-market-bars.ts --exact --apply # one request per stored session, about 3 minutes for 300
+```
 
 Limits:
 
-- Only symbols that have a row on the previous stored session are checked. A symbol that did not trade or was not listed that session is not, until it has a row on a later one.
-- If the feed's history lacks one of the symbol's stored dates, nothing is reloaded for it and the import exits 1 naming the symbol. Until someone looks, that symbol's adjusted series is on two bases.
-- More than 150 re-adjusted symbols in one daily run is treated as a fault of the feed: nothing is reloaded and the import exits 1.
-- `adjusted_as_of` differs between rows of one symbol in normal operation (each daily row carries its own day). Equal bases, different dates. It tells when a row's adjusted prices were read, not whether two rows agree.
+- A symbol with no row on the newest stored session (suspended, delisted) is not checked by the daily run. It is checked on the day it has a row again, and by the full check.
+- `adjusted_as_of` is a day. A row read on the very day of a corporate action, before the feed had re-adjusted, looks like one read after. Only `--exact` finds it. Run `--exact` after a history load that was made on a trading day.
+- If the feed's history lacks one of the symbol's stored dates, nothing is reloaded for it; the run exits 1 and names the symbol, every day, until someone looks.
+- More than 150 re-adjusted symbols in one daily run is treated as a fault of the feed: nothing is reloaded and the run exits 1, every day, until the full check is run by hand.
+- `adjusted_as_of` differs between rows of one symbol in normal operation (each daily row carries its own day). Equal bases, different dates.
+
+When the daily step leaves something undone it prints a GitHub annotation (`::warning title=market_daily_bars adjusted prices::...`) naming the symbols or sessions, because the step itself is allowed to fail.
 
 ## Daily import
 
@@ -43,7 +64,9 @@ Last step of `.github/workflows/production-bar-import.yml`, `continue-on-error`,
 npx tsx scripts/import-market-bars.ts --session-date "$SESSION"
 ```
 
-Exit 0 stored (or already stored); exit 3 nothing storable (the session is today and it is before 15:30 ICT, no rows, or fewer than 100 HOSE instruments traded), with `refusal=<reason>`; exit 1 error. Rows already stored for the session are never changed; a second run adds only missing symbols.
+Exit 0 stored (or already stored) and the adjustment check complete; exit 3 nothing storable (the session is today and it is before 15:30 ICT, no rows, or fewer than 100 HOSE instruments traded), with `refusal=<reason>`; exit 1 error, or the session is stored and the adjustment check was not completed.
+
+A session is refused whole (exit 1, nothing stored) when the feed's answer is not known to be complete (the rows received are not as many as its `totalElements`) or when an instrument with matched volume has a zero price. Rows already stored for the session are never changed; a second run adds only missing symbols.
 
 A session this step misses is not filled by the next day's run. Fill it with the history load below.
 
@@ -55,7 +78,7 @@ npx tsx scripts/backfill-market-bars.ts --sessions 300 --apply
 npx tsx scripts/backfill-market-bars.ts --from 2026-12-01 --to 2026-12-21 --apply
 ```
 
-Dry run by default. Only trading sessions (a VNINDEX bar in the database). A session that already has any row is skipped whole; one transaction per session; 0.4 s between sessions; can be run again. Rows carry `source = "vndirect:finfo:backfill"`. With `--apply`, if the table already held sessions, it ends with the same adjustment check against the newest of them, without the 150-symbol ceiling.
+Dry run by default. Only trading sessions (a VNINDEX bar in the database). A session that already has any row is skipped whole; one transaction per session; 0.4 s between sessions; can be run again. Rows carry `source = "vndirect:finfo:backfill"`. Every call, also one that stores nothing, ends with the full adjustment check; with `--apply` the symbols found are reloaded.
 
 Size: about 1,540 rows a session; 300 sessions is about 460,000 rows.
 

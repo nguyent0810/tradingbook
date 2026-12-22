@@ -15,6 +15,8 @@ export const MARKET_BARS_BACKFILL_SOURCE = "vndirect:finfo:backfill" as const;
 export const MARKET_BARS_ENDPOINT = "https://api-finfo.vndirect.com.vn/v4/stock_prices";
 /** A session has about 1,650 rows; a symbol's history since 2024 about 750. */
 export const MARKET_BARS_PAGE_SIZE = 3000;
+/** More pages than this is not an answer to any request this code makes. */
+export const MARKET_BARS_MAX_PAGES = 20;
 
 /** The feed also lists OTC funds and Bloomberg indices, currencies and commodities. */
 export const MARKET_BAR_FLOORS = ["HOSE", "HNX", "UPCOM"] as const;
@@ -85,6 +87,37 @@ export function marketBarsBySymbolUrl(symbol: string, fromDay: string): string {
   return `${MARKET_BARS_ENDPOINT}?q=code:${code}~date:gte:${fromDay}&size=${MARKET_BARS_PAGE_SIZE}&sort=date:asc`;
 }
 
+/** Page 1 is the url itself; the feed counts pages from 1. */
+export function marketBarsPageUrl(url: string, page: number): string {
+  return page <= 1 ? url : `${url}&page=${page}`;
+}
+
+/**
+ * The first page of an answer: its rows, and how many rows and pages the whole
+ * answer has. Only the first page carries the totals (later pages have
+ * `data`, `currentPage` and `size` only), so they are required here.
+ */
+export function readMarketBarsFirstPage(raw: unknown): { data: unknown[]; totalElements: number; totalPages: number } {
+  if (!isRecord(raw) || !Array.isArray(raw.data)) throw new MarketBarsFormatError("expected { data: [...] }");
+  const { totalElements, totalPages } = raw;
+  const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+  if (!whole(totalElements) || !whole(totalPages)) {
+    throw new MarketBarsFormatError("totalElements and totalPages are required on the first page");
+  }
+  if (totalPages > MARKET_BARS_MAX_PAGES) {
+    throw new MarketBarsFormatError(`${totalPages} pages (${totalElements} rows) for one request`);
+  }
+  return { data: raw.data, totalElements, totalPages };
+}
+
+/** The rows of a page after the first. */
+export function readMarketBarsLaterPage(raw: unknown, page: number): unknown[] {
+  if (!isRecord(raw) || !Array.isArray(raw.data)) {
+    throw new MarketBarsFormatError(`page ${page}: expected { data: [...] }`);
+  }
+  return raw.data;
+}
+
 const PRICE_FIELDS = [
   ["open", "open"],
   ["high", "high"],
@@ -98,6 +131,8 @@ const PRICE_FIELDS = [
   ["adLow", "adLow"],
   ["adClose", "adClose"],
 ] as const;
+/** Prices an instrument with matched volume cannot be without. */
+const TRADED_PRICE_FIELDS = ["open", "high", "low", "close", "adOpen", "adHigh", "adLow", "adClose"] as const;
 const VOLUME_FIELDS = ["nmVolume", "nmValue", "ptVolume", "ptValue"] as const;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -113,6 +148,8 @@ export type ParsedMarketBars = {
 };
 
 /**
+ * @param raw    `{ data, totalElements }` holding EVERY row of the answer (all
+ *               pages: finfoGetAllRows). Fewer rows than totalElements is refused.
  * @param expect what every kept row must be: the session of a by-date request,
  *               or the symbol of a by-symbol one. A row that is neither is a
  *               format error: the query did not mean what this code thinks.
@@ -124,10 +161,15 @@ export function parseMarketBarsResponse(
   if (!isRecord(raw) || !Array.isArray(raw.data)) {
     throw new MarketBarsFormatError("expected { data: [...] }");
   }
-  if (typeof raw.totalPages === "number" && raw.totalPages > 1) {
-    throw new MarketBarsFormatError(
-      `${raw.totalElements} rows do not fit one page of ${MARKET_BARS_PAGE_SIZE}`
-    );
+  // The feed says how many rows the query has. Fewer received is a truncated
+  // answer; without the count nobody can tell. Either way nothing is kept: a
+  // partial session, once stored, is never loaded again.
+  const total = raw.totalElements;
+  if (typeof total !== "number" || !Number.isInteger(total) || total < 0) {
+    throw new MarketBarsFormatError("totalElements is missing, so a truncated answer could not be told from a whole one");
+  }
+  if (raw.data.length !== total) {
+    throw new MarketBarsFormatError(`received ${raw.data.length} of ${total} rows`);
   }
 
   const rows: MarketBarRow[] = [];
@@ -168,6 +210,18 @@ export function parseMarketBarsResponse(
         throw new MarketBarsFormatError(`row ${index} (${symbol} ${date}): ${field} is not a volume`);
       }
       numbers[field] = value;
+    }
+    // An instrument that traded has every price. A zero among them is a broken
+    // row, and the session is refused whole: stored without the row it would
+    // have a hole no later run fills. (None in 218,815 traded rows of 226
+    // sessions, Jan-Dec 2026.)
+    if (numbers.nmVolume! > 0) {
+      const zero = TRADED_PRICE_FIELDS.filter((field) => !(numbers[field]! > 0));
+      if (zero.length > 0) {
+        throw new MarketBarsFormatError(
+          `row ${index} (${symbol} ${date}): traded ${numbers.nmVolume} shares with ${zero.join(", ")} = 0`
+        );
+      }
     }
     if (!(numbers.close! > 0) || !(numbers.adClose! > 0)) {
       withoutPrice += 1;

@@ -23,7 +23,7 @@ export type CioPresentation = {
 const SIGNAL_LABELS: Record<string, string> = {
   gate2_quality_A: "Chất lượng thiết lập hạng A (mẫu hình breakout-pullback mạnh)",
   gate2_quality_B: "Chất lượng thiết lập hạng B (mẫu hình chấp nhận được)",
-  weak_regime: "Chế độ thị trường chung vẫn còn yếu (Gate 1 cảnh báo)",
+  weak_regime: "Chế độ thị trường chung vẫn còn yếu (Cổng 1 cảnh báo)",
   llm_unavailable: "LLM không khả dụng — đã áp dụng quy tắc dự phòng",
 };
 
@@ -40,7 +40,7 @@ const STYLE_LENSES: Record<string, string> = {
 };
 
 function agentDisplayName(slug: string): string {
-  return PAPER_AGENT_SEEDS.find((a) => a.slug === slug)?.displayName ?? slug.replace(/_/g, " ");
+  return PAPER_AGENT_SEEDS.find((a) => a.slug === slug)?.displayName ?? "Tác tử chưa đặt tên";
 }
 
 function agentStyle(slug: string): string {
@@ -48,11 +48,11 @@ function agentStyle(slug: string): string {
 }
 
 export function humanizeSignal(code: string): string {
-  return SIGNAL_LABELS[code] ?? code.replace(/_/g, " ");
+  return SIGNAL_LABELS[code] ?? "Tín hiệu khác";
 }
 
 export function getStyleLens(agentId: string): string {
-  return STYLE_LENSES[agentStyle(agentId)] ?? "Evaluates setup against agent-specific rules.";
+  return STYLE_LENSES[agentStyle(agentId)] ?? "Đánh giá thiết lập theo bộ quy tắc riêng của tác tử.";
 }
 
 function buildAgentActionSummary(

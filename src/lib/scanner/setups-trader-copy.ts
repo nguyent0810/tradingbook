@@ -17,14 +17,17 @@ export const REJECTION_BUCKET_LABELS: Record<string, string> = {
   extension_cap: "Đuổi giá — vượt quá xa trên breakout",
   depth_cap: "Pullback sâu hơn mức mẫu hình cho phép",
   stop_structure: "Khoảng cách vào lệnh/dừng lỗ không khả thi",
-  insufficient_bars: "Không đủ dữ liệu lịch sử cho Gate 2",
+  insufficient_bars: "Không đủ dữ liệu lịch sử cho Cổng 2",
   stale_or_session_mismatch: "Ngày phiên không khớp với chỉ số tham chiếu",
   ma_compute: "Không tính được đường trung bình động",
   unknown: "Không khớp mẫu hình khác",
 };
 
+/** Câu dùng khi một mã lý do chưa có bản dịch: không bao giờ in mã ra giao diện. */
+export const REJECTION_BUCKET_FALLBACK_LABEL = "Chưa khớp đủ điều kiện của mẫu hình";
+
 export function rejectionBucketLabel(categoryKey: string): string {
-  return REJECTION_BUCKET_LABELS[categoryKey] ?? categoryKey.replace(/_/g, " ");
+  return REJECTION_BUCKET_LABELS[categoryKey] ?? REJECTION_BUCKET_FALLBACK_LABEL;
 }
 
 export type RejectionBucketTraderGuide = {

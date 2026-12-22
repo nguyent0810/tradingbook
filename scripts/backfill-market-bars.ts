@@ -14,12 +14,12 @@
  * It can be run again: sessions an earlier run stored are skipped.
  *
  * Rows it writes carry source "vndirect:finfo:backfill". Their adjusted prices
- * are as of the day of the load. If the table already held sessions stored on
- * earlier days, a symbol re-adjusted in between would be on two bases, so with
- * --apply the load ends by reconciling against the newest session it did not
- * write (the same check the daily import makes).
+ * are as of the day of the load. If the table already held rows read on earlier
+ * days, a symbol re-adjusted in between would be on two bases, so every call
+ * ends with the adjustment check over every symbol (the check the daily import
+ * makes, without its limits). With --apply the symbols found are reloaded.
  *
- * Exit codes: 0 done, 1 error.
+ * Exit codes: 0 done, 1 error or an adjustment check that was not completed.
  */
 import "./load-env";
 import { describeDatabaseUrl } from "./load-env";
@@ -29,11 +29,16 @@ import {
   evaluateMarketBarSession,
   toMarketBarRecords,
 } from "../src/lib/market/market-bars-finfo";
-import { planMarketBarBackfill, reconcileAdjustments } from "../src/lib/market/market-bars-reconcile";
+import {
+  planMarketBarBackfill,
+  reconcileIsClean,
+  reconcileStoredAdjustments,
+  reconcileWarnings,
+} from "../src/lib/market/market-bars-reconcile";
 import { writeMarketBarSession } from "../src/lib/market/market-bars-write";
 import { isoDayUtc } from "../src/lib/market/session-date";
 import { unsettledBarReason } from "../src/lib/market/unsettled-bar-guard";
-import { arg, fetchSessionBars, reconcileDeps } from "./lib/market-bars-io";
+import { arg, fetchSessionBars, reconcileDeps, vnToday } from "./lib/market-bars-io";
 
 /** Pause between sessions, so a long load is not a burst of requests. */
 const PAUSE_BETWEEN_SESSIONS_MS = 400;
@@ -74,8 +79,8 @@ async function main(): Promise<number> {
     if (fetched > 0) await new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS));
     fetched += 1;
 
-    const readAt = new Date();
     const parsed = await fetchSessionBars(item.session);
+    const { readAt } = parsed;
     const verdict = evaluateMarketBarSession(parsed.rows, item.session, readAt);
     if (!verdict.ok) {
       lines.push({ session: item.session, outcome: "skipped", reason: verdict.refusal });
@@ -108,19 +113,19 @@ async function main(): Promise<number> {
     );
   }
 
-  // Sessions that were in the table before this load may hold an older
-  // adjustment than the rows just written.
-  const newestOlder = [...sessionsWithRows].sort().at(-1) ?? null;
+  // Rows that were in the table before today may hold an older adjustment
+  // than the rows just written. Checked at the end of EVERY call, also one that
+  // wrote nothing (a load that stopped half-way is run again, and that second
+  // call must still find what the first left). Every symbol, no ceiling: the
+  // older rows may be months old, and by then hundreds of symbols have
+  // legitimately been re-adjusted. In a dry run the check is made and nothing
+  // is reloaded.
   const stored = lines.filter((l) => l.outcome !== "skipped");
-  const reconciled =
-    newestOlder && stored.length > 0
-      ? // No ceiling here: the older session may be months old, and by then
-        // hundreds of symbols have legitimately been re-adjusted.
-        await reconcileAdjustments(
-          reconcileDeps(prisma, apply, new Date(), { maxSymbols: Number.POSITIVE_INFINITY }),
-          newestOlder
-        )
-      : null;
+  const checkedAt = new Date();
+  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, { pauseMs: PAUSE_BETWEEN_SESSIONS_MS }), {
+    mode: "full",
+    today: vnToday(checkedAt),
+  });
 
   const skipped = lines.filter((l) => l.outcome === "skipped");
   console.log(
@@ -143,8 +148,8 @@ async function main(): Promise<number> {
     )
   );
   if (!apply) console.error("[backfill-market-bars] dry run: nothing was written. Add --apply to write.");
-  if (reconciled && (!reconciled.ok || reconciled.failed.length > 0)) return 1;
-  return 0;
+  for (const line of reconcileWarnings(reconciled)) console.log(line);
+  return reconcileIsClean(reconciled) ? 0 : 1;
 }
 
 main()

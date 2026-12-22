@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
+  adjustedPriceDiffers,
   findReadjustedSymbols,
   planAdjustmentReload,
 } from "@/lib/market/market-bars-adjustment";
-import { finfoGetJson } from "@/lib/market/market-bars-fetch";
+import { finfoGetAllRows, finfoGetJson } from "@/lib/market/market-bars-fetch";
 import {
   MARKET_BARS_SOURCE,
   MarketBarsFormatError,
@@ -70,6 +71,9 @@ function bar(symbol: string, date: string, over: Partial<MarketBarRow> = {}): Ma
   };
 }
 
+/** A whole answer as the parser takes it. */
+const feed = (rows: unknown[]) => ({ data: rows, totalElements: rows.length });
+
 /** 16:00 ICT on 21 Dec 2026. */
 const EVENING = new Date("2026-12-21T09:00:00.000Z");
 
@@ -92,17 +96,14 @@ describe("finfo stock_prices: urls", () => {
 describe("parseMarketBarsResponse", () => {
   it("keeps the three exchanges and maps the fields", () => {
     const out = parseMarketBarsResponse(
-      {
-        data: [
-          feedRow(),
-          feedRow({ code: "SHS", floor: "HNX" }),
-          feedRow({ code: "ACV", floor: "UPCOM" }),
-          feedRow({ code: "E1VFVN30", type: "ETF" }),
-          feedRow({ code: "XAU", floor: "BLOOMBERG", type: "COMMODITY" }),
-          feedRow({ code: "VFMVF1", floor: "OTC", type: "IFC" }),
-        ],
-        totalPages: 1,
-      },
+      feed([
+        feedRow(),
+        feedRow({ code: "SHS", floor: "HNX" }),
+        feedRow({ code: "ACV", floor: "UPCOM" }),
+        feedRow({ code: "E1VFVN30", type: "ETF" }),
+        feedRow({ code: "XAU", floor: "BLOOMBERG", type: "COMMODITY" }),
+        feedRow({ code: "VFMVF1", floor: "OTC", type: "IFC" }),
+      ]),
       { date: "2026-12-21" }
     );
     expect(out.rows.map((r) => r.symbol)).toEqual(["FPT", "SHS", "ACV", "E1VFVN30"]);
@@ -132,7 +133,7 @@ describe("parseMarketBarsResponse", () => {
 
   it("keeps raw and adjusted prices apart (DIG, 2 January 2024)", () => {
     const out = parseMarketBarsResponse(
-      { data: [feedRow({ code: "DIG", date: "2024-01-02", close: 26, adClose: 21.208 })] },
+      feed([feedRow({ code: "DIG", date: "2024-01-02", close: 26, adClose: 21.208 })]),
       { symbol: "DIG" }
     );
     expect(out.rows[0]).toMatchObject({ close: 26, adClose: 21.208 });
@@ -140,7 +141,7 @@ describe("parseMarketBarsResponse", () => {
 
   it("does not store an instrument with no price", () => {
     const out = parseMarketBarsResponse(
-      { data: [feedRow(), feedRow({ code: "XXX", close: 0, adClose: 0 })] },
+      feed([feedRow(), feedRow({ code: "XXX", close: 0, adClose: 0, nmVolume: 0, nmValue: 0 })]),
       { date: "2026-12-21" }
     );
     expect(out.rows).toHaveLength(1);
@@ -151,12 +152,45 @@ describe("parseMarketBarsResponse", () => {
     const bad = (data: unknown, expectArg: { date: string } | { symbol: string } = { date: "2026-12-21" }) =>
       expect(() => parseMarketBarsResponse(data, expectArg)).toThrow(MarketBarsFormatError);
     bad({ rows: [] });
-    bad({ data: [feedRow({ close: "47.05" })] });
-    bad({ data: [feedRow({ nmVolume: null })] });
-    bad({ data: [feedRow({ date: "2026-12-18" })] });
-    bad({ data: [feedRow(), feedRow()] });
-    bad({ data: [feedRow()], totalPages: 2, totalElements: 4000 });
-    bad({ data: [feedRow({ code: "HPG" })] }, { symbol: "FPT" });
+    bad(feed([feedRow({ close: "47.05" })]));
+    bad(feed([feedRow({ nmVolume: null })]));
+    bad(feed([feedRow({ date: "2026-12-18" })]));
+    bad(feed([feedRow(), feedRow()]));
+    bad(feed([feedRow({ code: "HPG" })]), { symbol: "FPT" });
+  });
+
+  it("refuses a session in which a traded instrument has a zero price", () => {
+    for (const field of ["open", "high", "low", "close", "adOpen", "adHigh", "adLow", "adClose"]) {
+      expect(() =>
+        parseMarketBarsResponse(feed([feedRow(), feedRow({ code: "HPG", [field]: 0 })]), { date: "2026-12-21" })
+      ).toThrow(new RegExp(`HPG 2026-12-21.*traded.*${field} = 0`));
+    }
+    // Not traded: an idle instrument with no price is left out, as before,
+    // and one with a flat price and no volume is kept.
+    const idle = parseMarketBarsResponse(
+      feed([
+        feedRow(),
+        feedRow({ code: "XXX", nmVolume: 0, nmValue: 0, open: 0, high: 0, low: 0, close: 0, adOpen: 0, adHigh: 0, adLow: 0, adClose: 0 }),
+        feedRow({ code: "YYY", nmVolume: 0, nmValue: 0 }),
+      ]),
+      { date: "2026-12-21" }
+    );
+    expect(idle.rows.map((r) => r.symbol)).toEqual(["FPT", "YYY"]);
+    expect(idle.withoutPrice).toBe(1);
+  });
+
+  it("refuses an answer that is not known to be whole", () => {
+    const refuse = (raw: unknown, message: RegExp) =>
+      expect(() => parseMarketBarsResponse(raw, { date: "2026-12-21" })).toThrow(message);
+    // A cut-off session: one page of a longer answer.
+    refuse({ data: [feedRow()], totalElements: 4000, totalPages: 2 }, /received 1 of 4000 rows/);
+    // No count at all: this used to be accepted.
+    refuse({ data: [feedRow()] }, /totalElements is missing/);
+    refuse({ data: [feedRow()], totalElements: "1", totalPages: "1" }, /totalElements is missing/);
+    // More rows than the feed says there are.
+    refuse({ data: [feedRow(), feedRow({ code: "HPG" })], totalElements: 1 }, /received 2 of 1 rows/);
+    // An empty day is a whole answer.
+    expect(parseMarketBarsResponse({ data: [], totalElements: 0 }, { date: "2026-12-21" }).rows).toEqual([]);
   });
 });
 
@@ -200,6 +234,26 @@ describe("toMarketBarRecords", () => {
     expect(record!.adjustedAsOf.toISOString()).toBe("2026-12-22T00:00:00.000Z");
     expect(record!.capturedAt).toBe(readAt);
     expect(record!.source).toBe("vndirect:finfo");
+  });
+});
+
+describe("adjustedPriceDiffers", () => {
+  it("needs the gap to be more than rounding in absolute AND in relative terms", () => {
+    // One rounding step, at any price: the same price.
+    expect(adjustedPriceDiffers(33.35, 33.351)).toBe(false);
+    expect(adjustedPriceDiffers(0.4, 0.401)).toBe(false);
+    // The old fixed 0.002 called this a re-adjustment: 3 dong on a 100,000-dong stock, 0.003%.
+    expect(adjustedPriceDiffers(100, 100.003)).toBe(false);
+    // 0.02% of 100 is 0.02.
+    expect(adjustedPriceDiffers(100, 100.02)).toBe(false);
+    expect(adjustedPriceDiffers(100, 100.03)).toBe(true);
+    // A low price: two steps are 0.5% of it.
+    expect(adjustedPriceDiffers(0.4, 0.402)).toBe(true);
+    // A real event (SSI, 15 Jan 2026), in either direction.
+    expect(adjustedPriceDiffers(33.35, 26.657)).toBe(true);
+    expect(adjustedPriceDiffers(26.657, 33.35)).toBe(true);
+    // A small cash dividend: 0.3%.
+    expect(adjustedPriceDiffers(20, 19.94)).toBe(true);
   });
 });
 
@@ -405,6 +459,57 @@ describe("applyAdjustmentReload", () => {
     ]);
     await expect(applyAdjustmentReload(prisma, partial, day("2026-01-15"))).rejects.toThrow(/not in the feed/);
     expect(state.rows.map((r) => r.adClose)).toEqual([32.45, 32.75, 33.35]);
+  });
+});
+
+describe("finfoGetAllRows", () => {
+  // The feed as measured on 22 Dec 2026: only page 1 carries the totals, and a
+  // page past the end is an empty list.
+  const paged = (pages: unknown[]) => {
+    const calls: string[] = [];
+    return {
+      calls,
+      fetchImpl: async (url: string) => {
+        calls.push(url);
+        const page = Number(/&page=(\d+)/.exec(url)?.[1] ?? 1);
+        return { ok: true, status: 200, json: async () => pages[page - 1] ?? { data: [], currentPage: page } };
+      },
+    };
+  };
+  const day = (n: number) => feedRow({ code: "SSI", date: `2026-12-${String(n).padStart(2, "0")}` });
+
+  it("reads every page of a symbol's history", async () => {
+    const o = paged([
+      { data: [day(1), day(2)], currentPage: 1, size: 2, totalElements: 5, totalPages: 3 },
+      { data: [day(3), day(4)], currentPage: 2, size: 2 },
+      { data: [day(7)], currentPage: 3, size: 2 },
+    ]);
+    const all = await finfoGetAllRows("https://x/y?q=code:SSI&size=2", o);
+    expect(o.calls).toEqual([
+      "https://x/y?q=code:SSI&size=2",
+      "https://x/y?q=code:SSI&size=2&page=2",
+      "https://x/y?q=code:SSI&size=2&page=3",
+    ]);
+    expect(parseMarketBarsResponse(all, { symbol: "SSI" }).rows.map((r) => r.date)).toEqual([
+      "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07",
+    ]);
+  });
+
+  it("is refused by the parser when a page comes back short", async () => {
+    const o = paged([
+      { data: [day(1), day(2)], currentPage: 1, size: 2, totalElements: 5, totalPages: 3 },
+      { data: [day(3), day(4)], currentPage: 2, size: 2 },
+      { data: [], currentPage: 3, size: 2 },
+    ]);
+    const all = await finfoGetAllRows("u", o);
+    expect(() => parseMarketBarsResponse(all, { symbol: "SSI" })).toThrow(/received 4 of 5 rows/);
+  });
+
+  it("refuses a first page without totals, and an absurd number of pages", async () => {
+    await expect(finfoGetAllRows("u", paged([{ data: [day(1)] }]))).rejects.toThrow(MarketBarsFormatError);
+    await expect(
+      finfoGetAllRows("u", paged([{ data: [day(1)], totalElements: 900_000, totalPages: 300 }]))
+    ).rejects.toThrow(/300 pages/);
   });
 });
 

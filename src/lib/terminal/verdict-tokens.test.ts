@@ -57,7 +57,7 @@ describe("Gate 1", () => {
   it("ĐẠT xanh · CẢNH BÁO amber · FAIL đỏ", () => {
     expect(gate1Label("PASS")).toBe("Đạt");
     expect(gate1Label("WARNING")).toBe("Cảnh báo");
-    expect(gate1Label("FAIL")).toBe("FAIL");
+    expect(gate1Label("FAIL")).toBe("Không đạt");
     expect(gate1Color("PASS")).toBe("var(--tm-up)");
     expect(gate1Color("WARNING")).toBe("var(--tm-accent)");
     expect(gate1Color("FAIL")).toBe("var(--tm-down)");

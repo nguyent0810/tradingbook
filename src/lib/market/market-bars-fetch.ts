@@ -1,7 +1,13 @@
 /**
- * One GET against finfo with retries. The network is a parameter, so callers
- * are tested without it.
+ * GETs against finfo with retries, and the reading of an answer that spans
+ * pages. The network is a parameter, so callers are tested without it.
  */
+import {
+  marketBarsPageUrl,
+  readMarketBarsFirstPage,
+  readMarketBarsLaterPage,
+} from "@/lib/market/market-bars-finfo";
+
 export type FetchLike = (
   url: string,
   init: { headers: Record<string, string>; signal: AbortSignal }
@@ -50,4 +56,20 @@ export async function finfoGetJson(url: string, options: FinfoGetOptions): Promi
     if (attempt < attempts) await sleep(retryWaitMs(attempt));
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+/**
+ * Every row of an answer, however many pages it has, with the count the feed
+ * gave for it. The parser refuses the result if the two do not agree.
+ */
+export async function finfoGetAllRows(
+  url: string,
+  options: FinfoGetOptions
+): Promise<{ data: unknown[]; totalElements: number }> {
+  const first = readMarketBarsFirstPage(await finfoGetJson(url, options));
+  const data = [...first.data];
+  for (let page = 2; page <= first.totalPages; page += 1) {
+    data.push(...readMarketBarsLaterPage(await finfoGetJson(marketBarsPageUrl(url, page), options), page));
+  }
+  return { data, totalElements: first.totalElements };
 }

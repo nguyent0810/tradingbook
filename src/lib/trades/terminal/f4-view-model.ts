@@ -5,6 +5,7 @@ import {
   fmtVndCompact,
   fmtVndCompactSigned,
   valueToneVar,
+  fmtSessionDate,
 } from "@/lib/format/vn";
 
 import { tradePnlVnd, tradePriceToKvndFactor } from "@/lib/risk-locks/trade-pnl-vnd";
@@ -186,9 +187,33 @@ function utcDay(date: Date): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
+/** Cùng lời với ô chọn "Lý do đóng" ở hộp thoại đóng vị thế. */
+const EXIT_REASON_LABELS: Record<string, string> = {
+  TAKE_PROFIT_HIT: "Chạm chốt lời",
+  STOP_LOSS_HIT: "Chạm cắt lỗ",
+  ZONE_INVALIDATED: "Vùng mua mất hiệu lực",
+  STRUCTURE_BROKEN: "Vỡ cấu trúc",
+  HEALTH_DEGRADED_EOD: "Sức khoẻ xuống cấp",
+  TIME_STOP: "Hết thời gian giữ",
+  MANUAL_RULE_BASED_EXIT: "Thoát theo quy tắc",
+};
+
+const OUTCOME_LABELS: Record<string, string> = {
+  WIN: "Lãi",
+  LOSS: "Lỗ",
+  BREAKEVEN: "Hoà vốn",
+};
+
+/** Lý do đóng bằng tiếng Việt; lệnh cũ không ghi lý do thì nêu kết quả. Không in tên enum. */
+function exitReasonLabel(exitReason: string | null, outcome: string | null): string {
+  if (exitReason) return EXIT_REASON_LABELS[exitReason] ?? "Lý do khác";
+  if (outcome) return OUTCOME_LABELS[outcome] ?? GAP;
+  return GAP;
+}
+
 function dayLabel(date: Date | null): string {
   if (!date) return GAP;
-  return date.toISOString().slice(0, 10);
+  return fmtSessionDate(date);
 }
 
 function holdingDays(entry: Date, exit: Date | null, now: Date): number | null {
@@ -463,7 +488,7 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
     exitPrice: finite(trade.exitPrice),
     realizedPnlVnd: realizedVnd(trade),
     rMultiple: finite(trade.rMultiple),
-    reason: trade.exitReason ?? trade.outcome ?? GAP,
+    reason: exitReasonLabel(trade.exitReason, trade.outcome),
     color: valueToneVar(trade.realizedPnl),
   }));
 
