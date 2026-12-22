@@ -14,6 +14,24 @@ export const FOREIGN_SCOPE_HINT = "Gồm cả giao dịch thoả thuận và lô
 const FOREIGN_ROLLUP_HINT =
   "Số liệu gộp 5D/10D chỉ xuất hiện sau 5–10 phiên giao dịch tới.";
 
+/** Chữ hiện ở ô tổng nhiều phiên khi chưa cộng được. */
+export const FOREIGN_ROLLUP_PENDING_DISPLAY = "Chưa đủ phiên";
+
+/**
+ * Tổng N phiên chỉ cộng các phiên LIÊN TIẾP có dữ liệu, nên sau khi nguồn đứt
+ * hoặc đổi nguồn nó là null trong N−1 phiên đầu. Phiên đã có số 1 phiên mà thiếu
+ * tổng thì nói rõ lý do, không bỏ dòng và không hiện 0.
+ */
+function rollupPendingChip(id: string, label: string, sessions: number): EvidenceChipDto {
+  return {
+    id,
+    label,
+    display: FOREIGN_ROLLUP_PENDING_DISPLAY,
+    provenance: "derived",
+    hint: `Tổng ${sessions} phiên chỉ cộng các phiên liên tiếp có dữ liệu; hiện chưa đủ ${sessions} phiên.`,
+  };
+}
+
 function formatCoverageDisplay(ok: number, total: number, pct: number | null): string {
   if (pct == null || !Number.isFinite(pct)) {
     return `${ok}/${total} OK`;
@@ -71,6 +89,8 @@ export function buildMarketContextCockpitChips(
       provenance: "real",
       hint: FOREIGN_SCOPE_HINT,
     });
+  } else if (foreign1d != null) {
+    chips.push(rollupPendingChip("market_foreign_5d", "Foreign 5D", 5));
   }
 
   const foreign10d = formatForeignFlowNetLabel(market.foreignNetValue10d);
@@ -82,6 +102,8 @@ export function buildMarketContextCockpitChips(
       provenance: "real",
       hint: FOREIGN_SCOPE_HINT,
     });
+  } else if (foreign1d != null) {
+    chips.push(rollupPendingChip("market_foreign_10d", "Foreign 10D", 10));
   }
 
   return chips;
