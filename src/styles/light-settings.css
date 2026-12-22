@@ -25,10 +25,14 @@
 .lt-st-nav ul {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Dải mục cuộn ngang khi không đủ chỗ. Mép phải mờ dần để thấy còn mục phía
+     sau; khoảng đệm phải bằng đúng vùng mờ để mục cuối hiện trọn khi cuộn hết. */
+  padding: 0 32px 0 0;
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
 }
 .lt-st-nav a {
   display: block;
@@ -62,6 +66,9 @@
     flex-direction: column;
     gap: 2px;
     overflow: visible;
+    padding: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
   .lt-st-nav a {
     border-color: transparent;
