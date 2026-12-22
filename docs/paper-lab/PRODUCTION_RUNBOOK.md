@@ -214,7 +214,21 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   checks positions against the latest session's bar, outside the ledger. It
   answers **409** (`code: "paper_lab_sessions_pending"`) and does nothing while
   the daily job still has an earlier session to process, or has started the
-  latest session and not finished it. Run the daily job first.
+  latest session and not finished it. Run the daily job first. The check is
+  made once, before the marking, and holds no lock: two calls a moment apart,
+  or a call landing as the daily job claims the session, can still overlap.
+  Nothing in the app calls this route.
+- **An exit whose position changed while it was being sold** (an agent's
+  REDUCE or ADD in between) is read again and sold as it then stands, once. If
+  it changes a second time nothing is sold, the position is not stamped as
+  checked, and the session's `errors` say so (`... exit of SYMBOL not
+  written`). The session is still `COMPLETED`.
+- **`logWarnings` in the run's answer** lists sessions that completed but whose
+  row in the `paper-lab-daily` job log could not be written. The ledger is
+  right; the ops page, which reads the log, does not show that session.
+- **`barWindowFixedFromSession`** (`/api/paper-lab/ops`) is the first session
+  completed on context 2.1.0 or later that built at least one bundle. A session
+  with nothing to evaluate is not it.
 - **The lab analytics job is unchanged**: it handles only the latest session of
   each run. A session the paper job catches up a day late gets its paper
   decisions and snapshots, but no arena battles, calibration or evolution rows
