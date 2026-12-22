@@ -198,6 +198,9 @@ async function SetupsContent() {
 
   // Độ trễ so với phiên đáng lẽ đã nhập. Hai mốc phiên đã có sẵn trong
   // `base` (loader có cache), nên dựng DTO từ đó thay vì truy vấn thêm.
+  // Đánh đổi đã chấp nhận: `base` cache tối đa một giờ (hoặc tới khi tag
+  // `daily-scan` được làm mới) còn `now` luôn mới, nên ngay sau khi nến mới vào
+  // băng có thể còn báo trễ thêm tối đa khoảng một giờ.
   const freshness = buildMarketFreshnessDto({
     snapshot: {
       benchmarkSessionDate: base.expectedSession,
