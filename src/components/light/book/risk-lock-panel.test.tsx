@@ -118,6 +118,9 @@ describe("RiskLockPanel", () => {
     expect(html).not.toContain("đang khoá");
     expect(html).not.toContain("/settings");
     expect(html).toContain("Bật kill switch");
+    // Mở thì không có gì sai: ghi chú trung tính, không dùng nền cảnh báo.
+    expect(html).toContain("lt-bk-lock__msg--calm");
+    expect(html).not.toContain("lt-banner");
   });
 
   it("trạng thái luôn có chữ trong chip, không chỉ màu", () => {
@@ -125,5 +128,11 @@ describe("RiskLockPanel", () => {
       const html = render({ status, locked: status !== "OPEN", hardCap: status === "HARD_CAP" });
       expect(html).toMatch(/lt-pill[^>]*>.*(Mở|Tạm dừng|Đã khoá|Không xác định)<\/span>/);
     }
+  });
+
+  it("đang khoá: lời giải thích vẫn nằm trong băng cảnh báo", () => {
+    const html = render({ status: "SOFT_HALT", locked: true, reasons: ["Đã chạm ngưỡng lỗ tuần."] });
+    expect(html).toContain("lt-banner lt-bk-lock__msg");
+    expect(html).not.toContain("lt-bk-lock__msg--calm");
   });
 });

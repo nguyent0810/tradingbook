@@ -134,8 +134,14 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
       ) : null}
 
       {/* Lời giải thích xuất hiện đúng một lần; trạng thái luôn có chữ, không chỉ màu. */}
+      {/* Nền cảnh báo chỉ dùng khi đang khoá. Trạng thái Mở không có gì sai, nên là
+          ghi chú trung tính — nền vàng ở đây sẽ báo động giả. */}
       <div
-        className={`lt-banner lt-bk-lock__msg${view.hardCap ? " lt-banner--error" : ""}`}
+        className={
+          view.locked
+            ? `lt-banner lt-bk-lock__msg${view.hardCap ? " lt-banner--error" : ""}`
+            : "lt-bk-lock__msg lt-bk-lock__msg--calm"
+        }
         role="status"
         data-status={view.status}
       >
