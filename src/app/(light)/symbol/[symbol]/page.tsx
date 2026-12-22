@@ -123,9 +123,11 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
           },
         })
         .catch(optional("prisma.symbolMarketContextDaily.findFirst()", null)),
+      // Dòng mới nhất CÓ giá trị ròng: một dòng mới hơn nhưng null không được che
+      // dòng có số, để ô còn nêu được "số gần nhất thuộc phiên nào".
       prisma.foreignTradeDaily
         .findFirst({
-          where: { symbolId: stockSymbol.id },
+          where: { symbolId: stockSymbol.id, netValueVnd: { not: null } },
           orderBy: { sessionDate: "desc" },
           select: { sessionDate: true, netValueVnd: true },
         })
