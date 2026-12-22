@@ -9,6 +9,7 @@ import {
   resolveFreeUniverseFromSession,
   resolveFrontier,
   simulationStateAhead,
+  sessionHasBegun,
   skipSession,
 } from "@/lib/paper-lab/jobs/session-ledger";
 import { STARTED_STALE_MS, beyondCatchUpWindow } from "@/lib/paper-lab/jobs/session-runner";
@@ -418,6 +419,27 @@ describe("manualMarkBlocker", () => {
     await claimSession(db.prisma, "2026-12-22", T0);
     await completeSession(db.prisma, "2026-12-22", {}, T0);
     expect(await manualMarkBlocker(db.prisma, "2026-12-22")).toBeNull();
+  });
+});
+
+describe("sessionHasBegun", () => {
+  const stub = (status: string | null, decisions: number, orders: number) =>
+    ({
+      paperLabSessionRun: { findUnique: async () => (status ? { status } : null) },
+      agentDecision: { count: async () => decisions },
+      paperOrder: { count: async () => orders },
+    }) as unknown as PrismaClient;
+
+  it("is true for a STARTED session with a decision or an order", async () => {
+    expect(await sessionHasBegun(stub("STARTED", 2, 0), "2026-12-21")).toBe(true);
+    expect(await sessionHasBegun(stub("STARTED", 0, 1), "2026-12-21")).toBe(true);
+  });
+
+  it("is false for a STARTED session with neither, for a finished one, and for one never started", async () => {
+    expect(await sessionHasBegun(stub("STARTED", 0, 0), "2026-12-21")).toBe(false);
+    expect(await sessionHasBegun(stub("COMPLETED", 5, 5), "2026-12-21")).toBe(false);
+    expect(await sessionHasBegun(stub("SKIPPED", 5, 5), "2026-12-21")).toBe(false);
+    expect(await sessionHasBegun(stub(null, 5, 5), "2026-12-21")).toBe(false);
   });
 });
 

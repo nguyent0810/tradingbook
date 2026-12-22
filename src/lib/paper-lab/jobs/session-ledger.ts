@@ -344,6 +344,22 @@ export async function sessionEquityCoverage(
 }
 
 /**
+ * True when the session is STARTED and a run already stored decisions or orders
+ * for it. The runner never skips such a session: it has to be resumed and
+ * closed out, or its fills stay without a close-out and a snapshot.
+ */
+export async function sessionHasBegun(prisma: PrismaClient, session: string): Promise<boolean> {
+  const sessionDate = parseSessionDateUtc(session);
+  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { status: true } });
+  if (row?.status !== "STARTED") return false;
+  const [decisions, orders] = await Promise.all([
+    prisma.agentDecision.count({ where: { sessionDate } }),
+    prisma.paperOrder.count({ where: { sessionDate } }),
+  ]);
+  return decisions > 0 || orders > 0;
+}
+
+/**
  * Anything the simulation has already recorded for a day after the session.
  * Normally nothing: the ledger keeps the order. This is the net under it, for a
  * ledger that is wrong or was edited.

@@ -49,6 +49,7 @@ import {
   completeSession,
   listPendingSessions,
   sessionEquityCoverage,
+  sessionHasBegun,
   simulationStateAhead,
   skipSession,
 } from "@/lib/paper-lab/jobs/session-ledger";
@@ -814,6 +815,7 @@ export async function runPaperLabDailyJob(
         ? marketBarCoverage(prisma, parseSessionDateUtc(session))
         : sessionEquityCoverage(prisma, session, now()),
     stateAhead: (session) => simulationStateAhead(prisma, session),
+    begun: (session) => sessionHasBegun(prisma, session),
     claim: (session) => claimSession(prisma, session, now()),
     process: (session, ctx) => processPaperLabSession(prisma, parseSessionDateUtc(session), ctx),
     complete: async (session, summary) => {
