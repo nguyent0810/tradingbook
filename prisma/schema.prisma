@@ -422,10 +422,12 @@ model StockDailyBar {
   source    String      @default("vnstock:VCI")
   updatedAt DateTime    @updatedAt @map("updated_at")
 
+  /// The only (symbol_id, date) index. Postgres reads it backwards for "newest
+  /// bars of a symbol", so a second one in descending date order is not kept
+  /// (dropped 2026-12-22; it was 64 MB). See docs/trading/stock-daily-bars-index.md.
   @@unique([symbolId, date])
-  @@index([symbolId, date(sort: Desc)])
   /// Serves the market-wide `MAX(date)` read on every dashboard render; the
-  /// (symbol_id, date) indexes cannot answer it without walking every symbol.
+  /// (symbol_id, date) index cannot answer it without walking every symbol.
   @@index([date])
   @@map("stock_daily_bars")
 }
