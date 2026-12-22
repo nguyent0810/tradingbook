@@ -1,7 +1,22 @@
 /* Màn Thiết lập (giao diện nhẹ). Chỉ lớp `lt-su-`; nền dùng light.css. */
 
+/* Đường ống bộ quét: mọi ô trên MỘT hàng, chia đều, dù có mấy ô. `auto-fit` với
+   bề rộng tối thiểu để lại một ô lẻ hàng ở cỡ máy tính bảng (4 + 1). */
 .lt-su-funnel {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+@media (max-width: 640px) {
+  /* Điện thoại: hai cột; số ô lẻ thì ô cuối trải hết hàng, không đứng một mình. */
+  .lt-su-funnel {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-su-funnel > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 .lt-su-kpis {
   display: grid;

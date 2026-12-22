@@ -1,6 +1,6 @@
 "use client";
 
-import { FreshnessBanner } from "@/components/light/shell/session-lag-banner";
+import { FreshnessBanner, lagCoversEquity } from "@/components/light/shell/session-lag-banner";
 import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useState } from "react";
@@ -89,6 +89,7 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
   const riskKpi = model.kpis.find((k) => k.key === RISK_KEY) ?? null;
   const statKpis = model.kpis.filter((k) => k.key !== RISK_KEY);
   const staleRows = model.openRows.filter((r) => r.stale);
+  const staleSymbols = staleRows.map((r) => r.symbol).join(", ");
 
   const position = open?.kind === "position" ? (model.openRows.find((r) => r.id === open.id) ?? null) : null;
   const closed = open?.kind === "closed" ? (model.closedRows.find((r) => r.id === open.id) ?? null) : null;
@@ -124,12 +125,17 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
         fallbackConsequence="Giá hiện tại và lãi/lỗ tạm tính của các vị thế đang mở có thể chưa tính phiên gần nhất."
       />
       {staleRows.length > 0 ? (
-        <div className="lt-banner" role="status">
+        <div className="lt-banner" role="status" data-testid="book-stale-positions">
           <strong>
             {staleRows.length}/{model.openRows.length} vị thế đang định giá bằng dữ liệu cũ
           </strong>
-          {staleRows.map((r) => r.symbol).join(", ")}: lãi/lỗ chưa thực hiện và bội số R tính trên giá cũ
-          hoặc thiếu bar giá. Bấm vào từng vị thế để xem phiên cụ thể.
+          {/* Băng dùng chung phía trên đã nêu nguyên nhân (nến cổ phiếu chậm) và hệ
+              quả với giá, lãi/lỗ: ở đây chỉ giữ phần riêng — vị thế nào. */}
+          {staleSymbols}
+          {lagCoversEquity(sessionLag)
+            ? ". "
+            : ": lãi/lỗ chưa thực hiện và bội số R tính trên giá cũ hoặc thiếu bar giá. "}
+          Bấm vào từng vị thế để xem phiên cụ thể.
         </div>
       ) : null}
       {loadError ? (

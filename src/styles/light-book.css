@@ -104,6 +104,14 @@
 }
 
 /* Khoá rủi ro: một thông điệp trạng thái + một việc tiếp theo. */
+.lt-bk-lock__msg--calm {
+  color: var(--lt-ink-2);
+  font-size: 13px;
+}
+.lt-bk-lock__msg--calm .lt-bk-lock__action {
+  margin-top: 0;
+  font-weight: 400;
+}
 .lt-bk-lock__lead {
   margin: 0 0 4px;
   font-weight: 700;

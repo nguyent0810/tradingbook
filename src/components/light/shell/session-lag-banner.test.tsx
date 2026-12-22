@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SessionLagDto } from "@/lib/market/session-lag";
-import { FreshnessBanner, SessionLagBanner, resolveFreshnessBanner, sessionLagTone } from "./session-lag-banner";
+import {
+  FreshnessBanner,
+  SessionLagBanner,
+  lagCoversEquity,
+  resolveFreshnessBanner,
+  sessionLagTone,
+} from "./session-lag-banner";
 
 const OK: SessionLagDto = {
   expectedSession: "2026-12-21",
@@ -154,5 +160,21 @@ describe("FreshnessBanner", () => {
 describe("sessionLagTone", () => {
   it("bốn mức", () => {
     expect([OK, LATE, STALLED, UNKNOWN].map(sessionLagTone)).toEqual([null, "warn", "error", "error"]);
+  });
+});
+
+describe("lagCoversEquity", () => {
+  it("đúng khi băng đang bật và nến cổ phiếu chậm hoặc không có", () => {
+    expect(lagCoversEquity(LATE)).toBe(true); // behind: equity
+    expect(lagCoversEquity(STALLED)).toBe(true); // behind: both
+    expect(lagCoversEquity(UNKNOWN)).toBe(true); // missing: both
+    expect(lagCoversEquity({ ...STALLED, behind: null, missing: "equity" })).toBe(true);
+  });
+
+  it("sai khi chỉ VN-Index chậm, khi ok, hoặc khi chưa có dữ liệu độ trễ", () => {
+    expect(lagCoversEquity({ ...LATE, behind: "benchmark" })).toBe(false);
+    expect(lagCoversEquity({ ...STALLED, behind: null, missing: "benchmark" })).toBe(false);
+    expect(lagCoversEquity(OK)).toBe(false);
+    expect(lagCoversEquity(null)).toBe(false);
   });
 });
