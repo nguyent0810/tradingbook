@@ -200,6 +200,12 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   starts after the newest session in the old `paper-lab-daily` log. Sessions
   the old job missed (it handled only the latest session of each run) stay
   missing.
+- **An agent that fails part-way does not stop the session.** The session is
+  still `COMPLETED`; the summary names the agent in `agentsWithErrors` and
+  counts the failures in `errorCount` (messages in `errors`, also in
+  `agent_errors`). That agent may have decided on only some of its symbols and
+  is not run again for the session. If the session itself was resumed after a
+  crash, errors from the first attempt are in `agent_errors` only.
 - **A held symbol with no bar on the session is not checked** that session. It
   is named in `heldWithoutBar` of the session's summary.
 - **Data more than 7 days old still stops the job on Vercel** before any

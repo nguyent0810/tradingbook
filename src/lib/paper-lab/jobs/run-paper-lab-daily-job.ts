@@ -82,8 +82,23 @@ export type PaperLabSessionSummary = {
   contextSchemaVersion: string;
   regime: unknown;
   executionMode: unknown;
+  /** One line per failure, "<agent slug>: <message>". */
   errors: string[];
+  errorCount: number;
+  /**
+   * Agents whose run threw part-way through this session. Such an agent may
+   * have decided on some of its symbols and not the rest; the session is still
+   * COMPLETED and that agent is not run again for it.
+   */
+  agentsWithErrors: string[];
 };
+
+/** The agents, in order and without repeats, that reported at least one error. */
+export function agentsLeftUnfinished(
+  runs: readonly { slug: string; errors: readonly string[] }[]
+): string[] {
+  return [...new Set(runs.filter((r) => r.errors.length > 0).map((r) => r.slug))];
+}
 
 export function emptySessionReason(input: {
   hasScan: boolean;
@@ -127,6 +142,7 @@ export async function processPaperLabSession(
   let decisionsCreated = 0;
   let bundlesBuilt = 0;
   const errors: string[] = [];
+  const agentRuns: { slug: string; errors: string[] }[] = [];
 
   for (const agent of agents) {
     if (!agent.portfolio) continue;
@@ -140,6 +156,7 @@ export async function processPaperLabSession(
     const run = await runMockAgentsForSession(prisma, sessionDate, bundles, [agent.slug]);
     decisionsCreated += run.decisionsCreated;
     errors.push(...run.errors);
+    agentRuns.push({ slug: agent.slug, errors: run.errors });
 
     const decisions = await prisma.agentDecision.findMany({
       where: { agentId: agent.id, sessionDate },
@@ -240,6 +257,8 @@ export async function processPaperLabSession(
     regime: regimeSnapshot.labels,
     executionMode: getPaperLabExecutionMode(),
     errors,
+    errorCount: errors.length,
+    agentsWithErrors: agentsLeftUnfinished(agentRuns),
   };
 
   return summary;
@@ -346,6 +365,8 @@ export function summarizeRun(
             emptyReason: o.summary.emptyReason,
             decisionsCreated: o.summary.decisionsCreated,
             exitsClosed: o.summary.exitsClosed,
+            errorCount: o.summary.errorCount,
+            agentsWithErrors: o.summary.agentsWithErrors,
           }
         : o
     ),

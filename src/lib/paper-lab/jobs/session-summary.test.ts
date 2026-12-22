@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentsLeftUnfinished,
   emptySessionReason,
   summarizeRun,
   type PaperLabSessionSummary,
@@ -24,6 +25,8 @@ function summary(overrides: Partial<PaperLabSessionSummary>): PaperLabSessionSum
     regime: null,
     executionMode: null,
     errors: [],
+    errorCount: 0,
+    agentsWithErrors: [],
     ...overrides,
   };
 }
@@ -52,6 +55,18 @@ describe("emptySessionReason", () => {
   });
 });
 
+describe("agentsLeftUnfinished", () => {
+  it("names each agent that reported an error, once, and none that ran clean", () => {
+    expect(
+      agentsLeftUnfinished([
+        { slug: "safe_investor", errors: [] },
+        { slug: "swing_trader", errors: ["swing_trader: boom", "swing_trader: again"] },
+        { slug: "trend_follower", errors: ["No runner for trend_follower"] },
+      ])
+    ).toEqual(["swing_trader", "trend_follower"]);
+  });
+});
+
 describe("summarizeRun", () => {
   const readiness = { sessionDate: new Date("2026-12-22T00:00:00.000Z"), staleWarning: null };
 
@@ -72,7 +87,16 @@ describe("summarizeRun", () => {
             emptyReason: "scan_has_no_candidates_and_no_open_positions",
           }),
         },
-        { session: "2026-12-22", outcome: "completed", resumed: false, summary: summary({}) },
+        {
+          session: "2026-12-22",
+          outcome: "completed",
+          resumed: false,
+          summary: summary({
+            errors: ["swing_trader: bundle AAA", "swing_trader: bundle BBB"],
+            errorCount: 2,
+            agentsWithErrors: ["swing_trader"],
+          }),
+        },
       ],
       readiness
     );
@@ -94,6 +118,8 @@ describe("summarizeRun", () => {
         emptyReason: "scan_has_no_candidates_and_no_open_positions",
         decisionsCreated: 0,
         exitsClosed: 0,
+        errorCount: 0,
+        agentsWithErrors: [],
       },
       {
         session: "2026-12-22",
@@ -103,6 +129,8 @@ describe("summarizeRun", () => {
         emptyReason: null,
         decisionsCreated: 9,
         exitsClosed: 0,
+        errorCount: 2,
+        agentsWithErrors: ["swing_trader"],
       },
     ]);
   });
