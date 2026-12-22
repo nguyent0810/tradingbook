@@ -11,7 +11,7 @@ import {
   simulationStateAhead,
   skipSession,
 } from "@/lib/paper-lab/jobs/session-ledger";
-import { STARTED_STALE_MS } from "@/lib/paper-lab/jobs/session-runner";
+import { STARTED_STALE_MS, beyondCatchUpWindow } from "@/lib/paper-lab/jobs/session-runner";
 
 type RunRow = {
   sessionDate: Date;
@@ -52,10 +52,25 @@ function fakeDb(seed: {
           ...data,
         });
       },
-      findMany: async () =>
-        runs
-          .filter((r) => r.status === "COMPLETED" && r.contextSchemaVersion != null)
-          .sort((a, b) => a.sessionDate.getTime() - b.sessionDate.getTime()),
+      findMany: async (args: {
+        where?: {
+          status?: string | { in: string[] };
+          contextSchemaVersion?: { not: null };
+          sessionDate?: { gte: Date };
+        };
+      } = {}) => {
+        const where = args.where ?? {};
+        const statuses =
+          where.status == null ? null : typeof where.status === "string" ? [where.status] : where.status.in;
+        return runs
+          .filter(
+            (r) =>
+              (statuses == null || statuses.includes(r.status)) &&
+              (where.contextSchemaVersion == null || r.contextSchemaVersion != null) &&
+              (where.sessionDate == null || r.sessionDate.getTime() >= where.sessionDate.gte.getTime())
+          )
+          .sort((a, b) => a.sessionDate.getTime() - b.sessionDate.getTime());
+      },
       findUnique: async ({ where }: { where: { sessionDate: Date } }) =>
         runs.find((r) => sameDay(r.sessionDate, where.sessionDate)) ?? null,
       findFirst: async ({ where }: { where: { status: string | { in: string[] } } }) => {
@@ -282,9 +297,27 @@ describe("pending sessions", () => {
     await claimSession(db.prisma, "2026-12-21", T0);
     await completeSession(db.prisma, "2026-12-21", {}, T0);
 
-    // 12-21 is listed again; claiming it answers "done" and the runner moves on.
-    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-18", "2026-12-21", "2026-12-22"]);
+    // 12-21 is finished: it is not pending, and is not counted as such.
+    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-18", "2026-12-22"]);
     expect(await claimSession(db.prisma, "2026-12-21", T0)).not.toBe("claimed");
+  });
+
+  it("an abandoned STARTED session followed by five finished ones is still within the catch-up window", async () => {
+    const days = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"];
+    const db = fakeDb({ indexDays: days });
+    await claimSession(db.prisma, "2026-12-14", T0); // taken, never finished
+    for (const d of days.slice(1, 5)) {
+      await claimSession(db.prisma, d, T0);
+      await completeSession(db.prisma, d, {}, T0);
+    }
+    await skipSession(db.prisma, "2026-12-21", "equity_bars_missing", "x", T0);
+
+    const pending = await listPendingSessions(db.prisma);
+    expect(pending).toEqual(["2026-12-14", "2026-12-22"]);
+    // Counted with the five finished sessions (seven in the list), 12-14 was
+    // "6 sessions behind" and the runner closed it as beyond_catch_up_window.
+    expect(beyondCatchUpWindow(days, 0)).toBe(true);
+    expect(beyondCatchUpWindow(pending, 0)).toBe(false);
   });
 
   it("are only the newest session on an install with no history", async () => {

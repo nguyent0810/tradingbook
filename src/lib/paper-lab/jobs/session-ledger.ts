@@ -54,8 +54,8 @@ export async function resolveFrontier(prisma: PrismaClient): Promise<string | nu
  *   written and before its ledger row is marked COMPLETED. The log says the
  *   session is done while its row is still STARTED.
  *
- * Sessions after it that are already finished are listed too; claiming one
- * answers "done" and the runner moves on.
+ * Sessions after it that are already finished are not pending and are left
+ * out of the list (listPendingSessions).
  */
 async function resolveStart(
   prisma: PrismaClient
@@ -92,9 +92,15 @@ async function resolveStart(
 
 /**
  * Sessions with a VNINDEX bar from the oldest STARTED session on, or after the
- * frontier when nothing is STARTED; oldest first. With neither (a fresh
- * install) only the newest session is pending: there is no earlier state to
- * catch up from.
+ * frontier when nothing is STARTED; oldest first; without those the ledger
+ * already has as COMPLETED or SKIPPED. With neither a STARTED row nor a
+ * frontier (a fresh install) only the newest session is pending: there is no
+ * earlier state to catch up from.
+ *
+ * Finished sessions are left out because the runner counts this list to decide
+ * what is too far behind to catch up. Counted in, five finished sessions after
+ * an abandoned STARTED one put that one "beyond the window", and it was closed
+ * as skipped instead of resumed.
  */
 export async function listPendingSessions(prisma: PrismaClient): Promise<string[]> {
   const { frontier, resumeFrom } = await resolveStart(prisma);
@@ -118,7 +124,16 @@ export async function listPendingSessions(prisma: PrismaClient): Promise<string[
     orderBy: { date: "asc" },
     select: { date: true },
   });
-  return [...new Set(bars.map((b) => isoDayUtc(b.date)))];
+  const sessions = [...new Set(bars.map((b) => isoDayUtc(b.date)))];
+  // After the frontier nothing is finished by definition; only a list that
+  // begins at a STARTED row can have finished sessions inside it.
+  if (!from) return sessions;
+  const finished = await prisma.paperLabSessionRun.findMany({
+    where: { status: { in: ["COMPLETED", "SKIPPED"] }, sessionDate: { gte: parseSessionDateUtc(from) } },
+    select: { sessionDate: true },
+  });
+  const done = new Set(finished.map((r) => isoDayUtc(r.sessionDate)));
+  return sessions.filter((session) => !done.has(session));
 }
 
 /**
