@@ -28,7 +28,7 @@ on:
         type: boolean
         default: true
       skip_equity:
-        description: "VNINDEX import only (skip equity fetch/import)"
+        description: "VNINDEX import only (skip equity fetch/import; the daily scan is not triggered)"
         type: boolean
         default: false
       stale_only_fetch:
@@ -138,7 +138,8 @@ jobs:
           set -uo pipefail
           ARGS=(--mode=gate)
           if [ "$FORCE" = "1" ]; then ARGS+=(--force); fi
-          if [ "${TRIGGER_SCAN}" = "1" ]; then ARGS+=(--require-scan); fi
+          # Same condition as the "Trigger production daily scan" step.
+          if [ "${TRIGGER_SCAN}" = "1" ] && [ "${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-scan); fi
           OUT="$(npx tsx scripts/check-session-import-state.ts "${ARGS[@]}" || true)"
           echo "$OUT"
           if echo "$OUT" | grep -qx 'redundant=true'; then
@@ -341,8 +342,10 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Not after a skip_equity run: it imported VNINDEX only, so the scan would
+      # evaluate a session whose equity bars this run did not bring in.
       - name: Trigger production daily scan
-        if: env.TRIGGER_SCAN == '1'
+        if: env.TRIGGER_SCAN == '1' && env.SKIP_EQUITY != '1'
         run: |
           set -euo pipefail
           BASE="${DEPLOYMENT_URL%/}"
@@ -359,7 +362,7 @@ jobs:
           echo "$BODY" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d.get('ok') is True, d"
 
       - name: Upload scan response
-        if: env.TRIGGER_SCAN == '1'
+        if: env.TRIGGER_SCAN == '1' && env.SKIP_EQUITY != '1'
         uses: actions/upload-artifact@v4
         with:
           name: scan-response-${{ github.run_id }}

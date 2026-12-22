@@ -84,15 +84,38 @@ Both are decided from the **database**, not from the history of runs
 (`src/lib/market/session-import-state.ts`, run by `scripts/check-session-import-state.ts`,
 read-only). **S** is the settled session: the latest trading day whose 15:30 ICT has passed.
 
-- **Gate, before importing — every run** (fallback, Vercel dispatch, manual): if VNINDEX holds S
-  and the universe's bars for S are within the fetch tolerance, the run cancels itself. If the
-  check cannot read the database, the run proceeds. Manual input `force: true` skips the gate.
+- **Gate, before importing — every run** (fallback, Vercel dispatch, manual): the run cancels
+  itself when a VNINDEX bar dated exactly S is stored, the universe's bars for S are within the
+  fetch tolerance, **and a COMPLETED daily scan exists for S**. Bars without a scan mean an
+  earlier run died after importing; the next run then repeats the (idempotent) import so the
+  session is scanned and a run ends "success". A run that would not scan (`trigger_scan: false`
+  or `skip_equity: true`) is judged on bars alone. If the check cannot read the database, the
+  run proceeds. Manual input `force: true` skips the gate.
 - **Assertion, after importing:** the run may end "success" only if VNINDEX holds S (and, unless
   `skip_equity`, equity coverage of S is within tolerance). If the index fetch worked and the
   feed has no bar for S — an exchange holiday, or the bar is not published yet — the run is
   **cancelled** with a notice, and the fallback retries. Anything else is a red failure.
 
 Consequences worth knowing:
+
+- **`skip_equity` runs do not trigger the daily scan** (since 2026-12-22), but they still end
+  "success" when VNINDEX holds S, and the Prospective recorder starts after any success. That
+  is unchanged older behaviour; whether the recorder should guard itself is an open decision.
+  Do not use `skip_equity` on a day whose session has not been recorded yet unless that is
+  intended.
+- A stored VNINDEX bar dated **after** S (an unsettled day stored before the importers refused
+  such bars, or a wrongly dated one) never counts as S. The gate and the assertion name it in
+  their reason; if S itself is missing the run fails until the stray bar is dealt with by hand.
+- The gate cannot see the Prospective recorder (its registry lives on a git branch). If a run
+  completed the scan and then failed in its last steps, later runs are redundant and the
+  recorder does not start for that session: run the recorder workflow by hand.
+- Up to 3 symbols whose source returns no bars at all pass the fetch threshold. This is
+  accepted: it cannot be told apart from a delisted symbol, and 3 symbols are within the
+  coverage tolerance.
+- A holiday outside the calendar file is only recognised at the assertion, after the equity
+  fetch. A fetch error earlier in such a run still ends it red, not cancelled.
+- `scripts/run-cohort-equity-backfill.sh` keeps its own, older failure threshold (a flat
+  percentage per run); the rule above applies to the daily import only.
 
 - An exchange holiday shows as up to two cancelled runs that day. That is expected. There is no
   exchange calendar in the app: add confirmed closures to `data/trading-holidays.json` to make
