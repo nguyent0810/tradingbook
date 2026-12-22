@@ -99,10 +99,11 @@ read-only). **S** is the settled session: the latest trading day whose 15:30 ICT
 Consequences worth knowing:
 
 - **`skip_equity` runs do not trigger the daily scan** (since 2026-12-22), but they still end
-  "success" when VNINDEX holds S, and the Prospective recorder starts after any success. That
-  is unchanged older behaviour; whether the recorder should guard itself is an open decision.
-  Do not use `skip_equity` on a day whose session has not been recorded yet unless that is
-  intended.
+  "success" when VNINDEX holds S, and the Prospective recorder starts after any success. The
+  recorder now skips a session it has already recorded (see "The recorder records a session
+  once" below), but a `skip_equity` run that is the *first* success of the day still starts it
+  on index bars alone. Do not use `skip_equity` on a day whose session has not been recorded
+  yet unless that is intended.
 - **A stored VNINDEX bar dated after S** (an unsettled day stored before the importers refused
   such bars, or a wrongly dated one) is broken data that needs a person. It never counts as S,
   and the post-import assertion **fails the run** whenever it is present — even if the bar of S
@@ -137,12 +138,27 @@ Consequences worth knowing:
 - "15:30 ICT" is an **assumption** about when the feeds have settled the day's bar (the closing
   auction ends 14:45, negotiated trades 15:00). It is not documented by either feed. It must
   stay before the earliest trigger (16:00 ICT).
-- **Risk to the prospective registry — a second successful import of the same session.** The
-  Prospective recorder starts after every successful run. Its duplicate guard is per symbol and
-  session, so a second run for a session already recorded **appends any symbol that newly
-  qualifies** (bars that arrived late or were corrected). The gate prevents this for ordinary
-  runs. A manual run with `force: true` after the session was recorded does not: use it only
-  to repair a session whose import failed, never to refresh one that succeeded.
+- **The recorder records a session once.** The Prospective recorder starts after every
+  successful import. Its own duplicate guard is per symbol and session, so a second run for a
+  session already recorded would **append any symbol that newly qualifies** (bars that arrived
+  late or were corrected). The import gate prevents a second success for ordinary runs; a
+  manual import with `force: true` does not. So the recorder workflow looks the session up in
+  the registry first (`scripts/check-recorder-session.mjs`, read-only, reads only the
+  `session` field of `decisions.ndjson` on the `prospective-registry` branch): if rows for
+  the session exist, the step "Record the settled session" is skipped with a notice. Outcomes
+  and the xsection steps still run.
+  - To record again on purpose, start "Prospective recorder" by hand with
+    `record_again: true` (default `false`). This can append symbols to a session that was
+    already recorded; the recorder's own late-run and classifier guards still apply.
+  - **Limit: a session on which no symbol qualified leaves no row**, so it cannot be told apart
+    from a session that was never recorded. For such a session the record step runs again on
+    every later successful import, and a symbol that qualifies on corrected bars is appended.
+    `force: true` on the import therefore stays a repair tool for a failed session, not a way
+    to refresh a successful one.
+  - If the lookup itself fails, the workflow records as if the session were not there (with a
+    warning). A broken check must not cost a session, because a missed session can never be
+    recorded later.
+  - The xsection month-end record has its own rules and is not covered by this lookup.
 
 ## Guards in the import (since 2026-12-22)
 
