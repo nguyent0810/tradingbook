@@ -44,7 +44,12 @@ describe("production-bar-import.yml", () => {
     expect(body).toContain("--budget-seconds 240");
     expect(body).toContain("DEADLINE=$(( JOB_STARTED_EPOCH + 41 * 60 ))");
     expect(body).toContain('--deadline-epoch "${DEADLINE}"');
-    expect(yml).toMatch(/timeout-minutes: 45\n/);
+    // Latest start (minute 41 after the clock is set) + the step's own 6-minute
+    // limit + the steps before the clock leave room inside the job's limit.
+    const jobLimit = Number(/runs-on: ubuntu-latest\n(?:\s*#.*\n)*\s*timeout-minutes: (\d+)\n/.exec(yml)?.[1]);
+    expect(jobLimit).toBe(55);
+    expect(41 + 6).toBeLessThanOrEqual(jobLimit - 5);
+    expect(yml).toContain("a job that times out is not \"success\"");
     expect(step("Set ephemeral JSON paths")).toContain('echo "JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"');
     // Runs after a failed scan step too, never on a cancelled or skip_equity run,
     // and never before the main import has resolved the session.
