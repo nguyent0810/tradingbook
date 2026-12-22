@@ -21,6 +21,12 @@ function toPrismaAction(action: AgentDecisionOutput["action"]): PaperAgentAction
   return action as PaperAgentAction;
 }
 
+/**
+ * One decision is three rows: the decision, what it was shown (input) and what
+ * it said (output). They are written in ONE transaction. Written apart, a run
+ * killed between them left a decision with no output: it counted as "this agent
+ * has decided" and could never be executed, because execution reads the output.
+ */
 export async function persistAgentDecisions(
   prisma: PrismaClient,
   params: {
@@ -42,7 +48,8 @@ export async function persistAgentDecisions(
     const validationStatus = parsed.success ? "VALID" : "INVALID";
     const validationErrors = parsed.success ? undefined : parsed.error.flatten();
 
-    const decision = await prisma.agentDecision.create({
+    const decisionId = await prisma.$transaction(async (tx) => {
+    const decision = await tx.agentDecision.create({
       data: {
         id: raw.decision_id,
         agentId: params.agentDbId,
@@ -63,19 +70,51 @@ export async function persistAgentDecisions(
     });
 
     if (params.inputBundle) {
-      await prisma.agentDecisionInput.create({
+      await tx.agentDecisionInput.create({
         data: { decisionId: decision.id, payload: params.inputBundle as object },
       });
     }
 
-    await prisma.agentDecisionOutput.create({
+    await tx.agentDecisionOutput.create({
       data: { decisionId: decision.id, payload: raw as object },
     });
 
-    ids.push(decision.id);
+    return decision.id;
+    });
+
+    ids.push(decisionId);
   }
 
   return ids;
+}
+
+/**
+ * The symbols this agent already has a COMPLETE decision for on the session.
+ *
+ * A session that was killed part-way is run again. The agent then decides only
+ * on the symbols it has not decided yet. (It used to be skipped whole as soon
+ * as one decision of the session existed, so a run killed after the first
+ * decision lost all the others and the session was still marked completed.)
+ *
+ * A decision with no output row is what a killed run left before the three
+ * rows were one transaction. It was never executed (execution needs the
+ * output), so it is removed here and the symbol is decided again.
+ */
+export async function decidedSymbols(
+  prisma: PrismaClient,
+  agentId: string,
+  sessionDate: Date
+): Promise<Set<string>> {
+  const rows = await prisma.agentDecision.findMany({
+    where: { agentId, sessionDate },
+    select: { id: true, symbol: true, output: { select: { id: true } }, order: { select: { id: true } } },
+  });
+  const unfinished = rows.filter((r) => r.output == null && r.order == null);
+  if (unfinished.length > 0) {
+    await prisma.agentDecision.deleteMany({ where: { id: { in: unfinished.map((r) => r.id) } } });
+  }
+  const gone = new Set(unfinished.map((r) => r.id));
+  return new Set(rows.filter((r) => !gone.has(r.id)).map((r) => r.symbol));
 }
 
 export async function runMockAgentsForSession(
@@ -103,10 +142,9 @@ export async function runMockAgentsForSession(
   const errors: string[] = [];
 
   for (const agent of agents) {
-    const existing = await prisma.agentDecision.count({
-      where: { agentId: agent.id, sessionDate },
-    });
-    if (existing > 0) continue;
+    const decided = await decidedSymbols(prisma, agent.id, sessionDate);
+    if (bundles.length > 0 && bundles.every((b) => decided.has(b.symbol))) continue;
+    if (bundles.length === 0 && decided.size > 0) continue;
 
     const runner = getMockAgent(agent.slug);
     if (!runner) {
@@ -118,6 +156,7 @@ export async function runMockAgentsForSession(
       const sessionKey = sessionDate.toISOString().slice(0, 10);
       const decisions = await runner.run({ bundles, sessionDate: sessionKey });
       for (const bundle of bundles) {
+        if (decided.has(bundle.symbol)) continue;
         const symbolDecisions = decisions.filter((d) => d.symbol === bundle.symbol);
         if (symbolDecisions.length === 0) continue;
         const ids = await persistAgentDecisions(prisma, {
@@ -181,10 +220,12 @@ export async function runDnaManagersForSession(
       continue;
     }
 
-    const existing = await prisma.agentDecision.count({
-      where: { agentId: agent.id, sessionDate },
-    });
-    if (existing > 0) continue;
+    // Resumed session: only what this agent has not decided yet. The portfolio
+    // is what it was when the first run decided (decisions are executed after
+    // all of an agent's decisions are written), so the same rules give the
+    // decisions the first run would have gone on to write.
+    const decided = await decidedSymbols(prisma, agent.id, sessionDate);
+    if (bundles.every((b) => decided.has(b.symbol))) continue;
 
     try {
       const navFallback = bundles[0]?.portfolioState.navVnd ?? PAPER_INITIAL_CAPITAL_VND;
@@ -219,6 +260,7 @@ export async function runDnaManagersForSession(
       }
 
       for (const { bundle, decision } of toPersist) {
+        if (decided.has(bundle.symbol)) continue;
         const ids = await persistAgentDecisions(prisma, {
           agentDbId: agent.id,
           agentVersion: dna.versioning.dnaVersion,

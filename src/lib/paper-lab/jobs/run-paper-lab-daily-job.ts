@@ -185,10 +185,14 @@ type SessionAgent = { id: string; slug: string; portfolio: { id: string } };
 /**
  * Turns one agent's decisions of the session into orders, oldest first.
  *
+ * Once each: a decision that already has an order (filled or refused) is passed
+ * over, and an order is written in the same transaction as its fill, so a
+ * session that is run again executes exactly the decisions that had none.
+ *
  * @param free free universe only: tradability is recorded, not applied, and
  *             what the scanner would have said is stored with each buy.
  */
-async function executeAgentDecisions(
+export async function executeAgentDecisions(
   prisma: PrismaClient,
   p: {
     agent: SessionAgent;
