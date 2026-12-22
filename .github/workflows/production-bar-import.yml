@@ -80,6 +80,8 @@ jobs:
 
       - name: Set ephemeral JSON paths
         run: |
+          # When the job started: the last step sizes its own work from this.
+          echo "JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
           echo "VNINDEX_JSON=${RUNNER_TEMP}/vnindex.json" >> "$GITHUB_ENV"
           echo "STOCK_JSON=${RUNNER_TEMP}/stock-bars.json" >> "$GITHUB_ENV"
           echo "SYMBOLS_JSON=${RUNNER_TEMP}/effective-universe-symbol-keys.json" >> "$GITHUB_ENV"
@@ -378,10 +380,25 @@ jobs:
       # fail the job, and writes a table that neither the scanner nor the
       # prospective recorder reads. It runs even if the scan step failed, but
       # only when the main import got as far as resolving the session.
+      #
+      # Time: continue-on-error does not cover the JOB timeout (45 min). A job
+      # that times out here is not "success", and the prospective recorder,
+      # which runs only after a successful import, would not record the session.
+      # So the step stops itself: it starts nothing new after 4 minutes, or
+      # after minute 41 of the job, whichever comes first, and leaves the rest
+      # to the next run (it works from what is stored). Past minute 41 it does
+      # not start at all. The step timeout is the backstop.
       - name: Import whole-market bars (VNDirect finfo)
         if: ${{ !cancelled() && env.SKIP_EQUITY != '1' && steps.foreign_session.outputs.session_date != '' }}
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 6
         run: |
+          DEADLINE=$(( JOB_STARTED_EPOCH + 41 * 60 ))
+          if [ "$(date +%s)" -ge "${DEADLINE}" ]; then
+            echo "::warning title=market_daily_bars import::not started: the job is past minute 41 of its 45. The next run loads this session."
+            exit 1
+          fi
           npx tsx scripts/import-market-bars.ts \
-            --session-date "${{ steps.foreign_session.outputs.session_date }}"
+            --session-date "${{ steps.foreign_session.outputs.session_date }}" \
+            --budget-seconds 240 \
+            --deadline-epoch "${DEADLINE}"

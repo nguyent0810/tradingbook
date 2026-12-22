@@ -1,0 +1,69 @@
+/*
+ * Chế độ tối của giao diện nhẹ. Tệp này CHỈ gán lại biến: mọi quy tắc trong
+ * light*.css đọc màu qua --lt-* (và --tm-* trỏ vào --lt-*), nên không màn nào
+ * cần ghi đè riêng. Thêm màu mới thì thêm biến ở light.css rồi gán lại ở đây.
+ *
+ * Thuộc tính data-theme nằm trên lớp bọc .lt-theme (layout nhóm (light)), được
+ * đặt trước lần vẽ đầu. Màn đăng nhập và trang chủ nằm ngoài lớp bọc này.
+ *
+ * Phân lớp bằng màu, không bằng bóng: nền #0f1011 → thẻ #2e2e2e → rê chuột
+ * #3f4041. Số đo tương phản: docs/design/dark-prototype/README.md.
+ */
+
+.lt-theme[data-theme="dark"] .lt-root {
+  color-scheme: dark;
+
+  --lt-bg: #0f1011;
+  --lt-surface: #2e2e2e;
+  --lt-sunken: #262727;
+  --lt-hover: #3f4041;
+  --lt-line: #3f4041;
+  --lt-line-soft: #383939;
+  --lt-line-strong: #7d7e7f; /* viền ô nhập và nút: 3,3:1 trên thẻ */
+  --lt-ink: #f5f5f7;
+  --lt-ink-2: #c4c4c6;
+  --lt-muted: #adadae;
+  --lt-accent: #ffffff; /* nút chính trắng chữ đen, vòng focus */
+  --lt-accent-ink: #a9c6ff; /* liên kết */
+  --lt-accent-soft: #2b3552;
+  --lt-accent-hover: #cacaca;
+  --lt-on-accent: #000000;
+  --lt-brand-mark: #ffffff;
+  --lt-on-brand: #000000;
+  --lt-up: #5fd698;
+  --lt-up-soft: #1c3a2b;
+  --lt-up-ink: #5fd698;
+  --lt-up-line: #2f6a4c;
+  --lt-down: #ff8a80;
+  --lt-down-soft: #4a2320;
+  --lt-down-ink: #ff8a80;
+  --lt-down-line: #7c3a35;
+  --lt-down-hover: #ffb0a8;
+  --lt-on-danger: #000000;
+  --lt-warn: #f2c063;
+  --lt-warn-soft: #40310f;
+  --lt-warn-line: #6e5519;
+  --lt-chev: #adadae;
+  --lt-scrim: rgba(0, 0, 0, 0.6);
+  --lt-shadow-drawer: none;
+  --lt-shadow-pop: none;
+  --lt-shadow-modal: none;
+  --lt-drawer-edge: #3f4041;
+
+  --lt-side-bg: #090a0b;
+  --lt-side-ink: #b4b4b6;
+  --lt-side-dim: #9f9fa0;
+  --lt-side-active: #2e2e2e;
+  --lt-side-focus: #ffffff;
+  --lt-side-edge: #383939;
+
+  --lt-chart-ma20: #a9c6ff;
+  --lt-chart-ma50: #c4c4c6;
+  --lt-label-font: var(--lt-mono);
+  --lt-label-weight: 500;
+
+  /* Quy ước bảng giá VN (tham chiếu / trần / sàn) trên nền tối. */
+  --tm-px-ref: #e8c85a;
+  --tm-px-ceil: #cda6ff;
+  --tm-px-floor: #7cc0f5;
+}

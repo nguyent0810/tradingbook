@@ -22,13 +22,15 @@
  * for all stored dates of a symbol in one transaction. Raw prices, limits and
  * volumes are never written.
  *
- * Exit codes: 0 every check made and every re-adjusted symbol reloaded (or, in
- * a dry run, listed); 1 error, or something was left undone (named in the output).
+ * Exit codes: 0 every check made and every re-adjusted symbol reloaded (in a dry
+ * run: none found); 1 error, something was left undone, or a dry run found
+ * re-adjusted symbols (named in the output and in a ::warning::).
  */
 import "./load-env";
 import { describeDatabaseUrl } from "./load-env";
 import { prisma } from "../src/lib/prisma";
 import {
+  dryRunFoundReadjusted,
   reconcileIsClean,
   reconcileStoredAdjustments,
   reconcileWarnings,
@@ -54,7 +56,8 @@ async function main(): Promise<number> {
   console.log(JSON.stringify(result, null, 2));
   for (const line of reconcileWarnings(result)) console.log(line);
   if (!apply) console.error("[reconcile-market-bars] dry run: nothing was written. Add --apply to write.");
-  return reconcileIsClean(result) ? 0 : 1;
+  // A dry run that found something exits 1 too: the weekly check must show it.
+  return reconcileIsClean(result) && !dryRunFoundReadjusted(result) ? 0 : 1;
 }
 
 main()

@@ -78,8 +78,20 @@ export type AdjustmentCheckPlan = {
  * nearly the whole market is checked with one request.
  *
  * Above the limit, the session with the most symbols is always read; the others
- * take turns, a different stretch each day, so none waits for ever.
+ * take turns: each working day the next stretch of the list, so that every one
+ * of them is read within ceil(others / (limit - 1)) consecutive working-day
+ * runs. The turn is counted in WORKING days (Monday to Friday), because the
+ * workflow runs on those only: counted in calendar days, a list whose cycle is
+ * a multiple of seven days leaves the stretches that fall on a weekend unread
+ * for ever.
  */
+/** Monday-to-Friday days from a fixed Monday up to the day; a weekend counts as the Monday after it. */
+export function workingDayNumber(day: string): number {
+  // 1970-01-01 was a Thursday: three days after Monday 1969-12-29.
+  const sinceMonday = Math.floor(Date.parse(`${day}T00:00:00.000Z`) / 86_400_000) + 3;
+  return Math.floor(sinceMonday / 7) * 5 + Math.min(sinceMonday % 7, 5);
+}
+
 export function planAdjustmentChecks(
   candidates: readonly AdjustmentCandidate[],
   options: { today: string; maxSessions?: number }
@@ -105,8 +117,7 @@ export function planAdjustmentChecks(
   const [largest, ...rest] = all;
   rest.sort((a, b) => a.session.localeCompare(b.session));
   const take = Math.max(0, Math.floor(max) - 1);
-  const dayNumber = Math.floor(Date.parse(`${options.today}T00:00:00.000Z`) / 86_400_000);
-  const start = rest.length === 0 ? 0 : (dayNumber * take) % rest.length;
+  const start = rest.length === 0 ? 0 : (workingDayNumber(options.today) * take) % rest.length;
   const turn = Array.from({ length: Math.min(take, rest.length) }, (_, i) => rest[(start + i) % rest.length]!);
   const chosen = new Set(turn.map((t) => t.session));
   const waiting = rest.filter((r) => !chosen.has(r.session));
@@ -158,6 +169,12 @@ export type ReconcileOptions = {
   today: string;
   maxSymbols?: number;
   maxSessions?: number;
+  /**
+   * True once the run should start nothing new. Asked before each session is
+   * read and before each symbol is reloaded; a symbol being reloaded is always
+   * finished (one transaction). What is left is found again by the next run.
+   */
+  outOfTime?: () => boolean;
 };
 
 type Readjusted = { symbol: string; session: string; storedAdClose: number; freshAdClose: number };
@@ -172,6 +189,8 @@ type ReconcileCounts = {
   deferred: { sessions: number; symbols: number };
   /** Sessions that could not be read again: their symbols were not checked by this run. */
   unchecked: { session: string; symbols: number | "all"; reason: string }[];
+  /** Not started because the run was out of time: sessions not read, re-adjusted symbols not reloaded. */
+  stoppedForTime: { sessions: number; symbols: string[] };
 };
 
 export type ReconcileResult =
@@ -185,7 +204,13 @@ export type ReconcileResult =
 
 /** True when the run left nothing behind: every check was made and every re-adjusted symbol reloaded. */
 export function reconcileIsClean(result: ReconcileResult): boolean {
-  return result.ok && result.failed.length === 0 && result.unchecked.length === 0;
+  return (
+    result.ok &&
+    result.failed.length === 0 &&
+    result.unchecked.length === 0 &&
+    result.stoppedForTime.sessions === 0 &&
+    result.stoppedForTime.symbols.length === 0
+  );
 }
 
 /** Most symbol names in one warning line; the rest are counted. */
@@ -202,6 +227,11 @@ function names(list: readonly string[]): string {
  * is allowed to fail. Empty for a clean run. Every line names the symbols or
  * sessions concerned and says what happens next.
  */
+/** A dry run that found re-adjusted symbols has left them as they are. */
+export function dryRunFoundReadjusted(result: ReconcileResult): boolean {
+  return result.ok && result.reloaded.some((r) => !r.written);
+}
+
 export function reconcileWarnings(result: ReconcileResult): string[] {
   const title = "::warning title=market_daily_bars adjusted prices::";
   const manual = "npx tsx scripts/reconcile-market-bars.ts --apply";
@@ -220,6 +250,31 @@ export function reconcileWarnings(result: ReconcileResult): string[] {
           .map((f) => `${f.symbol} (${f.reason})`)
           .join("; ") +
         (result.failed.length > WARNING_NAMES ? ` and ${result.failed.length - WARNING_NAMES} more` : "")
+    );
+  }
+  if (result.deferred.sessions > 0) {
+    out.push(
+      `${title}${result.deferred.sessions} stored session(s) (${result.deferred.symbols} symbol(s)) were left for a later run by the daily limit; ` +
+        `they take turns and each is read within a few working days. To check everything now: ${manual.replace(" --apply", "")} (dry run)`
+    );
+  }
+  // A dry run reloads nothing: what it found is still on two bases.
+  const found = result.ok ? result.reloaded.filter((r) => !r.written) : [];
+  if (found.length > 0) {
+    out.push(
+      `${title}dry run: ${found.length} symbol(s) are re-adjusted at the feed and NOT yet reloaded (their stored series is on two bases). ` +
+        `After looking at them: ${manual.replace(" --apply", result.mode === "exact" ? " --exact --apply" : " --apply")}. ` +
+        `Symbols: ${names(found.map((f) => f.symbol))}`
+    );
+  }
+  const late = result.stoppedForTime;
+  if (late.sessions > 0 || late.symbols.length > 0) {
+    out.push(
+      `${title}the run stopped at its time limit: ${late.sessions} stored session(s) not read again` +
+        (late.symbols.length > 0
+          ? `, and ${late.symbols.length} re-adjusted symbol(s) NOT reloaded (on two bases until the next run): ${names(late.symbols)}`
+          : "") +
+        `. The next run starts from what is stored and does them.`
     );
   }
   if (result.unchecked.length > 0) {
@@ -258,7 +313,12 @@ export async function reconcileStoredAdjustments(
   const unchecked: ReconcileCounts["unchecked"] = [];
   let compared = 0;
   let sessionsRead = 0;
+  let sessionsNotRead = 0;
   for (const check of plan.checks) {
+    if (options.outOfTime?.()) {
+      sessionsNotRead += 1;
+      continue;
+    }
     try {
       const wanted = check.symbols;
       const stored = (await deps.storedAdCloses(check.session)).filter(
@@ -288,6 +348,7 @@ export async function reconcileStoredAdjustments(
     readToday: plan.readToday,
     deferred: plan.deferred,
     unchecked,
+    stoppedForTime: { sessions: sessionsNotRead, symbols: [] },
   };
   const found = [...changed.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
   const ceiling = options.maxSymbols ?? (daily ? MAX_READJUSTED_SYMBOLS : Number.POSITIVE_INFINITY);
@@ -304,6 +365,10 @@ export async function reconcileStoredAdjustments(
   const reloaded: Extract<ReconcileResult, { ok: true }>["reloaded"] = [];
   const failed: { symbol: string; reason: string }[] = [];
   for (const item of found) {
+    if (options.outOfTime?.()) {
+      counts.stoppedForTime.symbols.push(item.symbol);
+      continue;
+    }
     try {
       const dates = await deps.storedDates(item.symbol);
       const history = await deps.fetchHistory(item.symbol, dates[0]!);

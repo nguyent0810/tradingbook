@@ -37,7 +37,15 @@ describe("production-bar-import.yml", () => {
     const name = "Import whole-market bars (VNDirect finfo)";
     const body = step(name);
     expect(body).toContain("continue-on-error: true");
-    expect(body).toContain("timeout-minutes: 10");
+    // The job timeout is not covered by continue-on-error, and a job that is
+    // not "success" loses the prospective record of the session: the step
+    // stops itself well inside both its own timeout and the job's.
+    expect(body).toContain("timeout-minutes: 6");
+    expect(body).toContain("--budget-seconds 240");
+    expect(body).toContain("DEADLINE=$(( JOB_STARTED_EPOCH + 41 * 60 ))");
+    expect(body).toContain('--deadline-epoch "${DEADLINE}"');
+    expect(yml).toMatch(/timeout-minutes: 45\n/);
+    expect(step("Set ephemeral JSON paths")).toContain('echo "JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"');
     // Runs after a failed scan step too, never on a cancelled or skip_equity run,
     // and never before the main import has resolved the session.
     expect(condition(name)).toBe(

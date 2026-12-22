@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AdjustmentReloadPlan } from "@/lib/market/market-bars-adjustment";
 import { vnCalendarDay, type MarketBarRow } from "@/lib/market/market-bars-finfo";
 import {
+  dryRunFoundReadjusted,
   planAdjustmentChecks,
+  workingDayNumber,
   planMarketBarBackfill,
   reconcileIsClean,
   reconcileStoredAdjustments,
@@ -114,9 +116,15 @@ function world(raw: Record<string, Record<string, number>>, events: Event[]) {
     store,
     deps,
     /** Run the check on `today`, as the daily import does after storing. */
-    run: (today: string, over: Partial<ReconcileDeps> = {}, mode: "daily" | "full" | "exact" = "daily", maxSymbols?: number) => {
+    run: (
+      today: string,
+      over: Partial<ReconcileDeps> = {},
+      mode: "daily" | "full" | "exact" = "daily",
+      maxSymbols?: number,
+      outOfTime?: () => boolean
+    ) => {
       state.today = today;
-      return reconcileStoredAdjustments({ ...deps, ...over }, { mode, today, maxSymbols });
+      return reconcileStoredAdjustments({ ...deps, ...over }, { mode, today, maxSymbols, outOfTime });
     },
     /** Symbols whose stored series is not what the feed says today: on two bases. */
     spliced: (today: string) => {
@@ -381,11 +389,94 @@ describe("reconcileStoredAdjustments: failures and limits", () => {
   });
 });
 
+describe("reconcileStoredAdjustments: a time limit", () => {
+  const TWO_EVENTS: Event[] = [SSI_EVENT, { symbol: "HPG", exDate: D(15), factor: 0.9 }];
+  const both = () => world({ SSI: flat(9, 19, 33.35), HPG: flat(9, 19, 27) }, TWO_EVENTS);
+
+  it("stops between two symbols, leaves the second whole, and the next run reloads it", async () => {
+    const w = both();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    expect(w.spliced(D(15))).toEqual(["HPG", "SSI"]);
+
+    // Time for the session to be read and one symbol to be reloaded.
+    let asked = 0;
+    const first = await w.run(D(15), {}, "daily", undefined, () => (asked += 1) > 2);
+    expect(first).toMatchObject({
+      ok: true,
+      sessionsRead: 1,
+      reloaded: [{ symbol: "HPG", dates: 4 }],
+      failed: [],
+      stoppedForTime: { sessions: 0, symbols: ["SSI"] },
+    });
+    expect(reconcileIsClean(first)).toBe(false);
+    // HPG is on one basis; SSI is exactly as it was, not half written.
+    expect(w.spliced(D(15))).toEqual(["SSI"]);
+    const [line, ...more] = reconcileWarnings(first);
+    expect(more).toEqual([]);
+    expect(line).toContain("the run stopped at its time limit");
+    expect(line).toContain("1 re-adjusted symbol(s) NOT reloaded (on two bases until the next run): SSI");
+
+    // The next day's run starts from what is stored and finds SSI again.
+    w.store(D(16));
+    const second = await w.run(D(16));
+    expect(second).toMatchObject({ ok: true, reloaded: [{ symbol: "SSI" }], stoppedForTime: { sessions: 0, symbols: [] } });
+    expect(reconcileIsClean(second)).toBe(true);
+    expect(w.spliced(D(16))).toEqual([]);
+  });
+
+  it("reads no session at all when the time is already up, and says so", async () => {
+    const w = both();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const result = await w.run(D(15), {}, "daily", undefined, () => true);
+    expect(result).toMatchObject({ ok: true, sessionsRead: 0, compared: 0, reloaded: [], stoppedForTime: { sessions: 1, symbols: [] } });
+    expect(w.calls.sessions).toEqual([]);
+    expect(reconcileIsClean(result)).toBe(false);
+    expect(reconcileWarnings(result)[0]).toContain("1 stored session(s) not read again");
+  });
+});
+
 describe("reconcileWarnings", () => {
   it("says nothing after a clean run, reloads included", async () => {
     const w = market();
     for (const n of [12, 13, 14, 15]) w.store(D(n));
     expect(reconcileWarnings(await w.run(D(15)))).toEqual([]);
+  });
+
+  it("a dry run that finds a re-adjusted symbol names it and the command that reloads it", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const result = await w.run(D(15), { apply: undefined }, "exact");
+    expect(result).toMatchObject({ ok: true, reloaded: [{ symbol: "SSI", written: false }] });
+    expect(dryRunFoundReadjusted(result)).toBe(true);
+    const lines = reconcileWarnings(result);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("dry run: 1 symbol(s) are re-adjusted at the feed and NOT yet reloaded");
+    expect(lines[0]).toContain("npx tsx scripts/reconcile-market-bars.ts --exact --apply");
+    expect(lines[0]).toContain("Symbols: SSI");
+    // Nothing was written.
+    expect(w.spliced(D(15))).toEqual(["SSI"]);
+    // A run that writes says nothing and is not "found by a dry run".
+    const written = await w.run(D(15));
+    expect(dryRunFoundReadjusted(written)).toBe(false);
+    expect(reconcileWarnings(written)).toEqual([]);
+  });
+
+  it("says how many sessions the daily limit left for a later run", () => {
+    const lines = reconcileWarnings({
+      ok: true,
+      mode: "daily",
+      sessionsRead: 40,
+      compared: 900,
+      readToday: 0,
+      deferred: { sessions: 234, symbols: 260 },
+      unchecked: [],
+      stoppedForTime: { sessions: 0, symbols: [] },
+      reloaded: [],
+      failed: [],
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^::warning title=market_daily_bars adjusted prices::234 stored session\(s\) \(260 symbol\(s\)\) were left for a later run/);
+    expect(lines[0]).toContain("npx tsx scripts/reconcile-market-bars.ts (dry run)");
   });
 
   it("names the symbols the ceiling stopped, and the command that lifts it", async () => {
@@ -443,6 +534,7 @@ describe("reconcileWarnings", () => {
       readToday: 0,
       deferred: { sessions: 0, symbols: 0 },
       unchecked: [],
+      stoppedForTime: { sessions: 0, symbols: [] },
     });
     expect(line).toContain("S039 and 160 more");
     expect(line).not.toContain("S040");
@@ -487,7 +579,8 @@ describe("planAdjustmentChecks", () => {
       ...Array.from({ length: 10 }, (_, i) => c(`T${i}`, D(5), D(6 + i), D(6 + i))),
     ];
     const seen = new Set<string>();
-    for (let day = 20; day < 24; day += 1) {
+    // Monday the 21st to Thursday the 24th.
+    for (let day = 21; day < 25; day += 1) {
       const plan = planAdjustmentChecks(candidates, { today: D(day), maxSessions: 4 });
       expect(plan.checks).toHaveLength(4);
       expect(plan.checks[0]!.session).toBe(D(2));
@@ -496,6 +589,63 @@ describe("planAdjustmentChecks", () => {
     }
     // 1 + 10 sessions, three of the ten a day: all read within four days.
     expect(seen.size).toBe(11);
+  });
+
+  /** Every Monday-to-Friday day from `from`, `count` of them. */
+  const workingDays = (from: string, count: number): string[] => {
+    const out: string[] = [];
+    for (let t = Date.parse(`${from}T00:00:00.000Z`); out.length < count; t += 86_400_000) {
+      const weekday = new Date(t).getUTCDay();
+      if (weekday !== 0 && weekday !== 6) out.push(new Date(t).toISOString().slice(0, 10));
+    }
+    return out;
+  };
+
+  it("counts working days: a weekend adds nothing, each weekday adds one", () => {
+    const days = workingDays("2026-12-14", 15);
+    const numbers = days.map(workingDayNumber);
+    expect(numbers.map((n) => n - numbers[0]!)).toEqual(Array.from({ length: 15 }, (_, i) => i));
+    // Saturday and Sunday count as the Monday after them.
+    expect(workingDayNumber("2026-12-19")).toBe(workingDayNumber("2026-12-21"));
+    expect(workingDayNumber("2026-12-20")).toBe(workingDayNumber("2026-12-21"));
+  });
+
+  it("runs on working days only still read every session: 273 others, 39 a run, all within 7 runs", () => {
+    // Counted in calendar days this list had a cycle of exactly seven days, and
+    // the two stretches that fell on Saturday and Sunday were never read.
+    const others = Array.from({ length: 273 }, (_, i) => {
+      const session = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+      return c(`T${i}`, "2026-11-01", session, session);
+    });
+    const candidates = [...Array.from({ length: 300 }, (_, i) => c(`S${i}`, "2026-11-01", "2024-06-03", "2024-06-03")), ...others];
+    for (const start of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07"]) {
+      const seen = new Set<string>();
+      for (const today of workingDays(start, 7)) {
+        const plan = planAdjustmentChecks(candidates, { today, maxSessions: 40 });
+        expect(plan.checks).toHaveLength(40);
+        expect(plan.deferred.sessions).toBe(273 - 39);
+        for (const k of plan.checks) seen.add(k.session);
+      }
+      expect(seen.size).toBe(274);
+    }
+  });
+
+  it("reads every session within ceil(others / turn) working-day runs, whatever the sizes", () => {
+    for (const [othersCount, max] of [[10, 4], [41, 40], [100, 7], [273, 40], [500, 40], [7, 2]] as const) {
+      const candidates = [
+        ...Array.from({ length: 50 }, (_, i) => c(`S${i}`, "2026-11-01", "2024-06-03", "2024-06-03")),
+        ...Array.from({ length: othersCount }, (_, i) => {
+          const session = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+          return c(`T${i}`, "2026-11-01", session, session);
+        }),
+      ];
+      const runs = Math.ceil(othersCount / (max - 1));
+      const seen = new Set<string>();
+      for (const today of workingDays("2026-12-03", runs)) {
+        for (const k of planAdjustmentChecks(candidates, { today, maxSessions: max }).checks) seen.add(k.session);
+      }
+      expect([othersCount, max, seen.size]).toEqual([othersCount, max, othersCount + 1]);
+    }
   });
 });
 
