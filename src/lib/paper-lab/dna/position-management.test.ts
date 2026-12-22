@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MarketContextBundle } from "@/lib/paper-lab/types/market-context-bundle";
 import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
 import { neutralManagerState } from "@/lib/paper-lab/dna/manager-state";
@@ -73,6 +73,10 @@ describe("REDUCE lifecycle", () => {
   });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("EXIT lifecycle", () => {
   it("exits on the time stop", () => {
     const d = evalFor("swing_trader", { close: 20, holdingDays: 10 }); // maxHoldingDays 10
@@ -86,7 +90,9 @@ describe("EXIT lifecycle", () => {
     expect(d.reason_codes).toContain("EXIT_DEAD_MONEY");
   });
 
-  it("exits on a regime downgrade", () => {
+  it("exits on a regime downgrade when the trend regime is a condition", () => {
+    // Off by default in Paper Lab (market-gates.ts); the manager's own rule is what this pins.
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
     const d = evalFor("trend_follower", { close: 20, trend: "WeakBear" }); // regimeExitAtOrBelow WeakBear
     expect(d.action).toBe("EXIT");
     expect(d.reason_codes).toContain("EXIT_REGIME");

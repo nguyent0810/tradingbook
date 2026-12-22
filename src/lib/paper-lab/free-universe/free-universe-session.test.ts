@@ -285,7 +285,7 @@ describe("the bundles one agent decides on", () => {
       gate1Level: "FAIL",
       gate1OnRecord: true,
       trendRegime: "WeakBear",
-      marketGates: { gate1BlocksEntries: false, trendRegimeGates: true },
+      marketGates: { gate1BlocksEntries: false, trendRegimeGates: false },
       floor: "HOSE",
       candidateRank: 1,
       qualifyingForAgent: 2,

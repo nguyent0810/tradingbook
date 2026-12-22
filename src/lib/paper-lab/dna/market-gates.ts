@@ -10,9 +10,12 @@
  *    `position.exit.regimeExitAtOrBelow`.
  *
  * Paper Lab exists to learn what the managers' stock-picking rules do in every
- * kind of market, so by default GATE 1 DOES NOT BLOCK a new entry. The level is
- * still read and stored with every decision; it is only not a condition. The
- * rules themselves are untouched in the DNA and apply again when the flag is on.
+ * kind of market, so by default NEITHER IS A CONDITION: Gate 1 does not block a
+ * new entry, and the trend regime does not block an entry, does not count as a
+ * missing confirmation (it is taken as given) and does not force an exit. Both
+ * are still read and stored with every decision. The rules themselves are
+ * untouched in the DNA and apply again when the matching flag is on.
+ * (Decided by the user, 22 Dec 2026.)
  *
  * This is Paper Lab only. The scanner, the Thiết lập page, the dashboard's
  * Gate 1 and the prospective recorder do not read these flags.
@@ -22,9 +25,9 @@
 export const PAPER_LAB_GATE1_BLOCKS_ENV = "PAPER_LAB_GATE1_BLOCKS_ENTRIES";
 
 /**
- * "false" stops the trend regime from blocking entries, from counting as a
- * confirmation that can be missing, and from forcing exits. Default: the trend
- * regime applies, as the DNA is written.
+ * "true" makes the trend regime a condition again, as the DNA is written: it
+ * blocks entries in an avoided regime, is a confirmation that can be missing,
+ * and forces exits at or below a manager's exit regime. Default: none of that.
  */
 export const PAPER_LAB_TREND_REGIME_ENV = "PAPER_LAB_TREND_REGIME_GATES";
 
@@ -33,7 +36,7 @@ export function gate1BlocksPaperLabEntries(): boolean {
 }
 
 export function trendRegimeGatesPaperLab(): boolean {
-  return process.env[PAPER_LAB_TREND_REGIME_ENV] !== "false";
+  return process.env[PAPER_LAB_TREND_REGIME_ENV] === "true";
 }
 
 /** Stored with decisions, so a row can always be read against the policy it was made under. */

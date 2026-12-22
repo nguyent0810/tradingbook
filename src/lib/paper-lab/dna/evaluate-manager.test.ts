@@ -4,6 +4,7 @@ import type { EarlyEntryEvaluationResult, EarlyEntryTradeState } from "@/lib/sca
 import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
 import { neutralManagerState } from "@/lib/paper-lab/dna/manager-state";
 import { evaluateManager, ENGINE_VERSION } from "@/lib/paper-lab/dna/evaluate-manager";
+import { paperLabMarketGates } from "@/lib/paper-lab/dna/market-gates";
 
 interface Knobs {
   gate1?: "PASS" | "WARNING" | "FAIL";
@@ -250,24 +251,57 @@ describe("the market as a condition in Paper Lab (market-gates.ts)", () => {
     expect(evalFor("risk_manager", { gate1: "WARNING" }).reason_codes).toContain("SKIP_REGIME_HALT");
   });
 
-  it("the trend regime still applies by default: an avoided regime holds, whatever Gate 1 is", () => {
+  it("an avoided trend regime does not block a new entry by default; with the flag on it does", () => {
+    expect(process.env.PAPER_LAB_TREND_REGIME_GATES).toBeUndefined();
+    // aggressive_investor avoids StrongBear.
+    expect(evalFor("aggressive_investor", { gate1: "PASS", trend: "StrongBear" }).action).toBe("BUY");
+
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
     const d = evalFor("aggressive_investor", { gate1: "PASS", trend: "StrongBear" });
     expect(d.action).toBe("HOLD");
     expect(d.reason_codes).toContain("SKIP_REGIME_HALT");
   });
 
-  it("the trend regime still closes a held position by default", () => {
-    // aggressive_investor exits at or below StrongBear.
-    const d = evalFor("aggressive_investor", { existing: true, trend: "StrongBear" });
-    expect(d.action).toBe("EXIT");
-    expect(d.reason_codes).toContain("EXIT_REGIME");
+  it("regime alignment is taken as given by default; with the flag on it is a confirmation that can be missing", () => {
+    // trend_follower: regime alignment is its only confirmation. WeakBear is
+    // not aligned; whether it is also an avoided regime does not matter here,
+    // either way the flag decides between BUY and HOLD.
+    expect(evalFor("trend_follower", { trend: "WeakBear" }).action).toBe("BUY");
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
+    expect(evalFor("trend_follower", { trend: "WeakBear" }).action).toBe("HOLD");
+    expect(evalFor("trend_follower", { trend: "StrongBull" }).action).toBe("BUY");
   });
 
-  it("with the trend flag off the trend regime neither blocks, nor is a missing confirmation, nor exits", () => {
-    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "false");
-    // trend_follower avoids Sideways and below, and regime alignment is its only confirmation.
-    expect(evalFor("trend_follower", { trend: "StrongBear", gate1: "FAIL" }).action).toBe("BUY");
-    const held = evalFor("aggressive_investor", { existing: true, trend: "StrongBear" });
-    expect(held.reason_codes).not.toContain("EXIT_REGIME");
+  it("the trend regime does not close a held position by default; with the flag on it does", () => {
+    // aggressive_investor exits at or below StrongBear.
+    const off = evalFor("aggressive_investor", { existing: true, trend: "StrongBear" });
+    expect(off.action).toBe("HOLD");
+    expect(off.reason_codes).not.toContain("EXIT_REGIME");
+
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
+    const on = evalFor("aggressive_investor", { existing: true, trend: "StrongBear" });
+    expect(on.action).toBe("EXIT");
+    expect(on.reason_codes).toContain("EXIT_REGIME");
+  });
+
+  it("the two flags are independent", () => {
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
+    // Trend on, Gate 1 off: Gate 1 FAIL alone does not hold.
+    expect(evalFor("aggressive_investor", { gate1: "FAIL", trend: "StrongBull" }).action).toBe("BUY");
+    vi.unstubAllEnvs();
+    vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "true");
+    // Gate 1 on, trend off: an avoided regime alone does not hold.
+    expect(evalFor("aggressive_investor", { gate1: "PASS", trend: "StrongBear" }).action).toBe("BUY");
+  });
+
+  it("only the exact value true turns a flag on", () => {
+    for (const v of ["1", "TRUE", "yes", "false", ""]) {
+      vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", v);
+      vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", v);
+      expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: false, trendRegimeGates: false });
+    }
+    vi.stubEnv("PAPER_LAB_TREND_REGIME_GATES", "true");
+    vi.stubEnv("PAPER_LAB_GATE1_BLOCKS_ENTRIES", "true");
+    expect(paperLabMarketGates()).toEqual({ gate1BlocksEntries: true, trendRegimeGates: true });
   });
 });

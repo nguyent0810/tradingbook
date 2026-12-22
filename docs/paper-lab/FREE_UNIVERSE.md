@@ -13,7 +13,7 @@
 | `PAPER_LAB_FREE_UNIVERSE` | off | `true`: sessions are processed in the free universe |
 | `PAPER_LAB_DNA_ENGINE` | off | must be `true` with it; the job refuses to run otherwise |
 | `PAPER_LAB_GATE1_BLOCKS_ENTRIES` | off | `true`: each manager's own Gate 1 rule applies again |
-| `PAPER_LAB_TREND_REGIME_GATES` | on | `false`: the trend regime no longer blocks entries, is no longer a confirmation that can be missing, and no longer forces exits |
+| `PAPER_LAB_TREND_REGIME_GATES` | off | `true`: the trend regime applies again as each manager's rules are written: it blocks entries in an avoided regime, is a confirmation that can be missing, and forces exits |
 | `EARLY_ENTRY_V1_ENABLED` | off | the scanner's flag; while off, Early Bird (`devils_advocate`) has no signal and never buys |
 
 Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit` and `20261222150000_add_agent_decision_scanner_view` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
@@ -97,9 +97,8 @@ Tradability does not stop an order in the free universe.
 
 ## Market conditions inside the rules
 
-Gate 1 is not the only place the market enters a manager's decision. With Gate 1 off, these still apply:
+Gate 1 and the trend regime (`avoidedRegimes`, the regime-alignment confirmation, `regimeExitAtOrBelow`) are both off by default in Paper Lab, by the user's decision of 22 December 2026; regime alignment is taken as given. Both are still stored with every decision. One market condition remains, inside a stock-picking rule:
 
-- the trend regime (`avoidedRegimes`, the regime-alignment confirmation, `regimeExitAtOrBelow`), unless `PAPER_LAB_TREND_REGIME_GATES=false`;
 - `requireDualUptrend` (Trend Rider, Pullback Operator): the stock AND the VNINDEX above their MA50. While the index is below its MA50 neither agent has a single qualifying stock. No switch turns this off; it is written as part of the stock-picking rule.
 
 ## Known limits
