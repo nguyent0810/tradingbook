@@ -21,6 +21,14 @@ on:
     workflows: ["Production bar import"]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      record_again:
+        description: >-
+          Run the record step even though the registry already has rows for this
+          session. This can APPEND symbols to a session that was already recorded.
+          Leave off unless that is exactly what you intend.
+        type: boolean
+        default: false
 
 concurrency:
   group: prospective-recorder
@@ -115,7 +123,45 @@ jobs:
           echo "session=$d" >> "$GITHUB_OUTPUT"
           echo "Recording session $d (next open $n 09:00 ICT)"
 
+      # One session is recorded once. The recorder's duplicate guard is per symbol
+      # and session, so a second run for a session that already has rows appends
+      # any symbol that newly qualifies (bars that arrived late or were corrected)
+      # and changes a record that was meant to be final. A second successful
+      # import of the same session (a forced or repair run) starts this workflow
+      # again, so the session is looked up in the registry first.
+      #
+      # Read-only, and outside the frozen code: scripts/check-recorder-session.mjs
+      # only reads the `session` field of decisions.ndjson as checked out above.
+      # If the check itself fails, the answer is "not recorded": a broken check
+      # must never be the reason a session goes unrecorded, because a missed
+      # session cannot be recorded later.
+      #
+      # Limit: a session on which no symbol qualified leaves no row, so it looks
+      # unrecorded and the record step runs again on a later run.
+      - name: Check whether the session is already recorded
+        id: recorded
+        run: |
+          set -uo pipefail
+          SESSION="${{ steps.wallclock.outputs.session }}"
+          if OUT=$(node scripts/check-recorder-session.mjs --dir "$REGISTRY_DIR" --session "$SESSION"); then
+            echo "$OUT"
+            echo "$OUT" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not check the registry for session $SESSION; recording as if it were not there."
+            echo "recorded=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$OUT" | grep -qx 'recorded=true'; then
+            ROWS=$(echo "$OUT" | sed -n 's/^rows=//p')
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.record_again }}" = "true" ]; then
+              echo "::warning::Session $SESSION already has $ROWS row(s); record_again is set, so the record step runs anyway."
+            else
+              echo "::notice::Session $SESSION already has $ROWS row(s) in the registry; the record step is skipped."
+            fi
+          fi
+
       - name: Record the settled session
+        if: steps.recorded.outputs.recorded != 'true' || (github.event_name == 'workflow_dispatch' && inputs.record_again == true)
         run: npx tsx scripts/replay/record-prospective-session.ts --session "${{ steps.wallclock.outputs.session }}" --out "$REGISTRY_DIR"
 
       - name: Commit and push registry
