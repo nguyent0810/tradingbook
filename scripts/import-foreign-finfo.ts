@@ -21,6 +21,7 @@ import {
   parseSymbolsFile,
   planFinfoImport,
 } from "../src/lib/market/foreign-finfo-import";
+import { writeFinfoImport } from "../src/lib/market/foreign-finfo-write";
 
 function arg(name: string): string | undefined {
   const inline = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -64,25 +65,8 @@ async function main(): Promise<number> {
     throw error;
   }
 
-  for (const row of plan.rows) {
-    const figures = {
-      buyVolume: row.buyVolume,
-      sellVolume: row.sellVolume,
-      netVolume: row.netVolume,
-      buyValueVnd: row.buyValueVnd,
-      sellValueVnd: row.sellValueVnd,
-      netValueVnd: row.netValueVnd,
-      source: row.source,
-      captureMethod: row.captureMethod,
-      capturedAt: row.capturedAt,
-      dataQuality: row.dataQuality,
-    };
-    await prisma.foreignTradeDaily.upsert({
-      where: { symbolId_sessionDate: { symbolId: row.symbolId, sessionDate: row.sessionDate } },
-      create: { symbolId: row.symbolId, sessionDate: row.sessionDate, ...figures },
-      update: figures,
-    });
-  }
+  // One transaction for the session: all of it is stored, or none.
+  const written = await writeFinfoImport(prisma, plan);
 
   console.error("=== import-foreign-finfo summary ===");
   console.error(
@@ -90,7 +74,8 @@ async function main(): Promise<number> {
       {
         sessionDate: plan.sessionDate,
         symbolsWanted: wanted.length,
-        rowsUpserted: plan.rows.length,
+        rowsCreated: written.created,
+        rowsUpdated: written.updated,
         qualityCounts: plan.qualityCounts,
         activeHoseInstruments: plan.activeHoseInstruments,
         missingFromSource: plan.missingFromSource,
