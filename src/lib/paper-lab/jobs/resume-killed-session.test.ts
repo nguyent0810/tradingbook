@@ -36,6 +36,8 @@ import {
   MAX_DECISION_WRITE_FAILURES,
   mayExecute,
   readDecisionWriteGate,
+  recordGivingUp,
+  stopForUnwrittenDecisions,
   unwrittenDecisionsVerdict,
 } from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
 
@@ -333,19 +335,75 @@ describe("a session killed part-way and run again", () => {
     const prisma = { paperLabSessionRun: { findUnique: async () => row } } as unknown as PrismaClient;
 
     // A session started five times for other reasons has had no such failure.
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [] });
     row.summaryJson = { decisionWriteFailures: 1, decisionsNotWritten: ["x: BBB"] };
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 1, lastTry: false });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 1, lastTry: false, givenUp: [] });
     row.summaryJson = { decisionWriteFailures: 2 };
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 2, lastTry: true });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [] });
     // A completed session's summary is not that counter.
     row.status = "COMPLETED";
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [] });
 
     expect(unwrittenDecisionsVerdict(1, 0)).toBe("none");
     expect(unwrittenDecisionsVerdict(1, 1)).toBe("resume");
     expect(unwrittenDecisionsVerdict(2, 4)).toBe("resume");
     expect(unwrittenDecisionsVerdict(MAX_DECISION_WRITE_FAILURES, 1)).toBe("give_up");
+  });
+
+  it("giving up is on the ledger row before anything is executed, so a run that dies in between does not lose it", async () => {
+    // The session's row, as two failed runs left it.
+    const row: { status: string; summaryJson: unknown } = { status: "STARTED", summaryJson: { decisionWriteFailures: 2 } };
+    const ledger = {
+      paperLabSessionRun: {
+        findUnique: async () => row,
+        updateMany: async (args: { data: { summaryJson: unknown } }) => {
+          row.summaryJson = args.data.summaryJson;
+          return { count: 1 };
+        },
+      },
+    } as unknown as PrismaClient;
+    const missing = [{ agentSlug: AGENT.slug, symbol: "BBB", message: "connection reset" }];
+
+    // Third run: BBB cannot be stored again. This is the last try, so the agent
+    // will execute what it has; the giving-up is recorded first.
+    const third = await readDecisionWriteGate(ledger, SESSION);
+    expect(third.lastTry).toBe(true);
+    await recordGivingUp(ledger, SESSION, third, AGENT.slug, missing);
+    expect(row.summaryJson).toEqual({ decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: [`${AGENT.slug}: BBB`] });
+    // ... the agent executes, and the run dies before the session is closed out.
+
+    // Fourth run: the agent has begun executing, so it decides nothing and this
+    // run sees no decision fail. The list comes back from the row.
+    const fourth = await readDecisionWriteGate(ledger, SESSION);
+    expect(fourth).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`] });
+    const errors: string[] = [];
+    const end = await stopForUnwrittenDecisions(ledger, SESSION, [], fourth, errors);
+    expect(end).toEqual({ decisionsNotWritten: [`${AGENT.slug}: BBB`], decisionWriteFailures: MAX_DECISION_WRITE_FAILURES });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^GAVE UP: 1 decision\(s\) could not be stored/);
+  });
+
+  it("an agent that decides again on the last try replaces its own entries; nothing is recorded before the last try", async () => {
+    const writes: unknown[] = [];
+    const ledger = {
+      paperLabSessionRun: { updateMany: async (args: { data: { summaryJson: unknown } }) => (writes.push(args.data.summaryJson), { count: 1 }) },
+    } as unknown as PrismaClient;
+
+    // Not the last try: nothing is written, the session will simply be resumed.
+    const early = { failuresBefore: 0, lastTry: false, givenUp: [] as string[] };
+    await recordGivingUp(ledger, SESSION, early, AGENT.slug, [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }]);
+    expect(writes).toEqual([]);
+
+    // Last try, resumed after a run that had given up on BBB and on another
+    // agent's ZZZ but died before this agent executed: BBB is stored this time.
+    const gate = { failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`, "other_agent: ZZZ"] };
+    await recordGivingUp(ledger, SESSION, gate, AGENT.slug, []);
+    expect(gate.givenUp).toEqual(["other_agent: ZZZ"]);
+    expect(writes).toEqual([{ decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: ["other_agent: ZZZ"] }]);
+
+    // An agent with nothing missing and nothing recorded writes nothing.
+    await recordGivingUp(ledger, SESSION, gate, "third_agent", []);
+    expect(writes).toHaveLength(1);
   });
 
   it("a decision an older run left without its output is decided again, not kept as 'decided'", async () => {

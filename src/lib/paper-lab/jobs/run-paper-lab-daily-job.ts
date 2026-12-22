@@ -213,16 +213,59 @@ export type DecisionWriteGate = {
   failuresBefore: number;
   /** One more such failure and the session is completed without the decision. */
   lastTry: boolean;
+  /**
+   * "<slug>: <symbol>" of the decisions the session has been given up on, as
+   * recorded on its ledger row (by this run, or by a run that died after
+   * recording them). Only ever non-empty on the last try.
+   */
+  givenUp: string[];
 };
 
 /** Kept on the session's ledger row while it is STARTED (its summary column is not used until it completes). */
-type WaitingForDecisions = { decisionWriteFailures?: number };
+type WaitingForDecisions = { decisionWriteFailures?: number; gaveUp?: boolean; decisionsNotWritten?: string[] };
 
 export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: Date): Promise<DecisionWriteGate> {
   const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { status: true, summaryJson: true } });
-  const kept = row?.status === "STARTED" ? ((row.summaryJson ?? {}) as WaitingForDecisions).decisionWriteFailures : undefined;
-  const failuresBefore = typeof kept === "number" && kept > 0 ? kept : 0;
-  return { failuresBefore, lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES };
+  const kept = row?.status === "STARTED" ? ((row.summaryJson ?? {}) as WaitingForDecisions) : {};
+  const failuresBefore =
+    typeof kept.decisionWriteFailures === "number" && kept.decisionWriteFailures > 0 ? kept.decisionWriteFailures : 0;
+  const givenUp =
+    kept.gaveUp === true && Array.isArray(kept.decisionsNotWritten)
+      ? kept.decisionsNotWritten.filter((n): n is string => typeof n === "string")
+      : [];
+  return { failuresBefore, lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES, givenUp };
+}
+
+/**
+ * On the last try, BEFORE an agent with a decision missing executes: the
+ * giving-up is written on the session's ledger row.
+ *
+ * The order matters. Executed first and recorded afterwards, a run that died in
+ * between would leave an agent that "has begun executing": the next run passes
+ * it over (hasBegunExecuting), sees no decision fail, and completes the session
+ * with neither the GAVE UP line nor the list of what is missing. Recorded
+ * first, the next run reads the list back and the summary carries it.
+ *
+ * An agent that decides again on a later run replaces its own entries: what it
+ * stored this time is no longer missing.
+ */
+export async function recordGivingUp(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  gate: DecisionWriteGate,
+  agentSlug: string,
+  notWritten: readonly UnwrittenDecision[]
+): Promise<void> {
+  if (!gate.lastTry) return;
+  const others = gate.givenUp.filter((n) => !n.startsWith(`${agentSlug}: `));
+  if (notWritten.length === 0 && others.length === gate.givenUp.length) return;
+  gate.givenUp = [...others, ...notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`)];
+  await prisma.paperLabSessionRun.updateMany({
+    where: { sessionDate, status: "STARTED" },
+    data: {
+      summaryJson: { decisionWriteFailures: gate.failuresBefore, gaveUp: true, decisionsNotWritten: gate.givenUp },
+    },
+  });
 }
 
 /**
@@ -249,23 +292,26 @@ const NOTHING_DECIDED = { decisionsCreated: 0, errors: [] as string[], decisions
  * without those decisions; its summary says so (`decisionsNotWritten`,
  * `decisionWriteFailures`, and a line in `errors`).
  */
-async function stopForUnwrittenDecisions(
+export async function stopForUnwrittenDecisions(
   prisma: PrismaClient,
   sessionDate: Date,
   notWritten: UnwrittenDecision[],
   gate: DecisionWriteGate,
   errors: string[]
 ): Promise<{ decisionsNotWritten: string[]; decisionWriteFailures: number }> {
-  if (notWritten.length === 0) return { decisionsNotWritten: [], decisionWriteFailures: gate.failuresBefore };
-  const names = notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`);
+  // On the last try the list is the one on the ledger row (recordGivingUp): it
+  // also holds what a run that died after recording it had given up on, which
+  // this run did not see fail.
+  const names = gate.lastTry ? gate.givenUp : notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`);
+  if (names.length === 0) return { decisionsNotWritten: [], decisionWriteFailures: gate.failuresBefore };
   const failures = gate.failuresBefore + 1;
-  if (unwrittenDecisionsVerdict(failures, notWritten.length) === "resume") {
+  if (unwrittenDecisionsVerdict(failures, names.length) === "resume") {
     await prisma.paperLabSessionRun.updateMany({
       where: { sessionDate, status: "STARTED" },
       data: { summaryJson: { decisionWriteFailures: failures, decisionsNotWritten: names } },
     });
     throw new Error(
-      `${names.length} decision(s) could not be stored (${names.join(", ")}; first error: ${notWritten[0]!.message}). ` +
+      `${names.length} decision(s) could not be stored (${names.join(", ")}; first error: ${notWritten[0]?.message ?? "unknown"}). ` +
         `Nothing of those agents was executed; the session is not closed out and stays STARTED ` +
         `(failure ${failures} of ${MAX_DECISION_WRITE_FAILURES}); the next run resumes it`
     );
@@ -515,6 +561,8 @@ export async function processPaperLabSession(
     notWritten.push(...run.decisionsNotWritten);
     // All of the agent's decisions, or none of them (see mayExecute).
     if (!mayExecute(run, writeGate)) continue;
+    // Giving up is written down before anything of the agent is executed.
+    if (run !== NOTHING_DECIDED) await recordGivingUp(prisma, sessionDate, writeGate, agent.slug, run.decisionsNotWritten);
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
@@ -680,6 +728,8 @@ async function processFreeUniverseSession(
     notWritten.push(...run.decisionsNotWritten);
     // All of the agent's decisions, or none of them (see mayExecute).
     if (!mayExecute(run, writeGate)) continue;
+    // Giving up is written down before anything of the agent is executed.
+    if (run !== NOTHING_DECIDED) await recordGivingUp(prisma, sessionDate, writeGate, agent.slug, run.decisionsNotWritten);
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },

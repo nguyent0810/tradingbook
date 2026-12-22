@@ -48,6 +48,10 @@ describe("the steps of a Paper Lab session", () => {
       const gate = text.indexOf("if (!mayExecute(run, writeGate)) continue;");
       expect(gate).toBeGreaterThan(at[1]!);
       expect(gate).toBeLessThan(at[2]!);
+      // And giving up is recorded before the agent executes, not after.
+      const record = text.indexOf("await recordGivingUp(prisma, sessionDate, writeGate, agent.slug, run.decisionsNotWritten);");
+      expect(record).toBeGreaterThan(gate);
+      expect(record).toBeLessThan(at[2]!);
     });
   }
 
