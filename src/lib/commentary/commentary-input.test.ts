@@ -3,6 +3,38 @@ import { buildCommentaryInput, COMMENTARY_INPUT_MAX_CHARS } from "./commentary-i
 import { NOW, rawFacts } from "./test-fixtures";
 
 describe("buildCommentaryInput", () => {
+  it("thiếu số khối ngoại 1 phiên: bỏ luôn tổng 5 và 10 phiên đã lưu", () => {
+    const base = rawFacts();
+    const r = buildCommentaryInput(
+      rawFacts({
+        marketContext: {
+          ...base.marketContext!,
+          foreignNetValue1d: null,
+          foreignNetValue5d: -1_242_900_000_000,
+          foreignNetValue10d: -2_000_000_000_000,
+        },
+      }),
+      NOW,
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.input.foreign.net1dBn).toBeNull();
+    expect(r.input.foreign.net5dBn).toBeNull();
+    expect(r.input.foreign.net10dBn).toBeNull();
+  });
+
+  it("có số 1 phiên (kể cả 0): giữ tổng 5 phiên", () => {
+    const base = rawFacts();
+    const r = buildCommentaryInput(
+      rawFacts({ marketContext: { ...base.marketContext!, foreignNetValue1d: 0 } }),
+      NOW,
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.input.foreign.net1dBn).toBe(0);
+    expect(r.input.foreign.net5dBn).toBe(120);
+  });
+
   it("builds a sanitized numeric input from valid facts", () => {
     const r = buildCommentaryInput(rawFacts(), NOW);
     expect(r.ok).toBe(true);

@@ -1163,6 +1163,15 @@ th[aria-sort="descending"] .lt-sort-btn {
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
+/* Dòng có chú thích: nhãn dài hơn nên giá trị dễ bị ép xuống dòng giữa số và
+   đơn vị ("113,60 tỷ" / "₫"). Giữ giá trị trên một dòng, để chú thích tự xuống. */
+.lt-kv > div:has(.lt-kv__note) > span:first-child {
+  min-width: 0;
+}
+.lt-kv > div:has(.lt-kv__note) > span:last-child {
+  flex: none;
+  white-space: nowrap;
+}
 .lt-kv__note {
   display: block;
   margin-top: 2px;

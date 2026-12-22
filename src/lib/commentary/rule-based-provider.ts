@@ -50,7 +50,11 @@ function foreignClause(valueBn: number, window: string): string {
 function foreignSentence(f: CommentaryInput["foreign"]): string | null {
   const parts: string[] = [];
   if (f.net1dBn != null) parts.push(foreignClause(f.net1dBn, "trong phiên"));
-  if (f.net5dBn != null) parts.push(foreignClause(f.net5dBn, "lũy kế 5 phiên"));
+  // Tổng 5 phiên chỉ đi kèm số của chính phiên đang viết. Thiếu số 1 phiên mà
+  // vẫn nhắc tổng là kể một con số có thể đã đứng yên từ nhiều tuần trước.
+  if (f.net1dBn != null && f.net5dBn != null) {
+    parts.push(foreignClause(f.net5dBn, "lũy kế 5 phiên"));
+  }
   if (parts.length === 0) return null;
   return `Khối ngoại ${parts.join("; ")}.`;
 }

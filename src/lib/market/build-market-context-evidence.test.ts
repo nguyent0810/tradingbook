@@ -35,10 +35,10 @@ describe("buildMarketContextCockpitChips", () => {
       "market_foreign_5d",
       "market_foreign_10d",
     ]);
-    expect(chips[0]?.display).toBe("−458.37B ₫ net");
+    expect(chips[0]?.display).toBe("-458,37 tỷ ₫ ròng");
     expect(chips[0]?.hint).toContain("5D/10D");
     expect(chips[0]?.hint).toContain("thoả thuận");
-    expect(chips[1]?.display).toBe("159/206 OK (77%)");
+    expect(chips[1]?.display).toBe("159/206 mã (77%)");
   });
 
   it("formats DB fraction foreignCoveragePct as integer percent", () => {
@@ -52,7 +52,7 @@ describe("buildMarketContextCockpitChips", () => {
       },
     });
     expect(chips.find((c) => c.id === "market_foreign_coverage")?.display).toBe(
-      "159/206 OK (77%)"
+      "159/206 mã (77%)"
     );
   });
   // NOTE: chip `label`/`display` text ("Foreign 1D", "Foreign cov.", "OK (%)") is

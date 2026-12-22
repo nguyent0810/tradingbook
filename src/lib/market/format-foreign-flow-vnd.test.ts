@@ -25,7 +25,7 @@ describe("formatForeignFlowVnd", () => {
 
 describe("formatForeignFlowNetLabel", () => {
   it("appends net suffix for chip display", () => {
-    expect(formatForeignFlowNetLabel(-458_371_893_440)).toBe("−458.37B ₫ net");
+    expect(formatForeignFlowNetLabel(-458_371_893_440)).toBe("-458,37 tỷ ₫ ròng");
   });
 
   it("returns null when value is missing", () => {
