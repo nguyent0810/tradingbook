@@ -1056,6 +1056,14 @@ model PaperPosition {
   /// rows written before the column existed.
   lastMarkedSession DateTime? @map("last_marked_session") @db.Date
 
+  /// A stop or target exit that was due and that its session did not allow (the
+  /// session closed at the floor price, or the holding was more than a tenth of
+  /// the matched volume). While set, the position is sold at the close of the
+  /// first session that allows it. Null: nothing is waiting.
+  pendingExitReason PaperExitReason? @map("pending_exit_reason")
+  /// The first session the pending exit was due on.
+  pendingExitSince  DateTime?        @map("pending_exit_since") @db.Date
+
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date
   entryDecisionId String?             @map("entry_decision_id")

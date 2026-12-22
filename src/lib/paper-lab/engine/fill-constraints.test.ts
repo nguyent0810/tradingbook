@@ -1,0 +1,264 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  executeValidatedDecision,
+  markPositionsAndDetectExits,
+  type BlockedExit,
+} from "@/lib/paper-lab/engine/paper-trading-engine";
+import {
+  buyFillBlock,
+  sellFillBlock,
+  type SessionBar,
+} from "@/lib/paper-lab/engine/fill-constraints";
+import { validateAgentDecisionForExecution } from "@/lib/paper-lab/engine/order-validator";
+import type { AgentDecisionOutput } from "@/lib/paper-lab/types/agent-decision.schema";
+import {
+  START_CASH,
+  freshPaperState,
+  makeFakePaperPrisma,
+  openPosition,
+} from "@/lib/paper-lab/engine/fake-paper-db.test-helper";
+
+const S1 = new Date("2026-12-21T00:00:00.000Z");
+const S2 = new Date("2026-12-22T00:00:00.000Z");
+const S3 = new Date("2026-12-23T00:00:00.000Z");
+
+function decision(overrides: Record<string, unknown> = {}): AgentDecisionOutput {
+  return {
+    agent_id: "swing_trader",
+    agent_version: "1.0.0",
+    decision_id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    date: "2026-12-21",
+    symbol: "AAA",
+    action: "BUY",
+    entry_price: 20,
+    stop_loss: 19,
+    take_profit: 23,
+    position_size_vnd: 40_000_000,
+    quantity: 2000,
+    risk_amount_vnd: 2_000_000,
+    risk_reward_ratio: 3,
+    confidence: 0.7,
+    time_horizon: "SWING_20D",
+    reasoning: "Breakout with volume confirmation above the twenty day range.",
+    invalidation_conditions: ["Daily close below 19.0 k VND"],
+    supporting_signals: [],
+    opposing_signals: [],
+    market_regime_assumption: "PASS",
+    metadata: { prompt_version: "test" },
+    ...overrides,
+  } as AgentDecisionOutput;
+}
+
+const ctx = (overrides: Record<string, unknown> = {}) => ({
+  navVnd: 500_000_000,
+  cashVnd: 100_000_000,
+  currentExposureVnd: 0,
+  openPositionCount: 0,
+  newPositionsToday: 0,
+  hasOpenPositionOnSymbol: false,
+  tradable: true,
+  prevCloseKVnd: 19.8,
+  sessionCloseKVnd: 20,
+  ...overrides,
+});
+
+function execute(state: ReturnType<typeof freshPaperState>, d: AgentDecisionOutput, bar: SessionBar, c = ctx()) {
+  return executeValidatedDecision(makeFakePaperPrisma(state), {
+    portfolioId: "pf-1",
+    agentDbId: "agent-1",
+    decisionDbId: "dec-1",
+    decision: d,
+    sessionDate: S1,
+    bar,
+    validationCtx: c,
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("what a session allows to be filled", () => {
+  it("blocks a buy when the session closed at the ceiling, and only then", () => {
+    expect(buyFillBlock({ low: 20, high: 21.4, close: 21.4, ceilingKvnd: 21.4 }, 100)).toBe("at_ceiling");
+    // Touched the ceiling during the day and closed below it: buyable.
+    expect(buyFillBlock({ low: 20, high: 21.4, close: 21.3, ceilingKvnd: 21.4 }, 100)).toBeNull();
+  });
+
+  it("blocks a sell when the session closed at the floor, and only then", () => {
+    expect(sellFillBlock({ low: 18.6, high: 20, close: 18.6, floorKvnd: 18.6 }, 100)).toBe("at_floor");
+    expect(sellFillBlock({ low: 18.6, high: 20, close: 18.7, floorKvnd: 18.6 }, 100)).toBeNull();
+  });
+
+  it("blocks an order above a tenth of the matched volume; exactly a tenth is allowed", () => {
+    const bar = { low: 19, high: 20, close: 20, matchedVolume: 10_000 };
+    expect(buyFillBlock(bar, 1000)).toBeNull();
+    expect(buyFillBlock(bar, 1100)).toBe("exceeds_volume_cap");
+    expect(sellFillBlock(bar, 1100)).toBe("exceeds_volume_cap");
+    // A session with no matched trading fills nothing.
+    expect(buyFillBlock({ ...bar, matchedVolume: 0 }, 100)).toBe("exceeds_volume_cap");
+  });
+
+  it("does not limit a bar that carries no ceiling, floor or volume", () => {
+    const bar = { low: 19, high: 20, close: 20 };
+    expect(buyFillBlock(bar, 1_000_000)).toBeNull();
+    expect(sellFillBlock(bar, 1_000_000)).toBeNull();
+  });
+});
+
+describe("buys and the session's limits", () => {
+  it("refuses a buy at the ceiling: a rejected order with the fixed code, cash untouched", async () => {
+    const state = freshPaperState();
+    const result = await execute(
+      state,
+      decision({ entry_price: 21.4, stop_loss: 20, take_profit: 25, risk_amount_vnd: 2_800_000 }),
+      { low: 20.2, high: 21.4, close: 21.4, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 5_000_000 },
+      ctx({ sessionCloseKVnd: 21.4, prevCloseKVnd: 20, ceilingKVnd: 21.4, floorKVnd: 18.6 })
+    );
+
+    expect(result.rejected).toBe(true);
+    expect(result.reason).toMatch(/^at_ceiling: /);
+    expect(state.orders).toMatchObject([{ status: "REJECTED", side: "BUY" }]);
+    expect(state.positions).toHaveLength(0);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+  });
+
+  it("refuses whole, never cuts down, a buy above a tenth of the matched volume", async () => {
+    const state = freshPaperState();
+    const result = await execute(state, decision(), {
+      low: 19.6, high: 20.4, close: 20, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 15_000,
+    });
+
+    expect(result.reason).toMatch(/^exceeds_volume_cap: 2000 shares/);
+    expect(state.positions).toHaveLength(0);
+    expect(state.orders).toMatchObject([{ status: "REJECTED", quantity: 2000 }]);
+  });
+
+  it("fills the same buy when the session allows it", async () => {
+    const state = freshPaperState();
+    const result = await execute(state, decision(), {
+      low: 19.6, high: 20.4, close: 20, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 20_000,
+    });
+
+    expect(result.rejected).toBe(false);
+    expect(state.positions).toMatchObject([{ symbol: "AAA", quantity: 2000 }]);
+  });
+
+  it("checks the entry price against the session's own limits, not a flat 7%", () => {
+    // UPCOM: +12% on the day is inside the 15% band and was refused by the 7% rule.
+    const upcom = decision({ entry_price: 22.4, stop_loss: 21, take_profit: 26, risk_amount_vnd: 2_800_000 });
+    const base = ctx({ prevCloseKVnd: 20, sessionCloseKVnd: 22.4 });
+    expect(validateAgentDecisionForExecution(upcom, base)).toMatchObject({
+      ok: false,
+      reasons: ["Entry price outside VN limit band"],
+    });
+    expect(validateAgentDecisionForExecution(upcom, { ...base, ceilingKVnd: 23, floorKVnd: 17 })).toEqual({ ok: true });
+    // And an entry above the real ceiling is refused.
+    expect(
+      validateAgentDecisionForExecution(upcom, { ...base, ceilingKVnd: 22, floorKVnd: 18 })
+    ).toMatchObject({ ok: false, reasons: ["Entry price outside the session's floor and ceiling"] });
+  });
+});
+
+describe("an agent's sell and the session's limits", () => {
+  it("refuses an EXIT at the floor and leaves the position as it was", async () => {
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA" })]);
+    const result = await execute(
+      state,
+      decision({ action: "EXIT", entry_price: null, stop_loss: null, take_profit: null, quantity: null, risk_amount_vnd: null }),
+      { low: 18.6, high: 19.5, close: 18.6, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 900_000 },
+      ctx({ hasOpenPositionOnSymbol: true, sessionCloseKVnd: 18.6 })
+    );
+
+    expect(result.reason).toMatch(/^at_floor: /);
+    expect(state.orders).toMatchObject([{ status: "REJECTED", side: "SELL", quantity: 1000, priceKvnd: 18.6 }]);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", quantity: 1000 });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(state.trades).toHaveLength(0);
+  });
+});
+
+describe("a stop that the session did not allow", () => {
+  const floorBar: SessionBar = { low: 18.6, high: 19.4, close: 18.6, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 400_000 };
+
+  it("is not sold on a session that closed at the floor; it is written on the position and reported", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA" })]);
+    const blocked: BlockedExit[] = [];
+
+    const closed = await markPositionsAndDetectExits(
+      makeFakePaperPrisma(state), S1, new Map([["AAA", floorBar]]), [], blocked
+    );
+
+    expect(closed).toBe(0);
+    expect(state.positions[0]).toMatchObject({
+      status: "OPEN",
+      quantity: 1000,
+      pendingExitReason: "STOP_LOSS_HIT",
+      pendingExitSince: S1,
+      lastMarkedSession: S1,
+    });
+    expect(state.orders).toHaveLength(0);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(blocked).toEqual([
+      { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", reason: "STOP_LOSS_HIT", block: "at_floor", dueSince: "2026-12-21" },
+    ]);
+  });
+
+  it("is sold at the close of the next session that allows it, even if the price is back above the stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePaperPrisma(state);
+    await markPositionsAndDetectExits(prisma, S1, new Map([["AAA", floorBar]]));
+
+    // Next session: a second floor close. Still held, still due since S1.
+    const blocked: BlockedExit[] = [];
+    await markPositionsAndDetectExits(
+      prisma, S2,
+      new Map([["AAA", { low: 17.3, high: 18, close: 17.3, ceilingKvnd: 19.9, floorKvnd: 17.3, matchedVolume: 300_000 }]]),
+      [], blocked
+    );
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", pendingExitSince: S1 });
+    expect(blocked).toMatchObject([{ dueSince: "2026-12-21", block: "at_floor" }]);
+
+    // Then a rebound that never touches the 19 stop again: low 19.2.
+    const closed = await markPositionsAndDetectExits(
+      prisma, S3,
+      new Map([["AAA", { low: 19.2, high: 19.9, close: 19.5, ceilingKvnd: 19.9, floorKvnd: 16.1, matchedVolume: 800_000 }]])
+    );
+
+    expect(closed).toBe(1);
+    expect(state.positions[0]).toMatchObject({ status: "CLOSED", quantity: 0 });
+    expect(state.trades).toMatchObject([{ exitReason: "STOP_LOSS_HIT", exitKvnd: 19.5, quantity: 1000 }]);
+    expect(state.orders).toMatchObject([{ side: "SELL", status: "FILLED", priceKvnd: 19.5 }]);
+  });
+
+  it("is not sold when the holding is more than a tenth of the session's matched volume", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA" })]);
+    const blocked: BlockedExit[] = [];
+
+    await markPositionsAndDetectExits(
+      makeFakePaperPrisma(state), S1,
+      new Map([["AAA", { low: 18.7, high: 19.4, close: 18.9, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 6_000 }]]),
+      [], blocked
+    );
+
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", pendingExitReason: "STOP_LOSS_HIT" });
+    expect(blocked).toMatchObject([{ block: "exceeds_volume_cap" }]);
+  });
+
+  it("sells a stop as before on a session that closed above the floor", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA" })]);
+
+    const closed = await markPositionsAndDetectExits(
+      makeFakePaperPrisma(state), S1,
+      new Map([["AAA", { low: 18.6, high: 19.4, close: 18.8, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 400_000 }]])
+    );
+
+    expect(closed).toBe(1);
+    expect(state.trades).toMatchObject([{ exitReason: "STOP_LOSS_HIT", exitKvnd: 19 }]);
+    expect(state.positions[0]!.pendingExitReason ?? null).toBeNull();
+  });
+});

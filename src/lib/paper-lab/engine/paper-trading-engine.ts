@@ -22,6 +22,13 @@ import {
 import { isDnaEngineEnabled } from "@/lib/paper-lab/dna/dna-engine-flag";
 import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
 import { computeTrailingUpdate } from "@/lib/paper-lab/engine/trailing";
+import {
+  buyFillBlock,
+  describeFillBlock,
+  sellFillBlock,
+  type FillBlock,
+  type SessionBar,
+} from "@/lib/paper-lab/engine/fill-constraints";
 
 export type ExecuteDecisionParams = {
   portfolioId: string;
@@ -29,7 +36,7 @@ export type ExecuteDecisionParams = {
   decisionDbId: string;
   decision: AgentDecisionOutput;
   sessionDate: Date;
-  bar: { low: number; high: number; close: number };
+  bar: SessionBar;
   validationCtx: OrderValidationContext;
 };
 
@@ -100,6 +107,9 @@ export async function executeValidatedDecision(
   }
 
   if (action === "BUY" || action === "ADD") {
+    const quantity = decisionForExecution.quantity ?? 0;
+    const block = buyFillBlock(params.bar, quantity);
+    if (block) return rejectOrder(prisma, params, describeFillBlock(block, params.bar, quantity));
     return openOrAddPosition(prisma, { ...params, decision: decisionForExecution });
   }
 
@@ -290,6 +300,17 @@ async function closeOrReducePosition(
   }
   const reduceQty = sellLot.quantity;
 
+  // The agent's exit is not filled today; nothing is carried over. An agent
+  // whose reason to sell still holds decides the same again next session.
+  const block = sellFillBlock(bar, reduceQty);
+  if (block) {
+    return rejectOrder(prisma, params, describeFillBlock(block, bar, reduceQty), {
+      side: "SELL",
+      quantity: reduceQty,
+      priceKvnd: bar.close,
+    });
+  }
+
   const { fillKVnd } = resolveFillPriceKVnd({
     orderPriceKVnd: bar.close,
     barLowKVnd: bar.low,
@@ -386,7 +407,9 @@ async function closeOrReducePosition(
 async function rejectOrder(
   prisma: PrismaClient,
   params: ExecuteDecisionParams,
-  reason: string
+  reason: string,
+  /** What the refused order was, when it was not the decision's own buy. */
+  as?: { side: "BUY" | "SELL"; quantity: number; priceKvnd: number }
 ) {
   await prisma.agentDecision.update({
     where: { id: params.decisionDbId },
@@ -397,9 +420,9 @@ async function rejectOrder(
       portfolioId: params.portfolioId,
       decisionId: params.decisionDbId,
       symbol: params.decision.symbol,
-      side: "BUY",
-      quantity: params.decision.quantity ?? 0,
-      priceKvnd: params.decision.entry_price ?? 0,
+      side: as?.side ?? "BUY",
+      quantity: as?.quantity ?? params.decision.quantity ?? 0,
+      priceKvnd: as?.priceKvnd ?? params.decision.entry_price ?? 0,
       status: "REJECTED",
       rejectionReason: reason,
       sessionDate: params.sessionDate,
@@ -408,12 +431,36 @@ async function rejectOrder(
   return { orderId: order.id, positionId: null, rejected: true, reason };
 }
 
+/** An exit that was due on a session and could not be filled on it. */
+export type BlockedExit = {
+  agentSlug: string;
+  symbol: string;
+  positionId: string;
+  reason: PaperExitReason;
+  block: FillBlock;
+  /** The first session the exit was due on. */
+  dueSince: string;
+};
+
+/**
+ * Checks every open position against the session's bar: raises trailing stops,
+ * and sells what hit its stop or target.
+ *
+ * An exit the session's trading does not allow (the session closed at the
+ * floor, or the holding is more than a tenth of the matched volume) is not
+ * filled. It is written on the position (`pendingExitReason`,
+ * `pendingExitSince`) and tried again on every following session, whatever the
+ * price does meanwhile: the stop was hit, the shares are for sale. It then
+ * sells at that session's close, because the level that triggered it is gone.
+ */
 export async function markPositionsAndDetectExits(
   prisma: PrismaClient,
   sessionDate: Date,
-  marks: Map<string, { low: number; high: number; close: number }>,
+  marks: Map<string, SessionBar>,
   /** Receives one line per exit that was due and could not be written. */
-  issues?: string[]
+  issues?: string[],
+  /** Receives every exit that was due and that the session did not allow. */
+  blocked?: BlockedExit[]
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
   const open = await prisma.paperPosition.findMany({
@@ -476,7 +523,10 @@ export async function markPositionsAndDetectExits(
     let exitReason: PaperExitReason | null = null;
     let exitKVnd = bar.close;
 
-    if (bar.low <= effectiveStop) {
+    if (pos.pendingExitReason) {
+      // Due since an earlier session: sold at this close.
+      exitReason = pos.pendingExitReason;
+    } else if (bar.low <= effectiveStop) {
       exitReason = "STOP_LOSS_HIT";
       exitKVnd = effectiveStop;
     } else if (bar.high >= pos.takeProfitKvnd) {
@@ -500,6 +550,31 @@ export async function markPositionsAndDetectExits(
 
     const reason: PaperExitReason = exitReason;
     const exitPrice = exitKVnd;
+
+    const block = sellFillBlock(bar, pos.quantity);
+    if (block) {
+      const dueSince = pos.pendingExitSince ?? sessionDate;
+      // Same single write as a position that is only marked: the trail, the
+      // stamp and the pending exit together.
+      await prisma.paperPosition.update({
+        where: { id: pos.id },
+        data: {
+          ...(trail ?? {}),
+          lastMarkedSession: sessionDate,
+          pendingExitReason: reason,
+          pendingExitSince: dueSince,
+        },
+      });
+      blocked?.push({
+        agentSlug: pos.portfolio.agent.slug,
+        symbol: pos.symbol,
+        positionId: pos.id,
+        reason,
+        block,
+        dueSince: dueSince.toISOString().slice(0, 10),
+      });
+      continue;
+    }
 
     // One exit is one unit of work: close the position, record the order,
     // credit the cash and write the trade together or not at all.
