@@ -295,3 +295,61 @@ describe("trạng thái rỗng", () => {
     expect(model.openSummary).not.toMatch(/VỊ THẾ|RỦI RO/);
   });
 });
+
+describe("lệnh nhập theo ĐỒNG (giá vào ≥ 1.000) lẫn trong sổ nghìn ₫", () => {
+  // Lệnh thật trong sổ: HHV vào 12.900 ₫, ra 12.000 ₫, 5.000 cp, lỗ 4.517.415 ₫.
+  const hhv = closedTrade({
+    id: "t-hhv",
+    symbol: "HHV",
+    entryPrice: 12_900,
+    exitPrice: 12_000,
+    quantity: 5_000,
+    stopLoss: 12_000,
+    realizedPnl: -4_517_415,
+    rMultiple: -1,
+    outcome: "LOSS",
+    exitReason: "STOP_LOSS_HIT",
+  });
+
+  it("lãi/lỗ đã thực hiện giữ nguyên là đồng: −4,52 tr ₫, không phải −4,52 tỷ ₫", () => {
+    const model = buildF4ViewModel(input({ openTrades: [], closedTrades: [hhv], equityVnd: 500_000_000 }));
+    expect(model.closedRows[0].realizedPnlVnd).toBe(-4_517_415);
+    expect(model.equityCurve).toEqual([500_000_000, 500_000_000 - 4_517_415]);
+    expect(kpi(model, "Lãi/lỗ năm")?.value).not.toContain("tỷ");
+    expect(kpi(model, "Lãi/lỗ tháng")?.value).toBe(kpi(model, "Lãi/lỗ năm")?.value);
+    expect(model.riskLog.find((r) => r.id === "t-hhv:close")?.message).not.toContain("tỷ");
+  });
+
+  it("sụt giảm tối đa trên vốn 500 tr ₫ là −0,9%, khớp khoá rủi ro — không phải −903,5%", () => {
+    const model = buildF4ViewModel(input({ openTrades: [], closedTrades: [hhv], equityVnd: 500_000_000 }));
+    expect(maxDrawdownPct(model.equityCurve)).toBeCloseTo(0.9035, 3);
+    expect(kpi(model, "Sụt giảm tối đa")?.value).toContain("0,9");
+    expect(kpi(model, "Sụt giảm tối đa")?.value).not.toContain("903");
+  });
+
+  it("cộng chung với lệnh nghìn ₫ mà không lệch đơn vị", () => {
+    const model = buildF4ViewModel(
+      input({ openTrades: [], closedTrades: [closedTrade(), hhv], equityVnd: 500_000_000 })
+    );
+    // Cùng ngày đóng: 26.400 nghìn ₫ = +26.400.000 ₫, rồi −4.517.415 ₫.
+    expect(model.equityCurve.at(-1)).toBe(500_000_000 + 26_400_000 - 4_517_415);
+  });
+
+  // Lệnh mở nhập theo đồng: vào 20.000 ₫, cắt lỗ 19.000 ₫; nến đóng cửa 21,0 (nghìn ₫).
+  const openVnd = openTrade({ id: "t-open-vnd", symbol: "E2E", entryPrice: 20_000, stopLoss: 19_000, quantity: 1_000 });
+  const marks = new Map([["E2E", { close: 21, date: new Date("2026-08-25T00:00:00.000Z") }]]);
+
+  it("lệnh MỞ: giá vào (đồng) và giá nến (nghìn ₫) được đưa về một đơn vị trước khi trừ", () => {
+    const row = buildF4ViewModel(input({ openTrades: [openVnd], latestCloseBySymbol: marks })).openRows[0];
+    // (21,0 − 20,0) nghìn ₫ × 1.000 × 1.000 cp = +1.000.000 ₫; trước đây ra −19,98 tỷ ₫.
+    expect(row.unrealizedVnd).toBeCloseTo(1_000_000, 0);
+    expect(row.unrealizedPct).toBeCloseTo(5, 6);
+    expect(row.rMultiple).toBeCloseTo(1, 6);
+  });
+
+  it("rủi ro đang mở của lệnh nhập theo đồng: 1.000 ₫/cp × 1.000 cp = 1 tr ₫", () => {
+    expect(openRiskVnd([openVnd])).toBeCloseTo(1_000_000, 0);
+    // Lệnh nghìn ₫ bên cạnh không đổi: (27,2 − 25,8) × 1.000 × 8.600 = 12.040.000 ₫.
+    expect(openRiskVnd([openTrade(), openVnd])).toBeCloseTo(12_040_000 + 1_000_000, 0);
+  });
+});

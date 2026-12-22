@@ -7,6 +7,7 @@ import {
   valueToneVar,
 } from "@/lib/format/vn";
 
+import { tradePnlVnd, tradePriceToKvndFactor } from "@/lib/risk-locks/trade-pnl-vnd";
 import { healthShortLabel, healthTone } from "@/lib/terminal/labels";
 
 /**
@@ -125,17 +126,32 @@ export type F4ViewModelInput = {
   now: Date;
 };
 
-/** Đơn giá lưu dạng nghìn ₫/cp — quy về đồng khi tính tiền. */
+/** Nghìn ₫ → đồng. Nến thị trường luôn lưu theo nghìn ₫/cp. */
 const K_VND = 1000;
 
 /**
- * `Trade.realizedPnl` và `Trade.fees` cũng lưu theo **nghìn ₫**, không phải đồng:
- * `computePnl()` nhân trực tiếp `(giá ra − giá vào) × khối lượng` mà giá đang là
- * nghìn ₫/cp, và giao diện cũ in cột này kèm hậu tố "k ₫". Quên bước quy đổi này
- * sẽ làm mọi ô lãi/lỗ nhỏ đi 1.000 lần.
+ * Lãi/lỗ thực hiện của một lệnh, quy về ĐỒNG.
+ *
+ * Quy ước của app là giá, phí và `realizedPnl` lưu theo nghìn ₫, nhưng sổ có cả
+ * lệnh nhập theo ĐỒNG (giá vào ≥ 1.000). Nhân 1.000 cho mọi lệnh từng biến khoản
+ * lỗ 4,5 tr ₫ của một lệnh như vậy thành 4,52 tỷ ₫ và "sụt giảm tối đa" thành
+ * −903,5% trên vốn 500 tr ₫, trong khi khoá rủi ro cùng màn báo −0,9%. Dùng
+ * chung `tradePnlVnd` với khoá rủi ro để hai nơi không thể lệch nhau nữa.
  */
-function realizedVnd(value: number | null | undefined): number | null {
-  return value != null && Number.isFinite(value) ? value * K_VND : null;
+function realizedVnd(trade: Pick<TradeRecord, "entryPrice" | "realizedPnl">): number | null {
+  return tradePnlVnd(trade);
+}
+
+/**
+ * Giá của MỘT lệnh (vào, cắt lỗ) quy về nghìn ₫/cp — cùng đơn vị với nến — để
+ * phép trừ với giá thị trường không trộn đồng với nghìn ₫.
+ */
+function tradePricesKvnd(trade: Pick<TradeRecord, "entryPrice" | "stopLoss">): {
+  entry: number;
+  stop: number | null;
+} {
+  const k = tradePriceToKvndFactor(trade.entryPrice);
+  return { entry: trade.entryPrice * k, stop: trade.stopLoss != null ? trade.stopLoss * k : null };
 }
 
 function finite(value: number | null | undefined): number | null {
@@ -175,7 +191,7 @@ export function maxDrawdownPct(curve: readonly number[]): number | null {
 
 function buildEquityCurve(closed: TradeRecord[], startingEquityVnd: number | null): number[] {
   const withExit = closed
-    .filter((t) => t.exitDate != null && realizedVnd(t.realizedPnl) != null)
+    .filter((t) => t.exitDate != null && realizedVnd(t) != null)
     .sort((a, b) => (a.exitDate as Date).getTime() - (b.exitDate as Date).getTime());
   if (withExit.length === 0) return [];
 
@@ -184,7 +200,7 @@ function buildEquityCurve(closed: TradeRecord[], startingEquityVnd: number | nul
   let running = startingEquityVnd ?? 0;
   const curve = [running];
   for (const trade of withExit) {
-    running += realizedVnd(trade.realizedPnl) as number;
+    running += realizedVnd(trade) as number;
     curve.push(running);
   }
   return curve;
@@ -192,10 +208,12 @@ function buildEquityCurve(closed: TradeRecord[], startingEquityVnd: number | nul
 
 function unrealized(trade: TradeRecord, mark: number | null) {
   if (mark == null) return { vnd: null, pct: null, r: null };
-  const perShare = mark - trade.entryPrice;
+  // `mark` là giá đóng cửa của nến (nghìn ₫); giá của lệnh quy về cùng đơn vị.
+  const { entry, stop } = tradePricesKvnd(trade);
+  const perShare = mark - entry;
   const vnd = perShare * K_VND * trade.quantity;
-  const pct = trade.entryPrice > 0 ? (perShare / trade.entryPrice) * 100 : null;
-  const risk = trade.stopLoss != null ? trade.entryPrice - trade.stopLoss : null;
+  const pct = entry > 0 ? (perShare / entry) * 100 : null;
+  const risk = stop != null ? entry - stop : null;
   const r = risk != null && risk > 0 ? perShare / risk : null;
   return { vnd, pct, r };
 }
@@ -206,7 +224,8 @@ export function openRiskVnd(openTrades: readonly TradeRecord[]): number | null {
   let counted = 0;
   for (const trade of openTrades) {
     if (trade.stopLoss == null) continue;
-    const perShare = trade.entryPrice - trade.stopLoss;
+    const { entry, stop } = tradePricesKvnd(trade);
+    const perShare = entry - (stop as number);
     if (perShare <= 0) continue;
     total += perShare * K_VND * trade.quantity;
     counted += 1;
@@ -218,7 +237,7 @@ export function openRiskVnd(openTrades: readonly TradeRecord[]): number | null {
 function buildKpis(input: F4ViewModelInput, curve: number[]): F4Kpi[] {
   const { closedTrades, openTrades, equityVnd } = input;
 
-  const closedWithPnl = closedTrades.filter((t) => realizedVnd(t.realizedPnl) != null);
+  const closedWithPnl = closedTrades.filter((t) => realizedVnd(t) != null);
   const startOfMonth = new Date(
     Date.UTC(input.now.getUTCFullYear(), input.now.getUTCMonth(), 1)
   );
@@ -227,7 +246,7 @@ function buildKpis(input: F4ViewModelInput, curve: number[]): F4Kpi[] {
   const sumSince = (since: Date) =>
     closedWithPnl
       .filter((t) => t.exitDate != null && (t.exitDate as Date) >= since)
-      .reduce((sum, t) => sum + (realizedVnd(t.realizedPnl) as number), 0);
+      .reduce((sum, t) => sum + (realizedVnd(t) as number), 0);
 
   const monthPnl = closedWithPnl.length > 0 ? sumSince(startOfMonth) : null;
   const ytdPnl = closedWithPnl.length > 0 ? sumSince(startOfYear) : null;
@@ -338,8 +357,8 @@ function buildRiskLog(input: F4ViewModelInput): F4RiskLogRow[] {
         row: {
           id: `${trade.id}:close`,
           message: `${trade.symbol} · đóng ${
-            realizedVnd(trade.realizedPnl) != null
-              ? fmtVndCompactSigned(realizedVnd(trade.realizedPnl) as number)
+            realizedVnd(trade) != null
+              ? fmtVndCompactSigned(realizedVnd(trade) as number)
               : GAP
           }${finite(trade.rMultiple) != null ? ` (${fmtNum(trade.rMultiple as number, 2)}R)` : ""}`,
           color: valueToneVar(trade.realizedPnl),
@@ -401,7 +420,7 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
     quantity: trade.quantity,
     entryPrice: trade.entryPrice,
     exitPrice: finite(trade.exitPrice),
-    realizedPnlVnd: realizedVnd(trade.realizedPnl),
+    realizedPnlVnd: realizedVnd(trade),
     rMultiple: finite(trade.rMultiple),
     reason: trade.exitReason ?? trade.outcome ?? GAP,
     color: valueToneVar(trade.realizedPnl),
