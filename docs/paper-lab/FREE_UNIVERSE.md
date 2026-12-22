@@ -16,15 +16,20 @@
 | `PAPER_LAB_TREND_REGIME_GATES` | off in the free universe; on otherwise | `true`: the trend regime applies again as each manager's rules are written: it blocks entries in an avoided regime, is a confirmation that can be missing, forces exits, and "dual uptrend" needs the VNINDEX above its MA50 |
 | `EARLY_ENTRY_V1_ENABLED` | off | the scanner's flag; while off, Early Bird (`devils_advocate`) has no signal and never buys |
 
-Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit` and `20261222150000_add_agent_decision_scanner_view` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
+Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit`, `20261222150000_add_agent_decision_scanner_view` and `20261222160000_add_paper_position_corporate_action` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
 
 ## A session, step by step
 
 1. **Read.** The session's rows of `market_daily_bars` and the 200 sessions before it, in two queries.
 2. **Screen every stock** (type `STOCK`; ETFs and fund certificates are stored but not offered). Per symbol, once for all agents: the traded bar, MA20, MA50, ATR, and the scanner's own pure functions on these bars: gate2 setup, relative strength, early entry, tradability. Tradability and the gate2 verdict are recorded. Neither removes a symbol.
 3. **Per agent:** keep the stocks that pass its entry rule (`setupPasses`, the function the evaluator itself uses); drop those the session could not have filled the agent's largest order in (below); order the rest (table below); take the first 15; put the symbols the agent holds in front. Bundles are built for those only.
-4. **Decide** with the DNA evaluator, **fill** with the engine, under the limits below.
-5. **Close out** as before: stops and targets, snapshots, metrics, rankings.
+4. **Before any agent decides:** positions held over a price adjustment are rescaled (Prices, below); then exits that were due on an earlier session and could not be filled are tried (What limits a fill, below).
+5. **Decide** with the DNA evaluator, **fill** with the engine, under the limits below.
+6. **Close out** as before: stops and targets, snapshots, metrics, rankings.
+
+Steps 3 and 5 run agent by agent; step 4 runs once, between steps 2 and 3.
+
+**A session that is run again** (the first run was killed, or failed) continues where it stopped. A decision, what it was shown and what it said are written in one transaction, so there is no half-written decision. An agent decides only on the symbols it has no decision for yet; a decision that already has an order, filled or refused, is not executed again; a rescale and a position check are each once per position per session.
 
 The session's ledger row carries `context_schema_version = 2.2.0` and its summary `universeMode: "free"`. Scan-universe sessions keep 2.1.0. The two kinds are not comparable; read one or the other.
 
@@ -32,14 +37,22 @@ The session's ledger row carries `context_schema_version = 2.2.0` and its summar
 
 Indicators are computed on the history **adjusted as of the session**: the stored adjusted prices, rescaled until the session's bar is back at the price that traded. A corporate action after the session cannot change what an agent saw on it. Fills, stops, targets and cash use the traded price.
 
-A position held over an ex-rights, split or dividend date is brought onto the new price **before** the session is traded (`engine/corporate-actions.ts`). For an adjustment factor `f` (0.8 for a 20% adjustment): every price level of the position (average entry, stop, target, trailing stop, high-water mark, risk per share) is multiplied by `f`, the quantity is divided by `f` and rounded down to a whole share, and the fraction left over is paid in cash at the ex-date reference price. The position is worth the same before and after. It is done once per position per session (`paper_positions.corporate_action_session`), so a resumed session does not repeat it. The summary lists the symbols in `freeUniverse.heldWithAdjustment` and each rescaled position in `freeUniverse.corporateActionsApplied`.
+A position held over an ex-rights, split or dividend date is brought onto the new price **before** the session is traded (`engine/corporate-actions.ts`). For an adjustment factor `f` (0.8 for a 20% adjustment): every price level of the position (average entry, stop, target, trailing stop, high-water mark, risk per share) is multiplied by `f`, the quantity is divided by `f` and rounded down to a whole share, and the fraction left over is paid in cash at the previous close in the new price. The position is worth the same before and after. It is done once per position per session (`paper_positions.corporate_action_session`), so a resumed session does not repeat it. The summary lists the symbols in `freeUniverse.heldWithAdjustment` and each rescaled position in `freeUniverse.corporateActionsApplied`.
+
+**Which adjustment a position gets** (`free-universe/held-adjustments.ts`). Every position is in the price of one session: the one it was last rescaled on (`corporate_action_session`), or else the one it was opened on. The factor is the change, between that session's row of `market_daily_bars` and the current session's, of adjusted close ÷ close. It is not read from two neighbouring bars, so a symbol with no bar on its ex-date is rescaled on the next session that has one, once, and two adjustments since the position was opened are applied as one factor. A symbol with no bar on the session is left alone that session.
+
+**The books after a fraction was paid.** The cash for the fraction comes off the cost of the shares that remain: cost before = cost after + cash, exactly, so the average entry of a position that was paid a fraction is slightly different from old entry × `f`. The gain or loss on the fraction is not a trade row of its own (a paper trade has a whole number of shares, and one row per corporate action would count as a win or a loss in every trade statistic); it is realized by the sale that closes the remaining shares. The position's open risk (`risk_amount_vnd`) is recomputed from the new entry, stop and quantity. Summed, trades, open risk and cash agree.
+
+**A position that could not be rescaled** (its factor is outside 0.05 to 20, the rescale would leave less than one share, or the position changed twice while it was being written) stays in the old price, and the session does not trade it: no decision of the agent on that symbol is executed, and its stop and target are not checked. It is listed in `freeUniverse.positionsNotAdjusted` with the reason, and in the session's errors. The next session tries again.
 
 Two things to know about it:
 
 - **One rule for every kind of action.** The bar table gives the size of an adjustment, not its kind. A cash dividend is therefore treated like bonus shares: the holder gets shares worth the dividend instead of cash. The value is right; the share count of such a position is not what a real account would show, and it can be an odd lot.
-- **Where the factor comes from.** Normally from the stored adjusted prices (`source: adjusted_prices`). If the import's reload step has not run for the symbol by the time Paper Lab processes the ex-date (it failed, or ran out of time), the stored history shows no adjustment. For HOSE and HNX the exchange's reference price of the session is then used: it equals the previous close except on an ex-date (`source: reference_price`); the session's indicators are computed with the same factor. On UPCOM the reference price is an average price, not the previous close, so this fallback does not exist there: an UPCOM position is not rescaled until the reload has run, and if Paper Lab processes the ex-date first, its stop can be hit by the adjustment.
+- **Where the factor comes from.** Normally from the stored adjusted prices (`source: adjusted_prices`). If the import's reload step has not run for the symbol by the time Paper Lab processes the ex-date (it failed, or ran out of time), the stored history shows no adjustment. For HOSE and HNX the exchange's reference price of the session is then used: it equals the previous close except on an ex-date (`source: reference_price`); the session's indicators are computed with the same factor. This is done only when the symbol's last stored bar is the session right before this one. Against an older close the ratio is ordinary price movement, so nothing is inferred; for a held position the session's errors then say so. On UPCOM the reference price is an average price, not the previous close, so this fallback does not exist there: an UPCOM position is not rescaled until the reload has run, and if Paper Lab processes the ex-date first, its stop can be hit by the adjustment.
 
-A factor outside 0.05 to 20 is not applied and is reported as an error of the session.
+A factor outside 0.05 to 20 is not applied and is reported as an error of the session (see "A position that could not be rescaled").
+
+**Turning the free universe on with positions already open.** A position opened under the scanner's universe has no `corporate_action_session`, so it is taken to be in the price of the session it was opened on, and every adjustment since then is applied on the first free-universe session. That is right for a position that has not been through an ex-date, and for one whose levels were never moved after it. A position that passed an ex-date AND had its trailing stop raised afterwards has levels in two prices; no rule can repair that. Check open positions against corporate actions since their opening before the switch, or start from a reset.
 
 ## Shown only what could have been bought
 
@@ -81,6 +94,8 @@ A refused order is stored `REJECTED` with the code at the start of its reason.
 
 A stop or target exit that the session does not allow stays on the position (`pending_exit_reason`, `pending_exit_since`), is listed in the summary's `blockedExits`, and is tried again on every following session. When it goes through it sells at that session's close, even if the price is back above the stop. An agent's own EXIT or REDUCE that is refused is not carried over: the agent decides again next session.
 
+Such a waiting exit is tried **before the agents decide** on the next session, not at its close-out, in both universe modes. If it fills, the position is gone before the agent looks (the agent may buy the symbol again that same session if its rule says so). If it still cannot be filled, the position stays for sale: a BUY or ADD of the agent on that symbol is refused (`Exit pending (...)`), and an EXIT or REDUCE of the agent that does fill, in part or whole, is recorded with the original reason (for example `STOP_LOSS_HIT`), not as an agent exit.
+
 A stop is filled at the stop price, unless the session opened at or below it: then it is filled at the open (`min(stop, open)`), because the stop price never traded. A target is filled at the target, unless the session opened at or above it: then at the open (`max(target, open)`). When a session opens above the target and later trades below the stop, it is a target exit at the open. This needs the session's opening price, which only the free universe's bars carry; the scanner-universe mode fills at the stop or target as before.
 
 Tradability does not stop an order in the free universe.
@@ -111,11 +126,17 @@ Gate 1 and the trend regime (`avoidedRegimes`, the regime-alignment confirmation
 
 `requireDualUptrend` (Trend Rider, Pullback Operator) is two conditions: the stock above its own MA50, and the VNINDEX above its MA50. The stock's half is stock picking and always applies. The index's half is a market condition and, by the user's decision of 22 December 2026, is under the same switch as the trend regime: off by default, on with `PAPER_LAB_TREND_REGIME_GATES=true`. Where the index stood is stored with every buy (`indexAboveMa50`). With the switch off, "dual uptrend" in the table above reads "above MA50".
 
+**The confidence score still reads the market**, whatever the switches say (`dna/confidence.ts`): two of its five features are the trend regime's fit with the manager (`regime`: Gate 1 level, trend regime and the regime's own confidence) and "dual uptrend" including the index half (`dual`). The switches decide what may BLOCK a trade; they do not take these features out of the score. Where the score is used:
+
+- it is stored as the decision's `confidence`, after the market-memory adjustment, clamped to the manager's floor and ceiling;
+- it is 20% of the opportunity score with which the rotation rule compares a new candidate against the weakest holding (`dna/rotation.ts`), so in a weak market a candidate is somewhat less likely to displace a holding;
+- it is not used for position size, for the entry rule, or for the order candidates are shown in.
+
 The confidence score still has a "dual uptrend" feature and a regime feature (`dna/confidence.ts`): with the index below its MA50 a buy is made with a lower confidence, which changes the number stored with the decision, not whether the rule passes.
 
 ## Known limits
 
-- Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads.
+- Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads. There is no test that runs the whole daily job through an ex-date; the rescale, the lookup of the factor and the exit check are tested together, without the job around them.
 - Corporate actions on held positions: a cash dividend is paid in shares, and an UPCOM ex-date whose adjusted prices were not reloaded in time is missed (above).
 - The whole-market read is about 300,000 rows per session. Its time and memory on the production database have not been measured. In a dry run with the rows already in memory, reading and screening a session took about 2 s.
 - The early-entry signal costs about 0.1 s a symbol (measured on ten liquid stocks with 200 bars). It is computed last and only for Early Bird: for stocks that pass the rest of its rule and could be bought, and for what it holds. Its `qualifying` count therefore equals its `fillable` count. Bundles of the other managers carry `earlyEntry: null`; their rules do not read it.

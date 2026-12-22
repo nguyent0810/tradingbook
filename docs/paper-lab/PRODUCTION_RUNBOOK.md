@@ -154,7 +154,7 @@ written to the system log):
 
 | Reason | When |
 |--------|------|
-| `beyond_catch_up_window` | More than 5 pending sessions: all but the newest 5 are skipped |
+| `beyond_catch_up_window` | More than 5 pending sessions: all but the newest 5 are skipped. Only unfinished sessions are counted: one the ledger already holds as COMPLETED or SKIPPED is not pending, so a session left STARTED is resumed even when five later sessions were finished after it |
 | `equity_bars_missing` | The session's equity bars are short (more than 3 + 5% of the universe missing) and a later session already has a VNINDEX bar |
 | `state_already_past_session` | An order, an opened or closed position, or a position check is already dated after the session |
 
@@ -204,8 +204,14 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   still `COMPLETED`; the summary names the agent in `agentsWithErrors` and
   counts the failures in `errorCount` (messages in `errors`, also in
   `agent_errors`). That agent may have decided on only some of its symbols and
-  is not run again for the session. If the session itself was resumed after a
-  crash, errors from the first attempt are in `agent_errors` only.
+  is not run again for the session, because the session is completed. If the
+  session itself was resumed after a crash, errors from the first attempt are
+  in `agent_errors` only.
+- **A session resumed after a crash continues, it does not start over.** Each
+  agent decides on the symbols it has no decision for yet (a decision and its
+  input and output rows are one transaction), and a decision that already has
+  an order is not executed again. An agent is no longer passed over just
+  because it had written one decision before the crash.
 - **A held symbol with no bar on the session is not checked** that session. It
   is named in `heldWithoutBar` of the session's summary.
 - **Data more than 7 days old still stops the job on Vercel** before any
