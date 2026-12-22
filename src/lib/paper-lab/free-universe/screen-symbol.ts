@@ -65,10 +65,16 @@ export function screenSymbol(input: {
   indexBars: readonly Gate2BarInput[];
   sessionDate: Date;
   earlyEntryEnabled: boolean;
+  /** The trading session before this one; defaults to the last VNINDEX bar before the session. */
+  previousSession?: Date | null;
 }): SymbolScreen {
   const { session, sessionDate, indexBars } = input;
   const rows = [...input.history, session];
-  const corporateAction = corporateActionOnSession(input.history, session);
+  const previousSession =
+    input.previousSession !== undefined
+      ? input.previousSession
+      : (indexBars.filter((b) => b.date.getTime() < sessionDate.getTime()).at(-1)?.date ?? null);
+  const corporateAction = corporateActionOnSession(input.history, session, previousSession);
   // An adjustment the stored adjusted prices do not contain yet is applied
   // here, or every average of the session would span a false fall.
   const bars = rebaseToSession(rows, corporateAction?.source === "reference_price" ? corporateAction.factor : 1);

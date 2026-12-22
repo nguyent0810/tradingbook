@@ -24,6 +24,7 @@ import {
   scannerViewFor,
   type ScannerView,
 } from "@/lib/paper-lab/free-universe/free-universe-session";
+import { heldAdjustmentLookup, heldAdjustmentReads } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
 import {
@@ -139,8 +140,9 @@ export type PaperLabSessionSummary = {
      */
     agents: Record<string, { qualifying: number; fillable: number; shown: number; held: number }>;
     /**
-     * Held symbols whose price was adjusted on the session (ex-rights, split,
-     * dividend), and where the factor was read from.
+     * Held symbols whose price was adjusted since the position's price was last
+     * set (ex-rights, split, dividend), and where the factor was read from. One
+     * entry per distinct factor: positions opened on different days can differ.
      */
     heldWithAdjustment: { symbol: string; factor: number; source: CorporateActionStep["source"] }[];
     /** Positions rescaled for those adjustments before the session was traded. */
@@ -444,12 +446,30 @@ async function processFreeUniverseSession(
 
   // Before anyone decides and before stops are checked: positions held over a
   // split or dividend are brought onto the session's price.
-  const heldSteps = new Map<string, CorporateActionStep>();
-  for (const symbol of heldSymbols) {
-    const step = session.screens.get(symbol)?.corporateAction;
-    if (step) heldSteps.set(symbol, step);
-  }
-  const corporate = await applyCorporateActions(prisma, sessionDate, heldSteps, errors);
+  // Per position: from the session whose price it is in to this one (held-adjustments.ts).
+  // Two agents that opened the same symbol on different days can have different factors.
+  const heldSteps = new Map<string, { symbol: string; factor: number; source: CorporateActionStep["source"] }>();
+  const lookup = heldAdjustmentLookup({
+    ...heldAdjustmentReads(prisma, sessionDate),
+    sessionRow: (symbol) => session.rows.get(symbol) ?? null,
+    previousSession: session.previousSession,
+  });
+  const corporate = await applyCorporateActions(
+    prisma,
+    sessionDate,
+    async (position) => {
+      const found = await lookup(position);
+      if (found && !("issue" in found)) {
+        heldSteps.set(`${position.symbol}|${found.factor.toFixed(6)}|${found.source}`, {
+          symbol: position.symbol,
+          factor: found.factor,
+          source: found.source,
+        });
+      }
+      return found;
+    },
+    errors
+  );
   const corporateActionsApplied = corporate.applied;
   // A position the adjustment could not be put on is not traded this session.
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
@@ -535,7 +555,7 @@ async function processFreeUniverseSession(
       screenedSymbols: session.screens.size,
       marketGates: paperLabMarketGates(),
       agents: perAgent,
-      heldWithAdjustment: [...heldSteps].map(([symbol, step]) => ({ symbol, factor: step.factor, source: step.source })),
+      heldWithAdjustment: [...heldSteps.values()],
       corporateActionsApplied,
       positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => ({ agentSlug, symbol, positionId, factor, why })),
       agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),

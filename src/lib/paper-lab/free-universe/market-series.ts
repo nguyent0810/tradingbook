@@ -73,7 +73,7 @@ export function rebaseToSession(rows: readonly MarketSeriesRow[], pendingFactor 
 }
 
 /** Feed prices carry three decimals; below this a difference is rounding. */
-const ADJUSTMENT_STEP_TOLERANCE = 0.005;
+export const ADJUSTMENT_STEP_TOLERANCE = 0.005;
 
 /**
  * The factor by which the previous session's price was adjusted to be
@@ -92,11 +92,11 @@ export function adjustmentStepOnSession(rows: readonly MarketSeriesRow[]): numbe
 }
 
 /** Floors whose reference price is the previous close (UPCOM's is an average price). */
-const REFERENCE_IS_PREVIOUS_CLOSE = new Set(["HOSE", "HNX"]);
+export const REFERENCE_IS_PREVIOUS_CLOSE: ReadonlySet<string> = new Set(["HOSE", "HNX"]);
 
 /**
- * The price adjustment made on the session, if any, for a position held into
- * it and for the indicators of the session.
+ * The price adjustment made on the session, if any, for the indicators of the
+ * session. (A held position is not adjusted from this: see held-adjustments.ts.)
  *
  * Normally it is read from the stored adjusted prices. Those are re-adjusted by
  * the import's reload step; on the evening of an ex-date that step may not have
@@ -104,11 +104,17 @@ const REFERENCE_IS_PREVIOUS_CLOSE = new Set(["HOSE", "HNX"]);
  * still on the old basis and show no adjustment at all, while the session's
  * prices are on the new one. For HOSE and HNX the exchange's own reference
  * price of the session says so: it is the previous close, except on an ex-date,
- * where it is the previous close adjusted. That ratio is then used instead.
+ * where it is the previous close adjusted. That ratio is then used instead,
+ * but only when the last stored row IS the session before this one: against an
+ * older close the ratio is ordinary price movement, and using it would invent
+ * an adjustment.
+ *
+ * @param previousSession the trading session before this one (VNINDEX).
  */
 export function corporateActionOnSession(
   history: readonly MarketSeriesRow[],
-  session: MarketSessionRow
+  session: MarketSessionRow,
+  previousSession: Date | null
 ): CorporateActionStep | null {
   const previous = history.at(-1);
   if (!previous || !(previous.close > 0)) return null;
@@ -117,6 +123,7 @@ export function corporateActionOnSession(
     return { factor: fromAdjusted, source: "adjusted_prices", exPriceKvnd: previous.close * fromAdjusted };
   }
   if (!REFERENCE_IS_PREVIOUS_CLOSE.has(session.floor) || !(session.basicPrice > 0)) return null;
+  if (previousSession == null || previous.date.getTime() !== previousSession.getTime()) return null;
   const fromReference = session.basicPrice / previous.close;
   return Math.abs(fromReference - 1) > ADJUSTMENT_STEP_TOLERANCE
     ? { factor: fromReference, source: "reference_price", exPriceKvnd: session.basicPrice }

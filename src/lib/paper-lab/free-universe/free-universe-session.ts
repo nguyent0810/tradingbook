@@ -135,6 +135,10 @@ export type FreeUniverseSession = {
   sessionDate: Date;
   /** Stocks with a bar on the session, by symbol. */
   screens: Map<string, SymbolScreen>;
+  /** Every instrument's row on the session, as stored. */
+  rows: Map<string, MarketSessionRow>;
+  /** The trading session before this one (VNINDEX); null when there is none on record. */
+  previousSession: Date | null;
   /** Every instrument's bar on the session, for fills and marks. */
   bars: Map<string, SessionBar>;
   closeMarks: Map<string, number>;
@@ -167,6 +171,7 @@ export async function loadFreeUniverseSession(
     .reverse()
     .map((b) => ({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }));
   const windowStart = indexBars[0]?.date ?? sessionDate;
+  const previousSession = indexBars.filter((b) => b.date.getTime() < sessionDate.getTime()).at(-1)?.date ?? null;
 
   const [sessionRows, historyRows] = await Promise.all([
     prisma.marketDailyBar.findMany({
@@ -199,7 +204,9 @@ export async function loadFreeUniverseSession(
   const screens = new Map<string, SymbolScreen>();
   const bars = new Map<string, SessionBar>();
   const closeMarks = new Map<string, number>();
+  const rows = new Map<string, MarketSessionRow>();
   for (const row of sessionRows as MarketSessionRow[]) {
+    rows.set(row.symbol, row);
     bars.set(row.symbol, toSessionBar(row));
     closeMarks.set(row.symbol, row.close);
     if (row.type !== FREE_UNIVERSE_INSTRUMENT_TYPE) continue;
@@ -211,6 +218,7 @@ export async function loadFreeUniverseSession(
         indexBars,
         sessionDate,
         earlyEntryEnabled,
+        previousSession,
       })
     );
   }
@@ -237,6 +245,8 @@ export async function loadFreeUniverseSession(
   return {
     sessionDate,
     screens,
+    rows,
+    previousSession,
     bars,
     closeMarks,
     market: {
