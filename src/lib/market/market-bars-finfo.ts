@@ -131,6 +131,8 @@ const PRICE_FIELDS = [
   ["adLow", "adLow"],
   ["adClose", "adClose"],
 ] as const;
+/** Prices an instrument with matched volume cannot be without. */
+const TRADED_PRICE_FIELDS = ["open", "high", "low", "close", "adOpen", "adHigh", "adLow", "adClose"] as const;
 const VOLUME_FIELDS = ["nmVolume", "nmValue", "ptVolume", "ptValue"] as const;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -208,6 +210,18 @@ export function parseMarketBarsResponse(
         throw new MarketBarsFormatError(`row ${index} (${symbol} ${date}): ${field} is not a volume`);
       }
       numbers[field] = value;
+    }
+    // An instrument that traded has every price. A zero among them is a broken
+    // row, and the session is refused whole: stored without the row it would
+    // have a hole no later run fills. (None in 218,815 traded rows of 226
+    // sessions, Jan-Dec 2026.)
+    if (numbers.nmVolume! > 0) {
+      const zero = TRADED_PRICE_FIELDS.filter((field) => !(numbers[field]! > 0));
+      if (zero.length > 0) {
+        throw new MarketBarsFormatError(
+          `row ${index} (${symbol} ${date}): traded ${numbers.nmVolume} shares with ${zero.join(", ")} = 0`
+        );
+      }
     }
     if (!(numbers.close! > 0) || !(numbers.adClose! > 0)) {
       withoutPrice += 1;

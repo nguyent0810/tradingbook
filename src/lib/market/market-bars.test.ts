@@ -140,7 +140,7 @@ describe("parseMarketBarsResponse", () => {
 
   it("does not store an instrument with no price", () => {
     const out = parseMarketBarsResponse(
-      feed([feedRow(), feedRow({ code: "XXX", close: 0, adClose: 0 })]),
+      feed([feedRow(), feedRow({ code: "XXX", close: 0, adClose: 0, nmVolume: 0, nmValue: 0 })]),
       { date: "2026-12-21" }
     );
     expect(out.rows).toHaveLength(1);
@@ -156,6 +156,26 @@ describe("parseMarketBarsResponse", () => {
     bad(feed([feedRow({ date: "2026-12-18" })]));
     bad(feed([feedRow(), feedRow()]));
     bad(feed([feedRow({ code: "HPG" })]), { symbol: "FPT" });
+  });
+
+  it("refuses a session in which a traded instrument has a zero price", () => {
+    for (const field of ["open", "high", "low", "close", "adOpen", "adHigh", "adLow", "adClose"]) {
+      expect(() =>
+        parseMarketBarsResponse(feed([feedRow(), feedRow({ code: "HPG", [field]: 0 })]), { date: "2026-12-21" })
+      ).toThrow(new RegExp(`HPG 2026-12-21.*traded.*${field} = 0`));
+    }
+    // Not traded: an idle instrument with no price is left out, as before,
+    // and one with a flat price and no volume is kept.
+    const idle = parseMarketBarsResponse(
+      feed([
+        feedRow(),
+        feedRow({ code: "XXX", nmVolume: 0, nmValue: 0, open: 0, high: 0, low: 0, close: 0, adOpen: 0, adHigh: 0, adLow: 0, adClose: 0 }),
+        feedRow({ code: "YYY", nmVolume: 0, nmValue: 0 }),
+      ]),
+      { date: "2026-12-21" }
+    );
+    expect(idle.rows.map((r) => r.symbol)).toEqual(["FPT", "YYY"]);
+    expect(idle.withoutPrice).toBe(1);
   });
 
   it("refuses an answer that is not known to be whole", () => {
