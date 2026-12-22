@@ -145,6 +145,7 @@ export function buildCommentaryInput(raw: CommentaryRawFacts, now: Date): Commen
     }
   }
 
+  const foreign1dBn = bn(mc.foreignNetValue1d);
   const input: CommentaryInput = {
     sessionDate,
     vnindex: {
@@ -159,9 +160,12 @@ export function buildCommentaryInput(raw: CommentaryRawFacts, now: Date): Commen
     },
     gate1: { level: gate1 },
     foreign: {
-      net1dBn: bn(mc.foreignNetValue1d),
-      net5dBn: bn(mc.foreignNetValue5d),
-      net10dBn: bn(mc.foreignNetValue10d),
+      net1dBn: foreign1dBn,
+      // Không có số của chính phiên này thì tổng nhiều phiên đã lưu có thể là
+      // tổng của một giai đoạn cũ (nguồn đứt, tổng đứng yên): không gửi cho bất
+      // kỳ provider nào. Cùng luật với chip khối ngoại ở màn Hôm nay.
+      net5dBn: foreign1dBn == null ? null : bn(mc.foreignNetValue5d),
+      net10dBn: foreign1dBn == null ? null : bn(mc.foreignNetValue10d),
       // DB stores a 0–1 fraction (compute-market-context.ts); the prompt reads percent.
       coveragePct:
         typeof mc.foreignCoveragePct === "number" ? num(mc.foreignCoveragePct * 100, 1) : null,

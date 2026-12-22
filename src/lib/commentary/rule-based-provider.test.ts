@@ -51,6 +51,25 @@ describe("RuleBasedProvider", () => {
     );
   });
 
+  it("thiếu số khối ngoại của phiên: không nhắc khối ngoại, kể cả khi có tổng 5 phiên", () => {
+    const text = buildRuleBasedCommentary({
+      ...INPUT,
+      foreign: { net1dBn: null, net5dBn: -1242.9, net10dBn: null, coveragePct: null },
+    });
+    expect(text).not.toContain("Khối ngoại");
+    expect(text).not.toContain("lũy kế 5 phiên");
+    expect(text).not.toContain("1.242,9");
+  });
+
+  it("có số của phiên: vẫn nhắc cả tổng 5 phiên", () => {
+    const text = buildRuleBasedCommentary({
+      ...INPUT,
+      foreign: { net1dBn: -30, net5dBn: -1242.9, net10dBn: null, coveragePct: null },
+    });
+    expect(text).toContain("trong phiên");
+    expect(text).toContain("lũy kế 5 phiên");
+  });
+
   it.each([
     ["falling, FAIL", { changePct: -2.4, closeVsMa20Pct: -3, closeVsMa50Pct: -5, volRatioMa20: 0.5 }, "FAIL"],
     ["flat, PASS", { changePct: 0.01, closeVsMa20Pct: 0.01, closeVsMa50Pct: 4, volRatioMa20: 1 }, "PASS"],

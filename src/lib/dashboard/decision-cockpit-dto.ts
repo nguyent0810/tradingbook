@@ -1,3 +1,4 @@
+import { fmtNum, fmtSessionDate, fmtSessionStamp } from "@/lib/format/vn";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import type { DailyScanGate2Notes, Gate2ClosestSymbolRow } from "@/lib/scanner/gate2-scan-diagnostics";
 import {
@@ -593,6 +594,17 @@ function perTradeGuidanceForLevel(level: DailyTradingDecisionLevel): string {
   return level === "PROBE" ? "10–15% vốn" : level === "NORMAL" ? "10–20% vốn" : "Không có";
 }
 
+/**
+ * Tên mức Cổng 1 cho dòng "Nguồn số liệu". `displayGate1ScanLevel` cố ý giữ tiếng
+ * Anh vì mã cũ so chuỗi theo nó, nên dòng hiển thị này có bảng tên riêng.
+ */
+function gate1EvidenceLabel(level: string): string {
+  if (level === "PASS") return "Đạt";
+  if (level === "WARNING") return "Cảnh báo";
+  if (level === "FAIL") return "Không đạt";
+  return displayGate1ScanLevel(level);
+}
+
 function buildEvidenceStack(
   gate1: Gate1Resolution,
   latestScan: DecisionCockpitScanSnapshot | null,
@@ -604,8 +616,8 @@ function buildEvidenceStack(
   const chips: EvidenceChipDto[] = [
     {
       id: "gate1",
-      label: "Gate 1",
-      display: displayGate1ScanLevel(gate1.canonical),
+      label: "Cổng 1",
+      display: gate1EvidenceLabel(gate1.canonical),
       provenance: gate1.source === "scan_run" ? "real" : "derived",
     },
   ];
@@ -613,8 +625,8 @@ function buildEvidenceStack(
   if (gate1.mismatch) {
     chips.push({
       id: "gate1_live",
-      label: "Gate 1 (trực tiếp)",
-      display: displayGate1ScanLevel(gate1.liveRegimeGate1),
+      label: "Cổng 1 (trực tiếp)",
+      display: gate1EvidenceLabel(gate1.liveRegimeGate1),
       provenance: "real",
     });
   }
@@ -622,8 +634,8 @@ function buildEvidenceStack(
   if (liveRegime.latestBar) {
     chips.push({
       id: "vnindex",
-      label: "VNINDEX",
-      display: `${liveRegime.latestBar.close.toFixed(2)} · ${liveRegime.latestBar.date.toISOString().slice(0, 10)}`,
+      label: "VN-Index",
+      display: `${fmtNum(liveRegime.latestBar.close, 2)} · ${fmtSessionDate(liveRegime.latestBar.date)}`,
       provenance: "real",
     });
   }
@@ -632,14 +644,14 @@ function buildEvidenceStack(
     chips.push(
       {
         id: "gate2_qualified",
-        label: "Đạt Gate 2",
+        label: "Đạt Cổng 2",
         display: `A ${gateFunnel.qualifiedCountA} · B ${gateFunnel.qualifiedCountB} (trước chế độ)`,
         provenance: "real",
       },
       {
         id: "gate2_surfaced",
         label: "Đã lọc ra",
-        display: `A ${gateFunnel.surfacedCountA} · B ${gateFunnel.surfacedCountB} (sau Gate 1)`,
+        display: `A ${gateFunnel.surfacedCountA} · B ${gateFunnel.surfacedCountB} (sau Cổng 1)`,
         provenance: "real",
       }
     );
@@ -677,8 +689,9 @@ function buildEvidenceStack(
   if (freshness.scanRunAt) {
     chips.push({
       id: "scan_at",
-      label: "Quét",
-      display: freshness.scanRunAt.slice(0, 16).replace("T", " "),
+      label: "Lần quét",
+      // Giờ Việt Nam, không phải lát cắt chuỗi UTC.
+      display: fmtSessionStamp(freshness.scanRunAt),
       provenance: "real",
     });
   }
