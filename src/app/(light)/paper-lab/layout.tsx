@@ -18,7 +18,7 @@ async function PaperLabAuthGate({ children }: { children: React.ReactNode }) {
  * Layout chỉ còn giữ cổng phiên đăng nhập.
  *
  * Khung nền không nằm ở đây nữa: màn F3 (`/paper-lab`) đã là terminal và tự lo
- * bố cục, còn các route con chưa chuyển thì tự bọc `LegacyArenaShell`.
+ * bố cục, còn các route con dùng lớp trình bày trong `light/paper-lab/sub-views`.
  */
 export default function PaperLabLayout({ children }: { children: React.ReactNode }) {
   return (

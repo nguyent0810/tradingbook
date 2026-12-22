@@ -89,24 +89,6 @@
   border-bottom: 0;
 }
 
-.lt-pl-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.lt-pl-links a {
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--lt-line);
-  background: var(--lt-surface);
-  font-size: 14px;
-  font-weight: 500;
-}
-.lt-pl-links a:hover {
-  text-decoration: none;
-  background: var(--lt-sunken);
-}
-
 .lt-pl-entry {
   border: 1px solid var(--lt-line-soft);
   border-radius: var(--lt-radius-sm);
@@ -128,105 +110,48 @@
   color: var(--lt-ink-2);
 }
 
-/* Route con: khai lại token Arena cũ (--pl-*, --text-*…) sang tông sáng. */
-.lt-pl-legacy {
-  --pl-bg: var(--lt-bg);
-  --pl-bg-soft: var(--lt-sunken);
-  --pl-panel: var(--lt-surface);
-  --pl-panel-strong: var(--lt-surface);
-  --pl-panel-soft: var(--lt-sunken);
-  --pl-border: var(--lt-line);
-  --pl-border-strong: #d5d8dd;
-  --pl-border-cyan: #c9d3f5;
-  --pl-text: var(--lt-ink);
-  --pl-muted: var(--lt-ink-2);
-  --pl-faint: var(--lt-muted);
-  --pl-cyan: var(--lt-accent-ink);
-  --pl-green: var(--lt-up);
-  --pl-red: var(--lt-down);
-  --pl-amber: var(--lt-warn);
-  --pl-blue: #1f6fa8;
-  --pl-purple: #7a3db8;
-  --pl-shadow-panel: none;
-  --pl-shadow-elevated: none;
-  --pl-glow-green: none;
-  --pl-glow-cyan: none;
-  --text-primary: var(--lt-ink);
-  --text-secondary: var(--lt-ink-2);
-  --text-tertiary: var(--lt-muted);
-  --accent: var(--lt-accent);
-  --accent-text: var(--lt-accent-ink);
-  --accent-muted: var(--lt-accent-soft);
-  --success: var(--lt-up);
-  --warning: var(--lt-warn);
-  --danger: var(--lt-down);
-  --pnl-positive: var(--lt-up);
-  --pnl-negative: var(--lt-down);
-  --status-healthy: var(--lt-up);
-  --status-at-risk: var(--lt-warn);
-  --status-failed: var(--lt-down);
-  --bg-primary: var(--lt-bg);
-  --cd-text: var(--lt-ink);
-  --cd-text-muted: var(--lt-ink-2);
-  --cd-text-dim: var(--lt-muted);
-  --cd-border: var(--lt-line);
-  --cd-success: var(--lt-up);
-  --cd-warning: var(--lt-warn);
-  --cd-danger: var(--lt-down);
-  --cd-glass-highlight: transparent;
-  --cd-glass-shadow: none;
-
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: var(--lt-ink);
-}
-.lt-pl-legacy .paper-lab-panel,
-.lt-pl-legacy .paper-lab-panel--soft,
-.lt-pl-legacy .paper-lab-panel--muted,
-.lt-pl-legacy .paper-lab-panel--elevated {
-  background: var(--lt-surface);
-  border: 1px solid var(--lt-line);
-  border-radius: var(--lt-radius);
-  box-shadow: none;
-  backdrop-filter: none;
-  padding: 20px 22px;
-}
-.lt-pl-legacy .paper-lab-panel::before {
-  display: none;
-}
-.lt-pl-legacy .paper-lab-panel__title {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--lt-ink);
-}
-.lt-pl-legacy .paper-lab-table {
-  font-size: 14px;
-}
-.lt-pl-legacy .paper-lab-table th {
-  font-size: 12px;
+/* Trang con: hồ sơ tác tử, trận đấu, vận hành, phiên. */
+.lt-pl-back {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
+  color: var(--lt-accent-ink);
+}
+.lt-pl-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
   color: var(--lt-muted);
-  background: transparent;
 }
-.lt-pl-legacy .paper-lab-table td,
-.lt-pl-legacy .paper-lab-table th {
-  border-color: var(--lt-line-soft);
-}
-.lt-pl-legacy .paper-lab-kpi {
-  background: var(--lt-sunken);
-  border: 0;
-  border-radius: var(--lt-radius-sm);
-  box-shadow: none;
-}
-.lt-pl-legacy .paper-lab-grid-2 {
+.lt-pl-two {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 16px;
+  align-items: start;
+}
+@media (min-width: 1101px) {
+  .lt-pl-two--wide-left {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+/* Bảng trang con hiện ở mọi cỡ màn; hẹp thì cuộn ngang trong thẻ. */
+.lt-pl-scroll {
+  overflow-x: auto;
+}
+.lt-wtable.lt-pl-table {
+  display: table;
+}
+.lt-wtable td.lt-pl-why {
+  min-width: 260px;
+  max-width: 520px;
+  line-height: 1.5;
+  color: var(--lt-ink-2);
+}
+.lt-pl-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.lt-kpi__v.lt-pl-kpi-sm {
+  font-size: 14px;
 }
 
 @media (max-width: 640px) {
