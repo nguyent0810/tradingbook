@@ -17,8 +17,11 @@ import { isoDayUtc, parseSessionDateUtc } from "../../src/lib/market/session-dat
 
 const net = { fetchImpl: (url: string, init: RequestInit) => fetch(url, init) };
 
-export async function fetchSessionBars(session: string): Promise<ParsedMarketBars> {
-  return parseMarketBarsResponse(await finfoGetAllRows(marketBarsByDateUrl(session), net), { date: session });
+/** `readAt`: when the answer arrived. Adjusted prices in it are as of that moment. */
+export async function fetchSessionBars(session: string): Promise<ParsedMarketBars & { readAt: Date }> {
+  const raw = await finfoGetAllRows(marketBarsByDateUrl(session), net);
+  const readAt = new Date();
+  return { ...parseMarketBarsResponse(raw, { date: session }), readAt };
 }
 
 /** The VN calendar day of an instant, YYYY-MM-DD: the `today` of a reconcile run. */
@@ -86,7 +89,6 @@ async function adjustmentCandidates(
 export function reconcileDeps(
   prisma: PrismaClient,
   write: boolean,
-  now: Date,
   options: { pauseMs?: number } = {}
 ): ReconcileDeps {
   const pause = () =>
@@ -116,9 +118,11 @@ export function reconcileDeps(
     },
     fetchHistory: async (symbol, fromDay) => {
       await pause();
-      return parseMarketBarsResponse(await finfoGetAllRows(marketBarsBySymbolUrl(symbol, fromDay), net), { symbol }).rows;
+      const raw = await finfoGetAllRows(marketBarsBySymbolUrl(symbol, fromDay), net);
+      const readAt = new Date();
+      return { rows: parseMarketBarsResponse(raw, { symbol }).rows, readAt };
     },
-    apply: write ? (plan) => applyAdjustmentReload(prisma, plan, vnCalendarDay(now)) : undefined,
+    apply: write ? (plan, readAt) => applyAdjustmentReload(prisma, plan, vnCalendarDay(readAt)) : undefined,
   };
 }
 

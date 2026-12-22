@@ -135,10 +135,14 @@ export type ReconcileDeps = {
   storedDates: (symbol: string) => Promise<string[]>;
   /** The feed's rows for the session, read now. */
   fetchSession: (session: string) => Promise<MarketBarRow[]>;
-  /** The feed's history of the symbol from `fromDay` on, read now. */
-  fetchHistory: (symbol: string, fromDay: string) => Promise<MarketBarRow[]>;
-  /** Writes the plan in one transaction; absent in a dry run. */
-  apply?: (plan: AdjustmentReloadPlan) => Promise<number>;
+  /** The feed's history of the symbol from `fromDay` on, and when that answer arrived. */
+  fetchHistory: (symbol: string, fromDay: string) => Promise<{ rows: MarketBarRow[]; readAt: Date }>;
+  /**
+   * Writes the plan in one transaction; absent in a dry run. `readAt` is when
+   * the history it was planned from was read: that, not the start of the run,
+   * is the day the new adjusted prices are as of.
+   */
+  apply?: (plan: AdjustmentReloadPlan, readAt: Date) => Promise<number>;
 };
 
 /**
@@ -303,7 +307,7 @@ export async function reconcileStoredAdjustments(
     try {
       const dates = await deps.storedDates(item.symbol);
       const history = await deps.fetchHistory(item.symbol, dates[0]!);
-      const reload = planAdjustmentReload(item.symbol, dates, history);
+      const reload = planAdjustmentReload(item.symbol, dates, history.rows);
       if (reload.missingFromFeed.length > 0) {
         failed.push({
           symbol: item.symbol,
@@ -311,7 +315,7 @@ export async function reconcileStoredAdjustments(
         });
         continue;
       }
-      if (deps.apply) await deps.apply(reload);
+      if (deps.apply) await deps.apply(reload, history.readAt);
       reloaded.push({ ...item, dates: reload.updates.length, written: deps.apply !== undefined });
     } catch (error) {
       // One symbol's failure must not leave the others on two bases.

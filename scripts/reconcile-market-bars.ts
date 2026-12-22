@@ -48,7 +48,7 @@ async function main(): Promise<number> {
 
   const now = new Date();
   const result = await reconcileStoredAdjustments(
-    reconcileDeps(prisma, apply, now, { pauseMs: PAUSE_BETWEEN_REQUESTS_MS }),
+    reconcileDeps(prisma, apply, { pauseMs: PAUSE_BETWEEN_REQUESTS_MS }),
     { mode: exact ? "exact" : "full", today: vnToday(now) }
   );
   console.log(JSON.stringify(result, null, 2));

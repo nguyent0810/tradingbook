@@ -43,8 +43,8 @@ async function main(): Promise<number> {
   }
   console.error(`[import-market-bars] database: ${describeDatabaseUrl()}`);
 
-  const readAt = new Date();
   const parsed = await fetchSessionBars(session);
+  const { readAt } = parsed;
   const verdict = evaluateMarketBarSession(parsed.rows, session, readAt);
   if (!verdict.ok) {
     console.error(`Not stored: ${verdict.detail}`);
@@ -62,7 +62,7 @@ async function main(): Promise<number> {
   // re-adjusted since is reloaded whole. It looks at what is stored, so a check
   // an earlier run could not make is made by this one.
   const checkedAt = new Date();
-  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, true, checkedAt), {
+  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, true), {
     mode: "daily",
     today: vnToday(checkedAt),
   });

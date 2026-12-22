@@ -79,8 +79,8 @@ async function main(): Promise<number> {
     if (fetched > 0) await new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS));
     fetched += 1;
 
-    const readAt = new Date();
     const parsed = await fetchSessionBars(item.session);
+    const { readAt } = parsed;
     const verdict = evaluateMarketBarSession(parsed.rows, item.session, readAt);
     if (!verdict.ok) {
       lines.push({ session: item.session, outcome: "skipped", reason: verdict.refusal });
@@ -122,7 +122,7 @@ async function main(): Promise<number> {
   // is reloaded.
   const stored = lines.filter((l) => l.outcome !== "skipped");
   const checkedAt = new Date();
-  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, checkedAt, { pauseMs: PAUSE_BETWEEN_SESSIONS_MS }), {
+  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, { pauseMs: PAUSE_BETWEEN_SESSIONS_MS }), {
     mode: "full",
     today: vnToday(checkedAt),
   });

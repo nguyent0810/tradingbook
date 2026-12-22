@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdjustmentReloadPlan } from "@/lib/market/market-bars-adjustment";
-import type { MarketBarRow } from "@/lib/market/market-bars-finfo";
+import { vnCalendarDay, type MarketBarRow } from "@/lib/market/market-bars-finfo";
 import {
   planAdjustmentChecks,
   planMarketBarBackfill,
@@ -89,17 +89,19 @@ function world(raw: Record<string, Record<string, number>>, events: Event[]) {
     },
     fetchHistory: async (symbol, fromDay) => {
       calls.histories.push(`${symbol} from ${fromDay}`);
-      return Object.keys(raw[symbol]!)
+      const rows = Object.keys(raw[symbol]!)
         .filter((d) => d >= fromDay && d <= state.today)
         .sort()
         .map((d) => bar(symbol, d, adjusted(symbol, d, state.today)));
+      // 17:00 ICT of the day of the run.
+      return { rows, readAt: new Date(`${state.today}T10:00:00.000Z`) };
     },
-    apply: async (plan) => {
+    apply: async (plan, readAt) => {
       applied.push(plan);
       for (const u of plan.updates) {
         const row = table.find((r) => r.symbol === plan.symbol && r.date === u.date)!;
         row.adClose = u.adClose;
-        row.readOn = state.today;
+        row.readOn = vnCalendarDay(readAt).toISOString().slice(0, 10);
       }
       return plan.updates.length;
     },
@@ -184,6 +186,25 @@ describe("reconcileStoredAdjustments: an ordinary run", () => {
     const result = await w.run(D(19), {}, "full");
     expect(result).toMatchObject({ ok: true, sessionsRead: 0, compared: 0, readToday: 2, reloaded: [] });
     expect(w.calls.sessions).toEqual([]);
+  });
+});
+
+describe("reconcileStoredAdjustments: the day reloaded prices are as of", () => {
+  it("is the day the symbol's history was read, not the day the run began", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    // The run starts late on the 15th; the history answer arrives at 00:10 ICT on the 16th.
+    const readAt = new Date("2026-01-15T17:10:00.000Z");
+    const stamps: Date[] = [];
+    await w.run(D(15), {
+      fetchHistory: async (symbol, from) => ({ rows: (await w.deps.fetchHistory(symbol, from)).rows, readAt }),
+      apply: async (plan, at) => {
+        stamps.push(at);
+        return w.deps.apply!(plan, at);
+      },
+    });
+    expect(stamps).toEqual([readAt]);
+    expect(w.table.filter((r) => r.symbol === "SSI").map((r) => r.readOn)).toEqual([D(16), D(16), D(16), D(16)]);
   });
 });
 
@@ -315,7 +336,9 @@ describe("reconcileStoredAdjustments: failures and limits", () => {
   it("does not apply a reload the feed's history cannot cover", async () => {
     const w = market();
     for (const n of [12, 13, 14, 15]) w.store(D(n));
-    const result = await w.run(D(15), { fetchHistory: async () => [bar("SSI", D(15), 33.35)] });
+    const result = await w.run(D(15), {
+      fetchHistory: async () => ({ rows: [bar("SSI", D(15), 33.35)], readAt: new Date() }),
+    });
     expect(result).toMatchObject({ ok: true, reloaded: [], failed: [{ symbol: "SSI" }] });
     expect(result.ok && result.failed[0]!.reason).toMatch(/3 stored date\(s\) not in the feed's history, first 2026-01-12/);
     expect(w.applied).toHaveLength(0);
