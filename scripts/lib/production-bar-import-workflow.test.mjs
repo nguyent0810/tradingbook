@@ -71,4 +71,29 @@ describe("production-bar-import.yml", () => {
   it("force is a manual input that defaults to false", () => {
     expect(yml).toMatch(/\n      force:\n(?:.*\n){1,3}?\s+default: false\n/);
   });
+
+  it("foreign trading comes from VNDirect finfo, for this run's session only, and never blocks", () => {
+    const session = "${{ steps.foreign_session.outputs.session_date }}";
+    const fetch = step("Fetch foreign trading (VNDirect finfo)");
+    const load = step("Import foreign trading");
+
+    expect(fetch).toContain("scripts/fetch-foreign-finfo.ts");
+    expect(fetch).toContain(`--session-date "${session}"`);
+    expect(load).toContain("scripts/import-foreign-finfo.ts");
+    expect(load).toContain('--symbols-file "$SYMBOLS_JSON"');
+    expect(load).toContain(`--expect-session "${session}"`);
+
+    // Nothing is imported unless the fetch wrote a file (it exits 3 on a
+    // session it refuses), and neither step can fail the run.
+    expect(condition("Import foreign trading")).toBe(
+      "env.SKIP_EQUITY != '1' && steps.foreign_fetch.outcome == 'success'"
+    );
+    expect(fetch).toContain("continue-on-error: true");
+    expect(load).toContain("continue-on-error: true");
+
+    // The price-board feed is gone from the workflow.
+    expect(yml).not.toContain("fetch_foreign_snapshot.py");
+    expect(yml).not.toContain("import-foreign-flow.ts");
+  });
+
 });

@@ -889,8 +889,10 @@ describe("buildDecisionCockpitDto — market context Phase 1B invariance", () =>
     expect(ids).toContain("gate1");
     expect(ids).toContain("market_foreign_1d");
     expect(ids).toContain("market_foreign_coverage");
-    expect(ids).not.toContain("market_foreign_5d");
-    expect(ids).not.toContain("market_foreign_10d");
+    // Tổng 5D/10D còn null: dòng có mặt và ghi rõ chưa đủ phiên, không bị bỏ.
+    for (const id of ["market_foreign_5d", "market_foreign_10d"]) {
+      expect(dto.evidence.find((c) => c.id === id)?.display).toBe("Chưa đủ phiên");
+    }
   });
 });
 

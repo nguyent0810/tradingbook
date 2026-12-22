@@ -442,7 +442,10 @@ export function SymbolScreen({
             <div className="lt-kv">
               {model.quote.map((q) => (
                 <div key={q.key}>
-                  <span>{label(q.key)}</span>
+                  <span>
+                    {label(q.key)}
+                    {q.note ? <small className="lt-kv__note">{q.note}</small> : null}
+                  </span>
                   <span className="lt-num" style={{ color: q.color }}>
                     {sentence(q.value)}
                   </span>

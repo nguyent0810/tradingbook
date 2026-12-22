@@ -5,8 +5,32 @@ import {
   formatForeignFlowVnd,
 } from "@/lib/market/format-foreign-flow-vnd";
 
+/**
+ * Phạm vi của số khối ngoại: nguồn cộng cả giao dịch thoả thuận và lô lẻ, dù cột
+ * lưu tên `match_foreign_*`. Mọi chip khối ngoại mang câu này trong `hint`.
+ */
+export const FOREIGN_SCOPE_HINT = "Gồm cả giao dịch thoả thuận và lô lẻ, không chỉ khớp lệnh.";
+
 const FOREIGN_ROLLUP_HINT =
   "Số liệu gộp 5D/10D chỉ xuất hiện sau 5–10 phiên giao dịch tới.";
+
+/** Chữ hiện ở ô tổng nhiều phiên khi chưa cộng được. */
+export const FOREIGN_ROLLUP_PENDING_DISPLAY = "Chưa đủ phiên";
+
+/**
+ * Tổng N phiên chỉ cộng các phiên LIÊN TIẾP có dữ liệu, nên sau khi nguồn đứt
+ * hoặc đổi nguồn nó là null trong N−1 phiên đầu. Phiên đã có số 1 phiên mà thiếu
+ * tổng thì nói rõ lý do, không bỏ dòng và không hiện 0.
+ */
+function rollupPendingChip(id: string, label: string, sessions: number): EvidenceChipDto {
+  return {
+    id,
+    label,
+    display: FOREIGN_ROLLUP_PENDING_DISPLAY,
+    provenance: "derived",
+    hint: `Tổng ${sessions} phiên chỉ cộng các phiên liên tiếp có dữ liệu; hiện chưa đủ ${sessions} phiên.`,
+  };
+}
 
 function formatCoverageDisplay(ok: number, total: number, pct: number | null): string {
   if (pct == null || !Number.isFinite(pct)) {
@@ -39,7 +63,7 @@ export function buildMarketContextCockpitChips(
       label: "Foreign 1D",
       display: foreign1d,
       provenance: "real",
-      hint: hasRollups ? undefined : FOREIGN_ROLLUP_HINT,
+      hint: hasRollups ? FOREIGN_SCOPE_HINT : `${FOREIGN_SCOPE_HINT} ${FOREIGN_ROLLUP_HINT}`,
     });
   }
 
@@ -57,23 +81,33 @@ export function buildMarketContextCockpitChips(
   }
 
   const foreign5d = formatForeignFlowNetLabel(market.foreignNetValue5d);
-  if (foreign5d != null) {
+  if (foreign1d == null) {
+    // Thiếu số 1 phiên: không dựng tổng, kể cả khi DTO còn giữ một tổng cũ.
+  } else if (foreign5d != null) {
     chips.push({
       id: "market_foreign_5d",
       label: "Foreign 5D",
       display: foreign5d,
       provenance: "real",
+      hint: FOREIGN_SCOPE_HINT,
     });
+  } else {
+    chips.push(rollupPendingChip("market_foreign_5d", "Foreign 5D", 5));
   }
 
   const foreign10d = formatForeignFlowNetLabel(market.foreignNetValue10d);
-  if (foreign10d != null) {
+  if (foreign1d == null) {
+    // Thiếu số 1 phiên: không dựng tổng, kể cả khi DTO còn giữ một tổng cũ.
+  } else if (foreign10d != null) {
     chips.push({
       id: "market_foreign_10d",
       label: "Foreign 10D",
       display: foreign10d,
       provenance: "real",
+      hint: FOREIGN_SCOPE_HINT,
     });
+  } else {
+    chips.push(rollupPendingChip("market_foreign_10d", "Foreign 10D", 10));
   }
 
   return chips;

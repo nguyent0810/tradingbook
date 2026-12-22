@@ -1,0 +1,340 @@
+/**
+ * Prisma side of the Paper Lab session rule (see session-runner.ts): which
+ * sessions are pending, claiming one, and the two checks made before a session
+ * is touched.
+ */
+import type { PrismaClient } from "@/generated/prisma/client";
+import { evaluateImportState } from "@/lib/market/session-import-state";
+import { isoDayUtc, parseSessionDateUtc } from "@/lib/market/session-date";
+import { isSmokeProductionSymbol } from "@/lib/scanner/production-smoke-markers";
+import { loadEffectiveScanUniverse } from "@/lib/tactical-universe";
+import {
+  PAPER_BAR_WINDOW_FIXED_VERSION,
+  PAPER_CONTEXT_SCHEMA_VERSION,
+  contextVersionAtLeast,
+} from "@/lib/paper-lab/constants";
+import {
+  resolveExistingClaim,
+  type ClaimResult,
+  type SkipReason,
+  type SkipResult,
+} from "@/lib/paper-lab/jobs/session-runner";
+
+export const PAPER_LAB_DAILY_JOB_NAME = "paper-lab-daily";
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    !!error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "P2002"
+  );
+}
+
+/**
+ * The last session the job has finished with (COMPLETED or SKIPPED), or null.
+ *
+ * Before the ledger has any finished row, the job's own log is the record of
+ * what the older code processed: its newest `sessionDate` is used, so the first
+ * run with the ledger does not go back over sessions already handled.
+ */
+export async function resolveFrontier(prisma: PrismaClient): Promise<string | null> {
+  return (await resolveStart(prisma)).frontier;
+}
+
+/**
+ * Where the pending sessions begin: after `frontier`, or, when `resumeFrom` is
+ * set, at that session itself.
+ *
+ * `resumeFrom` is the oldest STARTED row, whenever there is one. A STARTED row
+ * is a session some run took and did not finish; whatever the log or the rest
+ * of the ledger says, it is where work resumes. Two cases depend on it:
+ * - a new install: Monday is STARTED and its run dies, Tuesday's bar arrives.
+ *   With no finished row and no log there is no frontier, and going by "the
+ *   newest session only" would process Tuesday and leave Monday STARTED;
+ * - the first runs with the ledger: a run dies after a session's log row is
+ *   written and before its ledger row is marked COMPLETED. The log says the
+ *   session is done while its row is still STARTED.
+ *
+ * Sessions after it that are already finished are listed too; claiming one
+ * answers "done" and the runner moves on.
+ */
+async function resolveStart(
+  prisma: PrismaClient
+): Promise<{ frontier: string | null; resumeFrom: string | null }> {
+  const oldestStarted = await prisma.paperLabSessionRun.findFirst({
+    where: { status: "STARTED" },
+    orderBy: { sessionDate: "asc" },
+    select: { sessionDate: true },
+  });
+  const resumeFrom = oldestStarted ? isoDayUtc(oldestStarted.sessionDate) : null;
+
+  const last = await prisma.paperLabSessionRun.findFirst({
+    where: { status: { in: ["COMPLETED", "SKIPPED"] } },
+    orderBy: { sessionDate: "desc" },
+    select: { sessionDate: true },
+  });
+  if (last) return { frontier: isoDayUtc(last.sessionDate), resumeFrom };
+
+  const logs = await prisma.systemLog.findMany({
+    where: { jobName: PAPER_LAB_DAILY_JOB_NAME, level: "info" },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: { contextJson: true },
+  });
+  let newest: string | null = null;
+  for (const row of logs) {
+    const day = (row.contextJson as { sessionDate?: unknown } | null)?.sessionDate;
+    if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && (newest == null || day > newest)) {
+      newest = day;
+    }
+  }
+  return { frontier: newest, resumeFrom };
+}
+
+/**
+ * Sessions with a VNINDEX bar from the oldest STARTED session on, or after the
+ * frontier when nothing is STARTED; oldest first. With neither (a fresh
+ * install) only the newest session is pending: there is no earlier state to
+ * catch up from.
+ */
+export async function listPendingSessions(prisma: PrismaClient): Promise<string[]> {
+  const { frontier, resumeFrom } = await resolveStart(prisma);
+  // A STARTED row behind the frontier cannot normally exist (sessions are taken
+  // in order); the earlier of the two is where the list begins either way.
+  const from =
+    resumeFrom != null && (frontier == null || resumeFrom <= frontier) ? resumeFrom : null;
+  if (from == null && frontier == null) {
+    const newest = await prisma.indexDailyBar.findFirst({
+      where: { symbol: "VNINDEX" },
+      orderBy: { date: "desc" },
+      select: { date: true },
+    });
+    return newest ? [isoDayUtc(newest.date)] : [];
+  }
+  const bars = await prisma.indexDailyBar.findMany({
+    where: {
+      symbol: "VNINDEX",
+      date: from ? { gte: parseSessionDateUtc(from) } : { gt: parseSessionDateUtc(frontier!) },
+    },
+    orderBy: { date: "asc" },
+    select: { date: true },
+  });
+  return [...new Set(bars.map((b) => isoDayUtc(b.date)))];
+}
+
+/**
+ * Why positions may not be marked by hand for `session` right now, or null when
+ * they may.
+ *
+ * The manual mark-to-market action works outside the ledger. Marking a session
+ * while an earlier one is still unprocessed would put position checks and NAV
+ * snapshots out of order, and the earlier session would then be skipped as
+ * "state already past". Marking a session the daily job has started and not
+ * finished would run alongside it.
+ */
+export async function manualMarkBlocker(
+  prisma: PrismaClient,
+  session: string
+): Promise<string | null> {
+  const pending = await listPendingSessions(prisma);
+  const earlier = pending.filter((s) => s < session);
+  if (earlier.length > 0) {
+    return (
+      `The daily job has not processed ${earlier.join(", ")} yet. ` +
+      `Marking ${session} now would put those sessions out of order; run the daily job first.`
+    );
+  }
+  const row = await prisma.paperLabSessionRun.findUnique({
+    where: { sessionDate: parseSessionDateUtc(session) },
+    select: { status: true },
+  });
+  if (row?.status === "STARTED") {
+    return `The daily job has started ${session} and not finished it. Let it finish (or resume) first.`;
+  }
+  return null;
+}
+
+/**
+ * Claims the session by inserting its row. The primary key decides between two
+ * runs that arrive together: exactly one insert succeeds.
+ */
+export async function claimSession(
+  prisma: PrismaClient,
+  session: string,
+  now: Date
+): Promise<ClaimResult> {
+  const sessionDate = parseSessionDateUtc(session);
+  try {
+    await prisma.paperLabSessionRun.create({
+      data: { sessionDate, status: "STARTED", startedAt: now },
+    });
+    return "claimed";
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+  }
+
+  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate } });
+  if (!row) return "busy";
+  const verdict = resolveExistingClaim(row, now);
+  if (verdict !== "take_over") return verdict;
+
+  // Conditional on the startedAt just read: of two runs that both find the row
+  // stale, one update matches and the other sees count 0.
+  const taken = await prisma.paperLabSessionRun.updateMany({
+    where: { sessionDate, status: "STARTED", startedAt: row.startedAt },
+    data: { startedAt: now, attempts: { increment: 1 } },
+  });
+  return taken.count === 1 ? "resumed" : "busy";
+}
+
+export async function completeSession(
+  prisma: PrismaClient,
+  session: string,
+  summary: object,
+  now: Date,
+  contextSchemaVersion: string = PAPER_CONTEXT_SCHEMA_VERSION
+): Promise<void> {
+  await prisma.paperLabSessionRun.updateMany({
+    where: { sessionDate: parseSessionDateUtc(session), status: "STARTED" },
+    data: { status: "COMPLETED", finishedAt: now, summaryJson: summary, contextSchemaVersion },
+  });
+}
+
+/**
+ * The first session whose bundles were built from the latest bars (context
+ * version 2.1.0 or later), or null when no such session has completed yet.
+ * A session that built no bundle (nothing to evaluate) is not that session:
+ * it completed on the new version without producing a single figure.
+ * Paper Lab decisions and results before this session were made on stale
+ * figures and should not be compared with later ones.
+ */
+function bundlesBuiltIn(summaryJson: unknown): number {
+  const built = (summaryJson as { bundlesBuilt?: unknown } | null)?.bundlesBuilt;
+  return typeof built === "number" ? built : 0;
+}
+
+export async function resolveBarWindowFixedFromSession(prisma: PrismaClient): Promise<string | null> {
+  const rows = await prisma.paperLabSessionRun.findMany({
+    where: { status: "COMPLETED", contextSchemaVersion: { not: null } },
+    orderBy: { sessionDate: "asc" },
+    select: { sessionDate: true, contextSchemaVersion: true, summaryJson: true },
+  });
+  const first = rows.find(
+    (r) =>
+      contextVersionAtLeast(r.contextSchemaVersion, PAPER_BAR_WINDOW_FIXED_VERSION) &&
+      bundlesBuiltIn(r.summaryJson) > 0
+  );
+  return first ? isoDayUtc(first.sessionDate) : null;
+}
+
+/**
+ * Records that the session will not be processed.
+ *
+ * A session another run is working on (STARTED, not yet stale) is NOT skipped:
+ * the answer is "busy" and the caller stops. Only a row abandoned by a dead run
+ * (STARTED for 15 minutes or more) is closed as SKIPPED, by an update that is
+ * conditional on the startedAt just read, so a run that took the session over
+ * in the meantime keeps it. What the dead run wrote stays, and `reason` says
+ * the session was abandoned part-way.
+ */
+export async function skipSession(
+  prisma: PrismaClient,
+  session: string,
+  reason: SkipReason,
+  detail: string,
+  now: Date
+): Promise<SkipResult> {
+  const sessionDate = parseSessionDateUtc(session);
+  const text = `${reason}: ${detail}`;
+  let created = true;
+  try {
+    await prisma.paperLabSessionRun.create({
+      data: { sessionDate, status: "SKIPPED", reason: text, startedAt: now, finishedAt: now },
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    created = false;
+  }
+
+  if (!created) {
+    const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate } });
+    if (!row) return "busy";
+    const verdict = resolveExistingClaim(row, now);
+    if (verdict !== "take_over") return verdict;
+    const closed = await prisma.paperLabSessionRun.updateMany({
+      where: { sessionDate, status: "STARTED", startedAt: row.startedAt },
+      data: {
+        status: "SKIPPED",
+        reason: `${text} (a run had started this session and did not finish it)`,
+        finishedAt: now,
+      },
+    });
+    if (closed.count === 0) return "busy";
+  }
+
+  await prisma.systemLog.create({
+    data: {
+      jobName: PAPER_LAB_DAILY_JOB_NAME,
+      level: "warn",
+      message: `Paper lab session ${session} skipped: ${reason}`,
+      contextJson: { skippedSession: session, reason, detail },
+    },
+  });
+  return "skipped";
+}
+
+/**
+ * Whether the session's equity bars are in, by the import gate's own rule
+ * (missing symbols <= 3 + 5% of the universe).
+ */
+export async function sessionEquityCoverage(
+  prisma: PrismaClient,
+  session: string,
+  now: Date
+): Promise<{ ok: boolean; detail: string }> {
+  const sessionDate = parseSessionDateUtc(session);
+  const effective = await loadEffectiveScanUniverse(prisma, now);
+  const ids = [
+    ...new Set(
+      effective.symbols.filter((s) => !isSmokeProductionSymbol(s.symbol)).map((s) => s.symbolId)
+    ),
+  ];
+  const withBar =
+    ids.length === 0
+      ? 0
+      : await prisma.stockDailyBar.count({ where: { date: sessionDate, symbolId: { in: ids } } });
+  const state = evaluateImportState(session, {
+    benchmarkSession: session,
+    benchmarkHasSession: true,
+    universeSize: ids.length,
+    universeWithBarOnSession: withBar,
+    scanCompletedForSession: false,
+  });
+  return {
+    ok: state.equityCurrent,
+    detail: `${withBar} of ${ids.length} universe symbols have a bar on ${session} (${state.missingSymbols} missing, ${state.missingAllowed} allowed)`,
+  };
+}
+
+/**
+ * Anything the simulation has already recorded for a day after the session.
+ * Normally nothing: the ledger keeps the order. This is the net under it, for a
+ * ledger that is wrong or was edited.
+ */
+export async function simulationStateAhead(
+  prisma: PrismaClient,
+  session: string
+): Promise<string | null> {
+  const after = { gt: parseSessionDateUtc(session) };
+  const [orders, opened, closed, marked] = await Promise.all([
+    prisma.paperOrder.count({ where: { sessionDate: after } }),
+    prisma.paperPosition.count({ where: { openedAt: after } }),
+    prisma.paperPosition.count({ where: { closedAt: after } }),
+    prisma.paperPosition.count({ where: { lastMarkedSession: after } }),
+  ]);
+  const parts = [
+    orders > 0 ? `${orders} paper order(s)` : null,
+    opened > 0 ? `${opened} position(s) opened` : null,
+    closed > 0 ? `${closed} position(s) closed` : null,
+    marked > 0 ? `${marked} position(s) marked` : null,
+  ].filter((p): p is string => p != null);
+  return parts.length > 0 ? `${parts.join(", ")} dated after ${session}` : null;
+}

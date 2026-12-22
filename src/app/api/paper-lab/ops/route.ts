@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveBarWindowFixedFromSession } from "@/lib/paper-lab/jobs/session-ledger";
 
 export async function GET() {
   try {
@@ -17,8 +18,13 @@ export async function GET() {
       },
     });
 
+    // First session decided on bundles built from the latest bars; null until
+    // one has completed. Results before it are not comparable with later ones.
+    const barWindowFixedFromSession = await resolveBarWindowFixedFromSession(prisma);
+
     return NextResponse.json({
       ok: true,
+      barWindowFixedFromSession,
       agentCount,
       openPositions,
       errorsLast24h: errors,

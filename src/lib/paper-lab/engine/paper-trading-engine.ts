@@ -110,6 +110,33 @@ export async function executeValidatedDecision(
   return { orderId: null, positionId: null, rejected: true, reason: "Unsupported action" };
 }
 
+/**
+ * Thrown inside a sale's transaction when the position is no longer what was
+ * read (closed, or its quantity changed). Throwing rolls the transaction back,
+ * cash credit included.
+ *
+ * Why the credit comes before the claim: every fill writes two rows, the
+ * portfolio's and the position's. A buy takes the portfolio first (its cash
+ * debit). If a sale took the position first, a buy that adds to a position and
+ * a sale of that same position, running at once, could each hold the row the
+ * other needs and deadlock. So every fill takes the portfolio row first and
+ * the position row second. The credit is an increment: it never writes a
+ * balance read earlier.
+ */
+class PositionChanged extends Error {
+  constructor() {
+    super("Position changed before the sale was recorded");
+    this.name = "PositionChanged";
+  }
+}
+
+function positionChangedAs<T>(value: T) {
+  return (error: unknown): T => {
+    if (error instanceof PositionChanged) return value;
+    throw error;
+  };
+}
+
 async function openOrAddPosition(
   prisma: PrismaClient,
   params: ExecuteDecisionParams
@@ -128,97 +155,108 @@ async function openOrAddPosition(
   const notional = computeNotionalVnd(fillKVnd, qty);
   const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
 
-  const portfolio = await prisma.paperPortfolio.findUniqueOrThrow({
-    where: { id: portfolioId },
+  const cost = BigInt(notional + fees);
+
+  // A buy is one unit of work: the cash debit, the order, the position and the
+  // decision's status land together or not at all. Before this, a failure
+  // between the writes left a FILLED order with the cash already gone and no
+  // position to show for it.
+  //
+  // The cash is taken first, with a conditional decrement: the balance is
+  // checked by the same statement that lowers it, so two buys of one portfolio
+  // cannot both spend the same money.
+  const filled = await prisma.$transaction(async (tx) => {
+    const debited = await tx.paperPortfolio.updateMany({
+      where: { id: portfolioId, cashVnd: { gte: cost } },
+      data: { cashVnd: { decrement: cost } },
+    });
+    if (debited.count === 0) return null;
+
+    const order = await tx.paperOrder.create({
+      data: {
+        portfolioId,
+        decisionId: decisionDbId,
+        symbol: decision.symbol,
+        side: "BUY",
+        quantity: qty,
+        priceKvnd: fillKVnd,
+        status: "FILLED",
+        sessionDate,
+        filledAt: new Date(),
+        feesVnd: BigInt(fees),
+      },
+    });
+
+    const existing = await tx.paperPosition.findFirst({
+      where: {
+        portfolioId,
+        symbol: decision.symbol,
+        status: { in: ["OPEN", "PARTIAL"] },
+      },
+    });
+
+    let positionId: string;
+    if (existing && params.decision.action === "ADD") {
+      const newQty = existing.quantity + qty;
+      const avgEntry =
+        (existing.avgEntryKvnd * existing.quantity + fillKVnd * qty) / newQty;
+      const updated = await tx.paperPosition.update({
+        where: { id: existing.id },
+        data: {
+          quantity: newQty,
+          avgEntryKvnd: avgEntry,
+          stopLossKvnd: stop,
+          takeProfitKvnd: tp,
+          riskAmountVnd: BigInt(computeRiskAtStopVnd(avgEntry, stop, newQty)),
+          status: "OPEN",
+          // Phase 4: pyramiding bookkeeping (only ever reached via an ADD decision).
+          addsCount: { increment: 1 },
+          initialRiskPerShareKvnd: Math.max(avgEntry - stop, 0),
+        },
+      });
+      positionId = updated.id;
+    } else {
+      const created = await tx.paperPosition.create({
+        data: {
+          portfolioId,
+          symbol: decision.symbol,
+          quantity: qty,
+          avgEntryKvnd: fillKVnd,
+          stopLossKvnd: stop,
+          takeProfitKvnd: tp,
+          riskAmountVnd: BigInt(computeRiskAtStopVnd(fillKVnd, stop, qty)),
+          status: "OPEN",
+          // Phase 0.5 contract: initialize lifecycle. Never transitioned yet.
+          lifecycle: "OPEN",
+          // Phase 0: initialize position-management state on open. Trailing/add/
+          // partial EXECUTION is deferred; these are seed values only.
+          highWaterMarkKvnd: fillKVnd,
+          trailingStopKvnd: stop,
+          initialRiskPerShareKvnd: Math.max(fillKVnd - stop, 0),
+          addsCount: 0,
+          partialsCount: 0,
+          maxFavorableExcursionKvnd: 0,
+          maxAdverseExcursionKvnd: 0,
+          openedAt: sessionDate,
+          entryDecisionId: decisionDbId,
+        },
+      });
+      positionId = created.id;
+    }
+
+    await tx.agentDecision.update({
+      where: { id: decisionDbId },
+      data: { validationStatus: "VALID" },
+    });
+
+    return { orderId: order.id, positionId };
   });
 
-  if (BigInt(notional + fees) > portfolio.cashVnd) {
+  if (!filled) {
     return rejectOrder(prisma, params, "Insufficient cash after fees");
   }
 
-  const order = await prisma.paperOrder.create({
-    data: {
-      portfolioId,
-      decisionId: decisionDbId,
-      symbol: decision.symbol,
-      side: "BUY",
-      quantity: qty,
-      priceKvnd: fillKVnd,
-      status: "FILLED",
-      sessionDate,
-      filledAt: new Date(),
-      feesVnd: BigInt(fees),
-    },
-  });
-
-  await prisma.paperPortfolio.update({
-    where: { id: portfolioId },
-    data: { cashVnd: portfolio.cashVnd - BigInt(notional + fees) },
-  });
-
-  const existing = await prisma.paperPosition.findFirst({
-    where: {
-      portfolioId,
-      symbol: decision.symbol,
-      status: { in: ["OPEN", "PARTIAL"] },
-    },
-  });
-
-  let positionId: string;
-  if (existing && params.decision.action === "ADD") {
-    const newQty = existing.quantity + qty;
-    const avgEntry =
-      (existing.avgEntryKvnd * existing.quantity + fillKVnd * qty) / newQty;
-    const updated = await prisma.paperPosition.update({
-      where: { id: existing.id },
-      data: {
-        quantity: newQty,
-        avgEntryKvnd: avgEntry,
-        stopLossKvnd: stop,
-        takeProfitKvnd: tp,
-        riskAmountVnd: BigInt(computeRiskAtStopVnd(avgEntry, stop, newQty)),
-        status: "OPEN",
-        // Phase 4: pyramiding bookkeeping (only ever reached via an ADD decision).
-        addsCount: { increment: 1 },
-        initialRiskPerShareKvnd: Math.max(avgEntry - stop, 0),
-      },
-    });
-    positionId = updated.id;
-  } else {
-    const created = await prisma.paperPosition.create({
-      data: {
-        portfolioId,
-        symbol: decision.symbol,
-        quantity: qty,
-        avgEntryKvnd: fillKVnd,
-        stopLossKvnd: stop,
-        takeProfitKvnd: tp,
-        riskAmountVnd: BigInt(computeRiskAtStopVnd(fillKVnd, stop, qty)),
-        status: "OPEN",
-        // Phase 0.5 contract: initialize lifecycle. Never transitioned yet.
-        lifecycle: "OPEN",
-        // Phase 0: initialize position-management state on open. Trailing/add/
-        // partial EXECUTION is deferred; these are seed values only.
-        highWaterMarkKvnd: fillKVnd,
-        trailingStopKvnd: stop,
-        initialRiskPerShareKvnd: Math.max(fillKVnd - stop, 0),
-        addsCount: 0,
-        partialsCount: 0,
-        maxFavorableExcursionKvnd: 0,
-        maxAdverseExcursionKvnd: 0,
-        openedAt: sessionDate,
-        entryDecisionId: decisionDbId,
-      },
-    });
-    positionId = created.id;
-  }
-
-  await prisma.agentDecision.update({
-    where: { id: decisionDbId },
-    data: { validationStatus: "VALID" },
-  });
-
-  return { orderId: order.id, positionId, rejected: false };
+  return { orderId: filled.orderId, positionId: filled.positionId, rejected: false };
 }
 
 async function closeOrReducePosition(
@@ -265,71 +303,84 @@ async function closeOrReducePosition(
     (fillKVnd - position.avgEntryKvnd) * 1000 * reduceQty - fees
   );
 
-  const order = await prisma.paperOrder.create({
-    data: {
-      portfolioId,
-      decisionId: decisionDbId,
-      symbol: decision.symbol,
-      side: "SELL",
-      quantity: reduceQty,
-      priceKvnd: fillKVnd,
-      status: "FILLED",
-      sessionDate,
-      filledAt: new Date(),
-      feesVnd: BigInt(fees),
-    },
-  });
-
-  const portfolio = await prisma.paperPortfolio.findUniqueOrThrow({
-    where: { id: portfolioId },
-  });
-
-  await prisma.paperPortfolio.update({
-    where: { id: portfolioId },
-    data: { cashVnd: portfolio.cashVnd + BigInt(notional - fees) },
-  });
-
   const exitReason: PaperExitReason = "AGENT_EXIT";
   const rMult = computeRMultipleLong(position.avgEntryKvnd, fillKVnd, position.stopLossKvnd);
-
-  await prisma.paperTrade.create({
-    data: {
-      positionId: position.id,
-      exitReason,
-      quantity: reduceQty,
-      entryKvnd: position.avgEntryKvnd,
-      exitKvnd: fillKVnd,
-      realizedPnlVnd: BigInt(realized),
-      rMultiple: rMult,
-      holdingDays: calendarDaysBetween(position.openedAt, sessionDate),
-      closedSessionDate: sessionDate,
-    },
-  });
-
   const remaining = position.quantity - reduceQty;
-  if (remaining <= 0) {
-    await prisma.paperPosition.update({
-      where: { id: position.id },
-      data: { quantity: 0, status: "CLOSED", closedAt: sessionDate },
+
+  // The sale is one unit of work: the order, the cash credit, the trade row and
+  // the position change land together or not at all. The position is claimed
+  // first, against the quantity read above, so a second writer that got there
+  // first leaves this one with nothing to do rather than a second credit.
+  const orderId = await prisma
+    .$transaction(async (tx) => {
+    // Portfolio row first, position row second: the order every fill takes its
+    // locks in (see PositionChanged).
+    await tx.paperPortfolio.update({
+      where: { id: portfolioId },
+      data: { cashVnd: { increment: BigInt(notional - fees) } },
     });
-  } else {
-    await prisma.paperPosition.update({
-      where: { id: position.id },
+
+    const claimed = await tx.paperPosition.updateMany({
+      where: {
+        id: position.id,
+        status: { in: ["OPEN", "PARTIAL"] },
+        quantity: position.quantity,
+      },
+      data:
+        remaining <= 0
+          ? { quantity: 0, status: "CLOSED", closedAt: sessionDate }
+          : {
+              quantity: remaining,
+              status: "PARTIAL",
+              // Phase 4: count partial-profit reductions (inert for legacy positions).
+              ...(decision.action === "REDUCE" ? { partialsCount: { increment: 1 } } : {}),
+            },
+    });
+    if (claimed.count === 0) throw new PositionChanged();
+
+    const order = await tx.paperOrder.create({
       data: {
-        quantity: remaining,
-        status: "PARTIAL",
-        // Phase 4: count partial-profit reductions (inert for legacy positions).
-        ...(decision.action === "REDUCE" ? { partialsCount: { increment: 1 } } : {}),
+        portfolioId,
+        decisionId: decisionDbId,
+        symbol: decision.symbol,
+        side: "SELL",
+        quantity: reduceQty,
+        priceKvnd: fillKVnd,
+        status: "FILLED",
+        sessionDate,
+        filledAt: new Date(),
+        feesVnd: BigInt(fees),
       },
     });
+
+    await tx.paperTrade.create({
+      data: {
+        positionId: position.id,
+        exitReason,
+        quantity: reduceQty,
+        entryKvnd: position.avgEntryKvnd,
+        exitKvnd: fillKVnd,
+        realizedPnlVnd: BigInt(realized),
+        rMultiple: rMult,
+        holdingDays: calendarDaysBetween(position.openedAt, sessionDate),
+        closedSessionDate: sessionDate,
+      },
+    });
+
+    await tx.agentDecision.update({
+      where: { id: decisionDbId },
+      data: { validationStatus: "VALID" },
+    });
+
+    return order.id;
+    })
+    .catch(positionChangedAs(null));
+
+  if (orderId == null) {
+    return rejectOrder(prisma, params, "Position changed before the sale was recorded");
   }
 
-  await prisma.agentDecision.update({
-    where: { id: decisionDbId },
-    data: { validationStatus: "VALID" },
-  });
-
-  return { orderId: order.id, positionId: position.id, rejected: false };
+  return { orderId, positionId: position.id, rejected: false };
 }
 
 async function rejectOrder(
@@ -360,17 +411,28 @@ async function rejectOrder(
 export async function markPositionsAndDetectExits(
   prisma: PrismaClient,
   sessionDate: Date,
-  marks: Map<string, { low: number; high: number; close: number }>
+  marks: Map<string, { low: number; high: number; close: number }>,
+  /** Receives one line per exit that was due and could not be written. */
+  issues?: string[]
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
   const open = await prisma.paperPosition.findMany({
-    where: { status: { in: ["OPEN", "PARTIAL"] } },
+    // A position opened after this session did not exist on its bar.
+    where: { status: { in: ["OPEN", "PARTIAL"] }, openedAt: { lte: sessionDate } },
     include: { portfolio: { include: { agent: true } } },
   });
 
   let closedCount = 0;
+  /** Marked for this session with nothing else to write (no trail, no exit). */
+  const markedOnly: string[] = [];
 
   for (const pos of open) {
+    // One check per position per session. Repeating it (a resumed run, the
+    // manual mark-to-market route) would, with trailing on, raise the trail
+    // from this bar and then test the same bar's low against the raised stop.
+    if (pos.lastMarkedSession && pos.lastMarkedSession.getTime() >= sessionDate.getTime()) {
+      continue;
+    }
     const bar = marks.get(pos.symbol);
     if (!bar) continue;
 
@@ -378,6 +440,13 @@ export async function markPositionsAndDetectExits(
     // Uses only the current session bar (no lookahead). Legacy path (flag off)
     // keeps the original static stop/target behavior untouched.
     let effectiveStop = pos.stopLossKvnd;
+    /** Trail and excursion figures to store for the next session (trailing on). */
+    let trail: {
+      highWaterMarkKvnd: number | null;
+      maxFavorableExcursionKvnd: number;
+      maxAdverseExcursionKvnd: number;
+      trailingStopKvnd: number | null;
+    } | null = null;
     if (dnaEnabled) {
       const dna = getManagerDna(pos.portfolio.agent.slug);
       // Exit detection uses the PRIOR trailing stop, so a trail raised from this
@@ -396,16 +465,12 @@ export async function markPositionsAndDetectExits(
         trailingEnabled: dna?.position.trailing.enabled ?? false,
         breakevenAtR: dna?.position.trailing.breakevenAtR ?? null,
       });
-      // Persist the raised trail + excursions for the NEXT session.
-      await prisma.paperPosition.update({
-        where: { id: pos.id },
-        data: {
-          highWaterMarkKvnd: t.highWaterMarkKvnd,
-          maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
-          maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
-          trailingStopKvnd: t.trailingStopKvnd,
-        },
-      });
+      trail = {
+        highWaterMarkKvnd: t.highWaterMarkKvnd,
+        maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
+        maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
+        trailingStopKvnd: t.trailingStopKvnd,
+      };
     }
 
     let exitReason: PaperExitReason | null = null;
@@ -419,55 +484,127 @@ export async function markPositionsAndDetectExits(
       exitKVnd = pos.takeProfitKvnd;
     }
 
-    if (!exitReason) continue;
+    if (!exitReason) {
+      if (trail) {
+        // The raised trail, the excursions and the "marked" stamp in one write:
+        // a position is never left with a moved trail and no stamp.
+        await prisma.paperPosition.update({
+          where: { id: pos.id },
+          data: { ...trail, lastMarkedSession: sessionDate },
+        });
+      } else {
+        markedOnly.push(pos.id);
+      }
+      continue;
+    }
 
-    const notional = computeNotionalVnd(exitKVnd, pos.quantity);
-    const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
-    const realized = Math.round(
-      (exitKVnd - pos.avgEntryKvnd) * 1000 * pos.quantity - fees
-    );
+    const reason: PaperExitReason = exitReason;
+    const exitPrice = exitKVnd;
 
-    await prisma.paperOrder.create({
-      data: {
-        portfolioId: pos.portfolioId,
-        symbol: pos.symbol,
-        side: "SELL",
-        quantity: pos.quantity,
-        priceKvnd: exitKVnd,
-        status: "FILLED",
-        sessionDate,
-        filledAt: new Date(),
-        feesVnd: BigInt(fees),
-      },
+    // One exit is one unit of work: close the position, record the order,
+    // credit the cash and write the trade together or not at all.
+    //
+    // The cash credit is an increment. `pos.portfolio.cashVnd` was read once,
+    // before the loop; writing "that balance + proceeds" meant the second exit
+    // of the same portfolio in one run overwrote the first one's credit.
+    //
+    // The position is claimed first, only while still open AND still holding
+    // the quantity read before the loop: the order, the proceeds and the trade
+    // below are all computed from that quantity. Without the quantity in the
+    // claim, an agent's REDUCE landing in between would leave this exit selling,
+    // and being paid for, shares that were already sold. A position that changed
+    // is read again and sold once more as it then stands (see below).
+    const sell = (holding: { quantity: number; avgEntryKvnd: number }): Promise<boolean> => {
+      const notional = computeNotionalVnd(exitPrice, holding.quantity);
+      const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
+      const realized = Math.round(
+        (exitPrice - holding.avgEntryKvnd) * 1000 * holding.quantity - fees
+      );
+      return prisma
+      .$transaction(async (tx) => {
+      // Portfolio row first, position row second (see PositionChanged).
+      await tx.paperPortfolio.update({
+        where: { id: pos.portfolioId },
+        data: { cashVnd: { increment: BigInt(notional - fees) } },
+      });
+
+      const claimed = await tx.paperPosition.updateMany({
+        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] }, quantity: holding.quantity },
+        data: {
+          status: "CLOSED",
+          closedAt: sessionDate,
+          quantity: 0,
+          lastMarkedSession: sessionDate,
+          // With trailing on, the bar's excursions are stored with the exit, so
+          // the stamp is only ever written together with the exit itself.
+          ...(trail ?? {}),
+        },
+      });
+      if (claimed.count === 0) throw new PositionChanged();
+
+      await tx.paperOrder.create({
+        data: {
+          portfolioId: pos.portfolioId,
+          symbol: pos.symbol,
+          side: "SELL",
+          quantity: holding.quantity,
+          priceKvnd: exitPrice,
+          status: "FILLED",
+          sessionDate,
+          filledAt: new Date(),
+          feesVnd: BigInt(fees),
+        },
+      });
+
+      await tx.paperTrade.create({
+        data: {
+          positionId: pos.id,
+          exitReason: reason,
+          quantity: holding.quantity,
+          entryKvnd: holding.avgEntryKvnd,
+          exitKvnd: exitPrice,
+          realizedPnlVnd: BigInt(realized),
+          rMultiple: computeRMultipleLong(holding.avgEntryKvnd, exitPrice, pos.stopLossKvnd),
+          holdingDays: calendarDaysBetween(pos.openedAt, sessionDate),
+          closedSessionDate: sessionDate,
+        },
+      });
+
+      return true;
+      })
+      .catch(positionChangedAs(false));
+    };
+
+    // The stop or target was hit on this bar whatever the size of the holding.
+    // If the holding changed between the read and the sale (an agent's REDUCE or
+    // ADD), what is left is read again and sold, once. Leaving it for "the next
+    // pass" meant the rest of the position missed this session's stop while the
+    // session was still recorded as completed.
+    let closed = await sell({ quantity: pos.quantity, avgEntryKvnd: pos.avgEntryKvnd });
+    if (!closed) {
+      const current = await prisma.paperPosition.findFirst({
+        where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] } },
+        select: { quantity: true, avgEntryKvnd: true },
+      });
+      // Null: someone else closed it in the meantime. Nothing is owed.
+      if (current) {
+        closed = await sell(current);
+        if (!closed) {
+          issues?.push(
+            `${pos.portfolio.agent.slug}: ${reason} exit of ${pos.symbol} not written, the position changed twice while it was being sold`
+          );
+        }
+      }
+    }
+
+    if (closed) closedCount += 1;
+  }
+
+  if (markedOnly.length > 0) {
+    await prisma.paperPosition.updateMany({
+      where: { id: { in: markedOnly } },
+      data: { lastMarkedSession: sessionDate },
     });
-
-    await prisma.paperPortfolio.update({
-      where: { id: pos.portfolioId },
-      data: {
-        cashVnd: pos.portfolio.cashVnd + BigInt(notional - fees),
-      },
-    });
-
-    await prisma.paperTrade.create({
-      data: {
-        positionId: pos.id,
-        exitReason,
-        quantity: pos.quantity,
-        entryKvnd: pos.avgEntryKvnd,
-        exitKvnd: exitKVnd,
-        realizedPnlVnd: BigInt(realized),
-        rMultiple: computeRMultipleLong(pos.avgEntryKvnd, exitKVnd, pos.stopLossKvnd),
-        holdingDays: calendarDaysBetween(pos.openedAt, sessionDate),
-        closedSessionDate: sessionDate,
-      },
-    });
-
-    await prisma.paperPosition.update({
-      where: { id: pos.id },
-      data: { status: "CLOSED", closedAt: sessionDate, quantity: 0 },
-    });
-
-    closedCount += 1;
   }
 
   return closedCount;

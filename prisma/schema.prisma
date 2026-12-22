@@ -329,8 +329,15 @@ enum TradeOutcome {
   BREAKEVEN
 }
 
+/// Where a foreign_trade_daily row came from. Both methods measure the same
+/// thing (see ForeignTradeDaily); the method records the feed, not a different
+/// definition.
 enum ForeignCaptureMethod {
+  /// vnstock / VCI price board, read after the close (source "vnstock:VCI").
   PRICE_BOARD_EOD_SNAPSHOT
+  /// VNDirect finfo v4/foreigns for a settled session (source "vndirect:finfo",
+  /// or "vndirect:finfo:backfill" for a session filled in afterwards).
+  VNDIRECT_FINFO_EOD
 }
 
 enum ForeignDataQuality {
@@ -484,6 +491,25 @@ model MarketDailyBar {
 }
 
 /// Forward-only VCI price_board EOD foreign snapshot (session-cumulative).
+/// Foreign investors' buying and selling of one symbol on one session.
+///
+/// WHAT THE FIGURES INCLUDE: all foreign trading of the day, i.e. order-matched
+/// trades AND put-through (negotiated) trades and odd lots. The VCI price
+/// board names its fields "match_foreign_*", which reads as "matched only"; it
+/// is not. Checked against VNDirect finfo and CafeF: VCI and finfo agree to the
+/// share on 1,197 of 1,216 symbol-days (all 19 exceptions on one day finfo has
+/// no data for), and foreign volume exceeds the matched volume of the whole
+/// market on put-through days. So a large value here can be one negotiated
+/// block and is not, by itself, foreign buying on the order book.
+///
+/// A session the feed has no data for has NO rows. Rows are never written as
+/// zero for a missing session.
+///
+/// `source` also says WHEN a row was captured relative to its session:
+/// "vnstock:VCI" and "vndirect:finfo" were captured on the evening of the
+/// session; "vndirect:finfo:backfill" was loaded later by
+/// scripts/backfill-foreign-finfo.ts, and its capturedAt is the time of that
+/// load, not of the session.
 model ForeignTradeDaily {
   id            String               @id @default(cuid())
   symbolId      String               @map("symbol_id")
@@ -966,6 +992,36 @@ model PaperOrder {
   @@map("paper_orders")
 }
 
+enum PaperLabSessionRunStatus {
+  STARTED
+  COMPLETED
+  SKIPPED
+}
+
+/// One row per trading session the Paper Lab daily job has taken on. The
+/// primary key is what stops a session from being processed twice or by two
+/// overlapping runs: a session is claimed by inserting its row.
+///
+/// STARTED   claimed; still running, or the run died part-way (resumed later)
+/// COMPLETED processed to the end, once (also when there was nothing to evaluate)
+/// SKIPPED   deliberately not processed; `reason` says why. Never retried.
+///
+/// Sessions are processed strictly oldest first and never after a later one.
+model PaperLabSessionRun {
+  sessionDate DateTime                 @id @map("session_date") @db.Date
+  status      PaperLabSessionRunStatus
+  reason      String?                  @db.Text
+  attempts    Int                      @default(1)
+  startedAt   DateTime                 @default(now()) @map("started_at")
+  finishedAt  DateTime?                @map("finished_at")
+  summaryJson Json?                    @map("summary_json")
+  /// PAPER_CONTEXT_SCHEMA_VERSION the session's bundles were built with. Set
+  /// when the session completes; null on a skipped or unfinished one.
+  contextSchemaVersion String?         @map("context_schema_version")
+
+  @@map("paper_lab_session_runs")
+}
+
 model PaperPosition {
   id              String              @id @default(uuid()) @db.Uuid
   portfolioId     String              @map("portfolio_id")
@@ -993,6 +1049,12 @@ model PaperPosition {
   partialsCount             Int    @default(0) @map("partials_count")
   maxFavorableExcursionKvnd Float  @default(0) @map("max_favorable_excursion_kvnd")
   maxAdverseExcursionKvnd   Float  @default(0) @map("max_adverse_excursion_kvnd")
+
+  /// Last session whose bar this position was checked against (stop, target,
+  /// trailing stop). The check skips a position already marked for the session,
+  /// so repeating it on the same bar cannot move a trailing stop twice. Null on
+  /// rows written before the column existed.
+  lastMarkedSession DateTime? @map("last_marked_session") @db.Date
 
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date

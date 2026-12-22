@@ -1163,6 +1163,13 @@ th[aria-sort="descending"] .lt-sort-btn {
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
+.lt-kv__note {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--lt-muted);
+}
 .lt-note {
   font-size: 13px;
   color: var(--lt-muted);

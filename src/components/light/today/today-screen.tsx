@@ -81,6 +81,17 @@ function headline(model: F1ViewModel): string {
  * hoặc vào một dòng để mở ngăn chi tiết. Cùng view model với F1 — chỉ đổi lớp
  * trình bày, không đổi số liệu hay phán quyết.
  */
+/**
+ * Nhãn tiếng Việt cho các dòng khối ngoại của "Nguồn số liệu". Nhãn gốc của chip
+ * ("Foreign 1D"…) còn được view model cũ so khớp nguyên văn nên đổi ở lớp hiển thị.
+ */
+const FOREIGN_EVIDENCE_LABEL: Record<string, string> = {
+  market_foreign_1d: "Khối ngoại ròng 1 phiên",
+  market_foreign_5d: "Khối ngoại ròng 5 phiên",
+  market_foreign_10d: "Khối ngoại ròng 10 phiên",
+  market_foreign_coverage: "Số mã có dữ liệu khối ngoại",
+};
+
 export function TodayScreen({ model, stale, loadError, commentary = null, breadth, sessionLag = null }: TodayScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
@@ -487,15 +498,31 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         <div>
           <h3 className="lt-section-title">Nguồn số liệu</h3>
           <KeyValues
-            rows={model.evidence.map((e) => ({
-              k: e.label,
-              v: (
-                <span title={e.hint ?? undefined}>
-                  {e.display}
-                </span>
-              ),
-            }))}
+            rows={[
+              ...model.evidence.map((e) => ({
+                k: FOREIGN_EVIDENCE_LABEL[e.id] ?? e.label,
+                v: (
+                  <span title={e.hint ?? undefined}>
+                    {e.display}
+                  </span>
+                ),
+              })),
+              // Phiên không có số khối ngoại: nói rõ là thiếu, để không bị đọc là bằng 0.
+              ...(model.evidence.some((e) => e.id === "market_foreign_1d")
+                ? []
+                : [
+                    {
+                      k: "Khối ngoại",
+                      v: <span data-testid="foreign-missing">Chưa có dữ liệu phiên này</span>,
+                    },
+                  ]),
+            ]}
           />
+          {model.evidence.some((e) => e.id in FOREIGN_EVIDENCE_LABEL) ? (
+            <p className="lt-note" style={{ marginTop: 10 }} data-testid="foreign-scope-note">
+              Số khối ngoại gồm cả giao dịch thoả thuận và lô lẻ, không chỉ khớp lệnh.
+            </p>
+          ) : null}
         </div>
       </Drawer>
 

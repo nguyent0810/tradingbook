@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMarketContextCockpitChips,
+  FOREIGN_ROLLUP_PENDING_DISPLAY,
+  FOREIGN_SCOPE_HINT,
   buildSymbolContextEvidenceLines,
 } from "@/lib/market/build-market-context-evidence";
 import type { MarketContextUiDto } from "@/lib/market/market-context-ui-dto";
@@ -30,9 +32,12 @@ describe("buildMarketContextCockpitChips", () => {
     expect(chips.map((c) => c.id)).toEqual([
       "market_foreign_1d",
       "market_foreign_coverage",
+      "market_foreign_5d",
+      "market_foreign_10d",
     ]);
     expect(chips[0]?.display).toBe("−458.37B ₫ net");
     expect(chips[0]?.hint).toContain("5D/10D");
+    expect(chips[0]?.hint).toContain("thoả thuận");
     expect(chips[1]?.display).toBe("159/206 OK (77%)");
   });
 
@@ -55,8 +60,45 @@ describe("buildMarketContextCockpitChips", () => {
   // src/lib/dashboard/map-dashboard-v3-view-model.test.ts via exact-match
   // assertions on the mapped V3 evidence, which is out of scope for this pass.
 
-  it("omits 5D/10D chips while rollups are null", () => {
+  it("tổng 5D/10D còn null: ghi 'Chưa đủ phiên' kèm lý do, không bỏ dòng và không hiện 0", () => {
     const chips = buildMarketContextCockpitChips(prodLikeContext);
+    for (const [id, n] of [["market_foreign_5d", 5], ["market_foreign_10d", 10]] as const) {
+      const chip = chips.find((c) => c.id === id);
+      expect(chip?.display).toBe(FOREIGN_ROLLUP_PENDING_DISPLAY);
+      expect(chip?.hint).toContain(`chưa đủ ${n} phiên`);
+      expect(chip?.provenance).toBe("derived");
+    }
+  });
+
+  it("chỉ thiếu tổng 10D thì tổng 5D vẫn hiện số", () => {
+    const chips = buildMarketContextCockpitChips({
+      ...prodLikeContext,
+      market: { ...prodLikeContext.market!, foreignNetValue5d: -100_000_000_000 },
+    });
+    expect(chips.find((c) => c.id === "market_foreign_5d")?.display).toContain("100");
+    expect(chips.find((c) => c.id === "market_foreign_10d")?.display).toBe(
+      FOREIGN_ROLLUP_PENDING_DISPLAY,
+    );
+  });
+
+  it("thiếu số 1D mà DTO còn tổng 5D/10D: vẫn không dựng dòng tổng", () => {
+    const chips = buildMarketContextCockpitChips({
+      ...prodLikeContext,
+      market: {
+        ...prodLikeContext.market!,
+        foreignNetValue1d: null,
+        foreignNetValue5d: -100_000_000_000,
+        foreignNetValue10d: 50_000_000_000,
+      },
+    });
+    expect(chips.some((c) => c.id.startsWith("market_foreign_") && c.id.endsWith("d"))).toBe(false);
+  });
+
+  it("phiên chưa có số 1D thì không dựng dòng tổng nào", () => {
+    const chips = buildMarketContextCockpitChips({
+      ...prodLikeContext,
+      market: { ...prodLikeContext.market!, foreignNetValue1d: null },
+    });
     expect(chips.some((c) => c.id === "market_foreign_5d")).toBe(false);
     expect(chips.some((c) => c.id === "market_foreign_10d")).toBe(false);
   });
@@ -72,7 +114,10 @@ describe("buildMarketContextCockpitChips", () => {
     });
     expect(chips.map((c) => c.id)).toContain("market_foreign_5d");
     expect(chips.map((c) => c.id)).toContain("market_foreign_10d");
-    expect(chips.find((c) => c.id === "market_foreign_1d")?.hint).toBeUndefined();
+    // Có đủ số gộp thì hint chỉ còn nói phạm vi của con số.
+    for (const id of ["market_foreign_1d", "market_foreign_5d", "market_foreign_10d"]) {
+      expect(chips.find((c) => c.id === id)?.hint).toBe(FOREIGN_SCOPE_HINT);
+    }
   });
 
   it("returns empty when context unavailable", () => {

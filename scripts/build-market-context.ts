@@ -61,6 +61,8 @@ async function main(): Promise<void> {
   }));
 
   const vnindex = computeVnindexContext(indexPoints, sessionDate);
+  // The trading calendar: multi-session foreign sums run over these exact days.
+  const tradingDays = indexBars.map((b) => b.date);
 
   const priorMarketRows = await prisma.marketContextDaily.findMany({
     where: { sessionDate: { lt: sessionDate } },
@@ -121,7 +123,7 @@ async function main(): Promise<void> {
 
     const volCtx = computeSymbolVolumeContext(barPoints, sessionDate);
     const foreignHistory = foreignHistoryBySymbol.get(stockSymbolId) ?? [];
-    const foreignRollup = computeSymbolForeignRollup(foreignHistory, sessionDate);
+    const foreignRollup = computeSymbolForeignRollup(foreignHistory, sessionDate, tradingDays);
 
     symbolWrites.push({
       symbolId: stockSymbolId,
@@ -140,6 +142,7 @@ async function main(): Promise<void> {
       foreignNetValue1d: r.foreignNetValue1d,
     })),
     sessionDate,
+    tradingDays,
   });
 
   await prisma.marketContextDaily.upsert({

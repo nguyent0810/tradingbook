@@ -271,26 +271,30 @@ jobs:
         id: foreign_session
         run: echo "session_date=$(npx tsx scripts/print-expected-session-day.ts)" >> "$GITHUB_OUTPUT"
 
-      # Foreign-flow capture still depends on vnstock (VCI price_board), which no
-      # longer authenticates. Best-effort until it is moved to a free feed: a failure
-      # here must not block market context or the daily scan below.
-      - name: Fetch foreign snapshots (VCI price_board)
+      # Foreign trading of the session, from VNDirect finfo: one public request
+      # for the whole market, no key. Only this run's session is fetched; older
+      # sessions are not filled in here.
+      #
+      # Best effort: neither step may block market context or the daily scan
+      # below. The fetch exits 3, and nothing is imported, when the feed has
+      # nothing storable for the session (still open, or every instrument zero,
+      # which is how a missing day looks in this feed). A session then has no
+      # foreign rows at all; it is never stored as zero.
+      - name: Fetch foreign trading (VNDirect finfo)
         if: env.SKIP_EQUITY != '1'
         id: foreign_fetch
         continue-on-error: true
         run: |
-          python scripts/fetch_foreign_snapshot.py \
-            --symbols-file "$SYMBOLS_JSON" \
+          npx tsx scripts/fetch-foreign-finfo.ts \
             --session-date "${{ steps.foreign_session.outputs.session_date }}" \
-            --output "$RUNNER_TEMP/foreign-snapshot.json" \
-            --batch-size 10 \
-            --sleep 3.2
+            --output "$RUNNER_TEMP/foreign-finfo.json"
 
-      - name: Import foreign snapshots
+      - name: Import foreign trading
         if: env.SKIP_EQUITY != '1' && steps.foreign_fetch.outcome == 'success'
         continue-on-error: true
         run: |
-          npx tsx scripts/import-foreign-flow.ts "$RUNNER_TEMP/foreign-snapshot.json" \
+          npx tsx scripts/import-foreign-finfo.ts "$RUNNER_TEMP/foreign-finfo.json" \
+            --symbols-file "$SYMBOLS_JSON" \
             --expect-session "${{ steps.foreign_session.outputs.session_date }}"
 
       - name: Build market context

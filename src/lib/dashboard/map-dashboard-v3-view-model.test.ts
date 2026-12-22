@@ -438,8 +438,12 @@ describe("mapDashboardV3ViewModel — market foreign evidence", () => {
     expect(vm.evidence.some((e) => e.label === "Foreign 10D")).toBe(true);
 
     const vmBase = mapFromInput(baseInput({ marketContext: prodLikeMarketContext }));
-    expect(vmBase.evidence.some((e) => e.label === "Foreign 5D")).toBe(false);
-    expect(vmBase.evidence.some((e) => e.label === "Foreign 10D")).toBe(false);
+    // Chưa có tổng: dòng vẫn có mặt, ghi "Chưa đủ phiên" và không bị tô cảnh báo.
+    for (const label of ["Foreign 5D", "Foreign 10D"]) {
+      const row = vmBase.evidence.find((e) => e.label === label);
+      expect(row?.value).toBe("Chưa đủ phiên");
+      expect(row?.state).toBe("ok");
+    }
   });
 
   it("mapMarketForeignEvidenceFromDto preserves chip order", () => {

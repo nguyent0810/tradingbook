@@ -24,6 +24,32 @@ function stdDev(values: number[]): number {
   return Math.sqrt(var_);
 }
 
+/** Sessions of NAV history that drawdown and the Sharpe-like ratio are computed over. */
+export const PERFORMANCE_SNAPSHOT_WINDOW = 90;
+
+/**
+ * The agent's NAV snapshots for the `PERFORMANCE_SNAPSHOT_WINDOW` sessions ending
+ * at `sessionDate`, oldest first.
+ *
+ * Taken from the newest end and then reversed. `sessionDate asc` + `take`
+ * returned the FIRST 90 snapshots ever written, so once a portfolio had more
+ * than 90 the drawdown and Sharpe-like figures stopped moving. Snapshots after
+ * `sessionDate` are left out so a session processed late is not measured with
+ * later data.
+ */
+export async function loadPerformanceSnapshots(
+  prisma: PrismaClient,
+  agentId: string,
+  sessionDate: Date
+) {
+  const newestFirst = await prisma.portfolioSnapshot.findMany({
+    where: { portfolio: { agentId }, sessionDate: { lte: sessionDate } },
+    orderBy: { sessionDate: "desc" },
+    take: PERFORMANCE_SNAPSHOT_WINDOW,
+  });
+  return newestFirst.reverse();
+}
+
 export async function computeAgentPerformance(
   prisma: PrismaClient,
   agentId: string,
@@ -50,11 +76,7 @@ export async function computeAgentPerformance(
   const grossLoss = Math.abs(losses.reduce((s, t) => s + Number(t.realizedPnlVnd), 0));
   const profitFactor = grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? 99 : 0;
 
-  const snapshots = await prisma.portfolioSnapshot.findMany({
-    where: { portfolio: { agentId } },
-    orderBy: { sessionDate: "asc" },
-    take: 90,
-  });
+  const snapshots = await loadPerformanceSnapshots(prisma, agentId, sessionDate);
 
   let peak = initialCapitalVnd;
   let maxDd = 0;

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { FINFO_FOREIGN_SOURCE, type FinfoForeignRow } from "@/lib/market/foreign-finfo";
+import { FINFO_CAPTURE_METHOD, type FinfoForeignFile } from "@/lib/market/foreign-finfo-fetch";
+import {
+  FINFO_FOREIGN_BACKFILL_SOURCE,
+  planBackfillSessions,
+  toBackfillRows,
+} from "@/lib/market/foreign-finfo-backfill";
+import { planFinfoImport } from "@/lib/market/foreign-finfo-import";
+
+/** Tuesday 22 Dec 2026, 14:00 ICT: today's session is still open. */
+const MIDDAY = new Date("2026-12-22T07:00:00.000Z");
+/** The same day at 16:00 ICT: settled. */
+const EVENING = new Date("2026-12-22T09:00:00.000Z");
+
+const TRADING_DAYS = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"];
+
+function plan(over: Partial<Parameters<typeof planBackfillSessions>[0]> = {}) {
+  return planBackfillSessions({
+    from: "2026-12-17",
+    to: "2026-12-22",
+    tradingDays: TRADING_DAYS,
+    sessionsWithRows: new Set<string>(),
+    now: EVENING,
+    ...over,
+  });
+}
+
+describe("planBackfillSessions", () => {
+  it("takes only trading sessions inside the range, oldest first", () => {
+    // 19 and 20 December are a weekend: no VNINDEX bar, so they are not looked at.
+    expect(plan().map((p) => p.session)).toEqual(["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"]);
+    expect(plan().every((p) => p.action === "fetch")).toBe(true);
+  });
+
+  it("never touches a session that already has rows", () => {
+    const out = plan({ sessionsWithRows: new Set(["2026-12-18"]) });
+    expect(out.find((p) => p.session === "2026-12-18")).toEqual({
+      session: "2026-12-18",
+      action: "skip",
+      reason: "already_has_rows",
+    });
+    expect(out.filter((p) => p.action === "fetch").map((p) => p.session)).toEqual([
+      "2026-12-17",
+      "2026-12-21",
+      "2026-12-22",
+    ]);
+  });
+
+  it("leaves today's session alone before 15:30 ICT", () => {
+    const out = plan({ now: MIDDAY });
+    expect(out.at(-1)).toEqual({ session: "2026-12-22", action: "skip", reason: "session_in_progress" });
+    expect(out.slice(0, -1).every((p) => p.action === "fetch")).toBe(true);
+  });
+
+  it("an existing row wins over the clock: the session is reported as already stored", () => {
+    const out = plan({ now: MIDDAY, sessionsWithRows: new Set(["2026-12-22"]) });
+    expect(out.at(-1)).toMatchObject({ reason: "already_has_rows" });
+  });
+
+  it("refuses a malformed or inverted range", () => {
+    expect(() => plan({ from: "2026-12-1" })).toThrow(/YYYY-MM-DD/);
+    expect(() => plan({ from: "2026-12-22", to: "2026-12-17" })).toThrow(/after/);
+  });
+
+  it("returns nothing when the range holds no trading session", () => {
+    expect(plan({ from: "2026-12-19", to: "2026-12-20" })).toEqual([]);
+  });
+});
+
+describe("toBackfillRows", () => {
+  function row(symbol: string, buy: number, sell: number): FinfoForeignRow {
+    return {
+      symbol,
+      floor: "HOSE",
+      buyVolume: buy,
+      sellVolume: sell,
+      netVolume: buy - sell,
+      buyValueVnd: buy * 25_000,
+      sellValueVnd: sell * 25_000,
+      netValueVnd: (buy - sell) * 25_000,
+    };
+  }
+
+  it("marks every row as a backfill, captured when it was loaded", () => {
+    const rows = Array.from({ length: 30 }, (_, i) => row(`A${String(i).padStart(2, "0")}`, 100 + i, 50));
+    const file: FinfoForeignFile = {
+      meta: {
+        source: FINFO_FOREIGN_SOURCE,
+        captureMethod: FINFO_CAPTURE_METHOD,
+        sessionDate: "2026-11-10",
+        // The fetch happened weeks after the session.
+        fetchedAt: "2026-12-22T09:00:00.000Z",
+        rowCount: rows.length,
+        activeHoseInstruments: rows.length,
+      },
+      rows: [...rows, row("ZERO", 0, 0)],
+    };
+    const importPlan = planFinfoImport({
+      file,
+      wanted: ["A00", "A01", "ZERO"],
+      symbolIds: new Map([
+        ["A00", "id-a00"],
+        ["A01", "id-a01"],
+        ["ZERO", "id-zero"],
+      ]),
+      now: EVENING,
+    });
+    const loadedAt = new Date("2026-12-22T09:05:00.000Z");
+    const out = toBackfillRows(importPlan, loadedAt);
+
+    expect(out).toHaveLength(3);
+    expect(new Set(out.map((r) => r.source))).toEqual(new Set([FINFO_FOREIGN_BACKFILL_SOURCE]));
+    expect(out.every((r) => r.capturedAt.getTime() === loadedAt.getTime())).toBe(true);
+    // The session and the figures are the importer's, untouched.
+    expect(out.every((r) => r.sessionDate.toISOString().startsWith("2026-11-10"))).toBe(true);
+    expect(out.find((r) => r.symbol === "A00")).toMatchObject({ buyVolume: 100, sellVolume: 50, dataQuality: "OK" });
+    expect(out.find((r) => r.symbol === "ZERO")).toMatchObject({ dataQuality: "ALL_ZERO" });
+    expect(out.every((r) => r.captureMethod === "VNDIRECT_FINFO_EOD")).toBe(true);
+  });
+});

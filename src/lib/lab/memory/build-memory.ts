@@ -17,10 +17,23 @@ export function computeSetupSignature(params: {
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
+/**
+ * @param options.before When given, the calibration hint comes from the newest
+ *   calibration row dated BEFORE this session. An agent deciding on session S
+ *   must not be handed a calibration computed from S or later, which is what
+ *   "the newest row" is when S is processed after a later session's analytics
+ *   have run (the daily job catching up a missed session).
+ *
+ *   The setup memory itself (win rate, average R, sample size) has no date: it
+ *   is one row per agent and setup, rewritten by each analytics run. It cannot
+ *   be read as of a session; see "Known limits" in
+ *   docs/paper-lab/PRODUCTION_RUNBOOK.md.
+ */
 export async function loadAgentMemoryRecall(
   prisma: PrismaClient,
   agentId: string,
-  setupSignature: string
+  setupSignature: string,
+  options?: { before?: Date }
 ): Promise<AgentMemoryRecall | null> {
   const row = await prisma.agentSetupMemory.findUnique({
     where: { agentId_setupSignature: { agentId, setupSignature } },
@@ -28,7 +41,7 @@ export async function loadAgentMemoryRecall(
   if (!row || row.sampleSize < 1) return null;
 
   const cal = await prisma.agentCalibrationDaily.findFirst({
-    where: { agentId },
+    where: { agentId, ...(options?.before ? { sessionDate: { lt: options.before } } : {}) },
     orderBy: { sessionDate: "desc" },
   });
 
