@@ -31,7 +31,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function hofLabel(achievementType: string): string {
-  return LABELS[achievementType] ?? achievementType.replace(/_/g, " ").toLowerCase();
+  return LABELS[achievementType] ?? "Kỷ lục khác";
 }
 
 /** Giá trị kỷ lục kèm đúng đơn vị của loại thành tích đó. */

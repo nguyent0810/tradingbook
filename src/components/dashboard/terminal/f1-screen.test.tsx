@@ -264,3 +264,12 @@ describe("không trang trí", () => {
     expect(html).not.toMatch(/gradient/);
   });
 });
+
+describe("F1Screen — bảng suýt đạt", () => {
+  it("in lý do tiếng Việt, không in mã lý do của bộ quét", () => {
+    const html = renderToStaticMarkup(<F1Screen model={MODEL} stale={null} loadError={null} />);
+    expect(html).toContain("RS20 chưa đủ ngưỡng");
+    expect(html).not.toContain("rs20_below_threshold");
+  });
+});
+

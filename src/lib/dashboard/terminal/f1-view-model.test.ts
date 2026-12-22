@@ -654,7 +654,8 @@ describe("bằng chứng", () => {
 });
 
 describe("không lộ mã nội bộ ra giao diện", () => {
-  // Không hiển thị: `reason` của dòng suýt đạt là mã bộ quét, màn hình dùng `reasonLabel`.
+  // `reason` của dòng suýt đạt là mã bộ quét, giữ để tra cứu; các màn phải in `reasonLabel`
+  // (xem test của near-miss-table và today-screen).
   const NOT_DISPLAYED = new Set<string>(["reason"]);
 
   it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {

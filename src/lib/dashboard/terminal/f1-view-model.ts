@@ -100,7 +100,7 @@ export type F1NearMissRow = {
   symbol: string;
   status: string;
   statusColor: Tone;
-  /** Mã lý do của bộ quét (snake_case). KHÔNG hiển thị; chỉ để tra cứu. */
+  /** Mã lý do của bộ quét (snake_case), chỉ để tra cứu. Màn hình in `reasonLabel`, không in trường này. */
   reason: string;
   /** Lý do chưa đạt bằng tiếng Việt, dịch từ `reason`; mã lạ dùng câu chung. */
   reasonLabel: string;
