@@ -520,19 +520,31 @@ export async function markPositionsAndDetectExits(
       };
     }
 
-    let exitReason: PaperExitReason | null = null;
-    let exitKVnd = bar.close;
-
-    if (pos.pendingExitReason) {
+    /**
+     * The exit this session's bar makes due for a position with these levels,
+     * or null. Used for the levels read before the loop and again for the
+     * levels read back when the position changed while it was being sold.
+     */
+    const dueExit = (levels: {
+      pendingExitReason: PaperExitReason | null;
+      stopLossKvnd: number;
+      trailingStopKvnd: number | null;
+      takeProfitKvnd: number;
+    }): { reason: PaperExitReason; priceKvnd: number } | null => {
+      // With trailing on, the PRIOR trailing stop (see above).
+      const stop = dnaEnabled
+        ? Math.max(levels.stopLossKvnd, levels.trailingStopKvnd ?? levels.stopLossKvnd)
+        : levels.stopLossKvnd;
       // Due since an earlier session: sold at this close.
-      exitReason = pos.pendingExitReason;
-    } else if (bar.low <= effectiveStop) {
-      exitReason = "STOP_LOSS_HIT";
-      exitKVnd = effectiveStop;
-    } else if (bar.high >= pos.takeProfitKvnd) {
-      exitReason = "TAKE_PROFIT_HIT";
-      exitKVnd = pos.takeProfitKvnd;
-    }
+      if (levels.pendingExitReason) return { reason: levels.pendingExitReason, priceKvnd: bar.close };
+      if (bar.low <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: stop };
+      if (bar.high >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: levels.takeProfitKvnd };
+      return null;
+    };
+
+    const due = dueExit(pos);
+    const exitReason: PaperExitReason | null = due?.reason ?? null;
+    const exitKVnd = due?.priceKvnd ?? bar.close;
 
     if (!exitReason) {
       if (trail) {
@@ -589,7 +601,11 @@ export async function markPositionsAndDetectExits(
     // claim, an agent's REDUCE landing in between would leave this exit selling,
     // and being paid for, shares that were already sold. A position that changed
     // is read again and sold once more as it then stands (see below).
-    const sell = (holding: { quantity: number; avgEntryKvnd: number }): Promise<boolean> => {
+    const sell = (
+      holding: { quantity: number; avgEntryKvnd: number; stopLossKvnd: number },
+      exit: { reason: PaperExitReason; priceKvnd: number }
+    ): Promise<boolean> => {
+      const { reason, priceKvnd: exitPrice } = exit;
       const notional = computeNotionalVnd(exitPrice, holding.quantity);
       const fees = simulateFeeVnd(notional, PAPER_DEFAULT_FEE_BPS);
       const realized = Math.round(
@@ -639,7 +655,7 @@ export async function markPositionsAndDetectExits(
           entryKvnd: holding.avgEntryKvnd,
           exitKvnd: exitPrice,
           realizedPnlVnd: BigInt(realized),
-          rMultiple: computeRMultipleLong(holding.avgEntryKvnd, exitPrice, pos.stopLossKvnd),
+          rMultiple: computeRMultipleLong(holding.avgEntryKvnd, exitPrice, holding.stopLossKvnd),
           holdingDays: calendarDaysBetween(pos.openedAt, sessionDate),
           closedSessionDate: sessionDate,
         },
@@ -650,24 +666,63 @@ export async function markPositionsAndDetectExits(
       .catch(positionChangedAs(false));
     };
 
-    // The stop or target was hit on this bar whatever the size of the holding.
     // If the holding changed between the read and the sale (an agent's REDUCE or
-    // ADD), what is left is read again and sold, once. Leaving it for "the next
-    // pass" meant the rest of the position missed this session's stop while the
-    // session was still recorded as completed.
-    let closed = await sell({ quantity: pos.quantity, avgEntryKvnd: pos.avgEntryKvnd });
+    // ADD), it is read again and the exit is decided again on what it now is:
+    // its quantity and average entry, AND its stop and target, which an ADD may
+    // have moved. Selling on the levels read before the change would close a
+    // position at a stop it no longer has. Leaving it for "the next pass" meant
+    // the rest of the position missed this session's stop while the session
+    // was still recorded as completed.
+    let closed = await sell(pos, { reason, priceKvnd: exitPrice });
     if (!closed) {
       const current = await prisma.paperPosition.findFirst({
         where: { id: pos.id, status: { in: ["OPEN", "PARTIAL"] } },
-        select: { quantity: true, avgEntryKvnd: true },
+        select: {
+          quantity: true,
+          avgEntryKvnd: true,
+          stopLossKvnd: true,
+          takeProfitKvnd: true,
+          trailingStopKvnd: true,
+          pendingExitReason: true,
+          pendingExitSince: true,
+        },
       });
       // Null: someone else closed it in the meantime. Nothing is owed.
       if (current) {
-        closed = await sell(current);
-        if (!closed) {
+        const again = dueExit(current);
+        const blockedNow = again ? sellFillBlock(bar, current.quantity) : null;
+        if (!again) {
+          // With its new levels this bar does not take the position out. It is
+          // marked for the session and stays open; said out loud, because an
+          // exit that was due a moment ago is not being made.
+          await prisma.paperPosition.update({
+            where: { id: pos.id },
+            data: { lastMarkedSession: sessionDate },
+          });
           issues?.push(
-            `${pos.portfolio.agent.slug}: ${reason} exit of ${pos.symbol} not written, the position changed twice while it was being sold`
+            `${pos.portfolio.agent.slug}: ${reason} exit of ${pos.symbol} not made, its stop and target changed while it was being sold and this session's bar does not reach the new ones`
           );
+        } else if (blockedNow) {
+          const dueSince = current.pendingExitSince ?? sessionDate;
+          await prisma.paperPosition.update({
+            where: { id: pos.id },
+            data: { lastMarkedSession: sessionDate, pendingExitReason: again.reason, pendingExitSince: dueSince },
+          });
+          blocked?.push({
+            agentSlug: pos.portfolio.agent.slug,
+            symbol: pos.symbol,
+            positionId: pos.id,
+            reason: again.reason,
+            block: blockedNow,
+            dueSince: dueSince.toISOString().slice(0, 10),
+          });
+        } else {
+          closed = await sell(current, again);
+          if (!closed) {
+            issues?.push(
+              `${pos.portfolio.agent.slug}: ${again.reason} exit of ${pos.symbol} not written, the position changed twice while it was being sold`
+            );
+          }
         }
       }
     }
