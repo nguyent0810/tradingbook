@@ -329,8 +329,14 @@ enum TradeOutcome {
   BREAKEVEN
 }
 
+/// Where a foreign_trade_daily row came from. Both methods measure the same
+/// thing (see ForeignTradeDaily); the method records the feed, not a different
+/// definition.
 enum ForeignCaptureMethod {
+  /// vnstock / VCI price board, read after the close (source "vnstock:VCI").
   PRICE_BOARD_EOD_SNAPSHOT
+  /// VNDirect finfo v4/foreigns for a settled session (source "vndirect:finfo").
+  VNDIRECT_FINFO_EOD
 }
 
 enum ForeignDataQuality {
@@ -424,6 +430,19 @@ model StockDailyBar {
 }
 
 /// Forward-only VCI price_board EOD foreign snapshot (session-cumulative).
+/// Foreign investors' buying and selling of one symbol on one session.
+///
+/// WHAT THE FIGURES INCLUDE: all foreign trading of the day, i.e. order-matched
+/// trades AND put-through (negotiated) trades and odd lots. The VCI price
+/// board names its fields "match_foreign_*", which reads as "matched only"; it
+/// is not. Checked against VNDirect finfo and CafeF: VCI and finfo agree to the
+/// share on 1,197 of 1,216 symbol-days (all 19 exceptions on one day finfo has
+/// no data for), and foreign volume exceeds the matched volume of the whole
+/// market on put-through days. So a large value here can be one negotiated
+/// block and is not, by itself, foreign buying on the order book.
+///
+/// A session the feed has no data for has NO rows. Rows are never written as
+/// zero for a missing session.
 model ForeignTradeDaily {
   id            String               @id @default(cuid())
   symbolId      String               @map("symbol_id")
