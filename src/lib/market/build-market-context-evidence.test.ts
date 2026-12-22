@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMarketContextCockpitChips,
+  FOREIGN_SCOPE_HINT,
   buildSymbolContextEvidenceLines,
 } from "@/lib/market/build-market-context-evidence";
 import type { MarketContextUiDto } from "@/lib/market/market-context-ui-dto";
@@ -33,6 +34,7 @@ describe("buildMarketContextCockpitChips", () => {
     ]);
     expect(chips[0]?.display).toBe("−458.37B ₫ net");
     expect(chips[0]?.hint).toContain("5D/10D");
+    expect(chips[0]?.hint).toContain("thoả thuận");
     expect(chips[1]?.display).toBe("159/206 OK (77%)");
   });
 
@@ -72,7 +74,10 @@ describe("buildMarketContextCockpitChips", () => {
     });
     expect(chips.map((c) => c.id)).toContain("market_foreign_5d");
     expect(chips.map((c) => c.id)).toContain("market_foreign_10d");
-    expect(chips.find((c) => c.id === "market_foreign_1d")?.hint).toBeUndefined();
+    // Có đủ số gộp thì hint chỉ còn nói phạm vi của con số.
+    for (const id of ["market_foreign_1d", "market_foreign_5d", "market_foreign_10d"]) {
+      expect(chips.find((c) => c.id === id)?.hint).toBe(FOREIGN_SCOPE_HINT);
+    }
   });
 
   it("returns empty when context unavailable", () => {

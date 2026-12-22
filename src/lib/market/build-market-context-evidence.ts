@@ -5,6 +5,12 @@ import {
   formatForeignFlowVnd,
 } from "@/lib/market/format-foreign-flow-vnd";
 
+/**
+ * Phạm vi của số khối ngoại: nguồn cộng cả giao dịch thoả thuận và lô lẻ, dù cột
+ * lưu tên `match_foreign_*`. Mọi chip khối ngoại mang câu này trong `hint`.
+ */
+export const FOREIGN_SCOPE_HINT = "Gồm cả giao dịch thoả thuận và lô lẻ, không chỉ khớp lệnh.";
+
 const FOREIGN_ROLLUP_HINT =
   "Số liệu gộp 5D/10D chỉ xuất hiện sau 5–10 phiên giao dịch tới.";
 
@@ -39,7 +45,7 @@ export function buildMarketContextCockpitChips(
       label: "Foreign 1D",
       display: foreign1d,
       provenance: "real",
-      hint: hasRollups ? undefined : FOREIGN_ROLLUP_HINT,
+      hint: hasRollups ? FOREIGN_SCOPE_HINT : `${FOREIGN_SCOPE_HINT} ${FOREIGN_ROLLUP_HINT}`,
     });
   }
 
@@ -63,6 +69,7 @@ export function buildMarketContextCockpitChips(
       label: "Foreign 5D",
       display: foreign5d,
       provenance: "real",
+      hint: FOREIGN_SCOPE_HINT,
     });
   }
 
@@ -73,6 +80,7 @@ export function buildMarketContextCockpitChips(
       label: "Foreign 10D",
       display: foreign10d,
       provenance: "real",
+      hint: FOREIGN_SCOPE_HINT,
     });
   }
 
