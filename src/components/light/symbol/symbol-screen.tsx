@@ -197,8 +197,8 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
           </g>
         );
       })}
-      {ma50Path ? <path d={ma50Path} stroke="var(--lt-ink-2)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
-      {ma20Path ? <path d={ma20Path} stroke="var(--lt-accent)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
+      {ma50Path ? <path d={ma50Path} stroke="var(--lt-chart-ma50)" strokeOpacity="0.7" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
+      {ma20Path ? <path d={ma20Path} stroke="var(--lt-chart-ma20)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
       {activeX != null ? (
         <g className="lt-sy-cross" aria-hidden="true">
           <line x1={activeX * W} y1="0" x2={activeX * W} y2={H} />
@@ -248,8 +248,8 @@ function CandleChart({ model, height }: { model: F7ViewModel; height: number }) 
 }
 
 const LEGEND_SWATCH: Record<LegendKey, CSSProperties | undefined> = {
-  ma20: { background: "var(--lt-accent)", height: 3 },
-  ma50: { background: "var(--lt-ink-2)", opacity: 0.7, height: 3 },
+  ma20: { background: "var(--lt-chart-ma20)", height: 3 },
+  ma50: { background: "var(--lt-chart-ma50)", opacity: 0.7, height: 3 },
   zone: { background: "var(--lt-up)", opacity: 0.35 },
   stopZone: { background: "var(--lt-down)", opacity: 0.35 },
   rLines: undefined,

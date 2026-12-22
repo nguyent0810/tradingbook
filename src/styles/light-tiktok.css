@@ -59,7 +59,7 @@
   width: 100%;
   max-height: 420px;
   border-radius: var(--lt-radius-sm);
-  background: #000;
+  background: var(--lt-media-bg);
 }
 .lt-tk-drop {
   display: flex;

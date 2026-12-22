@@ -38,6 +38,36 @@
   --lt-side-dim: #93a0b4;
   --lt-side-active: #22345a;
   --lt-side-w: 224px;
+  --lt-side-ink-strong: #fff;
+  --lt-side-line: rgba(255, 255, 255, 0.08);
+  --lt-side-hover: rgba(255, 255, 255, 0.06);
+  --lt-side-focus: #8fb0ff;
+  --lt-side-edge: transparent; /* viền phải thanh bên; chỉ hiện ở chế độ tối */
+
+  /* Màu phụ thuộc chế độ sáng/tối. Mọi màu của giao diện phải đi qua biến:
+     light-dark.css chỉ gán lại các biến này, không ghi đè quy tắc nào. */
+  --lt-hover: var(--lt-sunken); /* nền khi rê chuột */
+  --lt-on-accent: #fff; /* chữ trên nút chính */
+  --lt-accent-hover: #163ba6; /* nút chính khi rê chuột */
+  --lt-brand-mark: #2f6bff;
+  --lt-on-brand: #fff;
+  --lt-up-ink: #0b5e3a; /* chữ đậm trên nền -soft */
+  --lt-down-ink: #a32017;
+  --lt-up-line: #b7dfc8; /* viền chip / ô trên nền -soft */
+  --lt-warn-line: #ecd29a;
+  --lt-down-line: #f0c4bf;
+  --lt-down-hover: #93281f; /* nút nguy hiểm đặc khi rê chuột */
+  --lt-on-danger: #fff;
+  --lt-chev: #8c95a3;
+  --lt-scrim: rgba(26, 29, 33, 0.28);
+  --lt-shadow-pop: 0 8px 24px rgba(17, 24, 39, 0.12);
+  --lt-shadow-modal: 0 16px 48px rgba(17, 24, 39, 0.18);
+  --lt-drawer-edge: transparent; /* viền trái ngăn kéo; thay bóng ở chế độ tối */
+  --lt-media-bg: #000; /* nền khung video, giống nhau ở hai chế độ */
+  --lt-chart-ma20: var(--lt-accent);
+  --lt-chart-ma50: var(--lt-ink-2);
+  --lt-label-font: inherit; /* tiêu đề mục nhỏ */
+  --lt-label-weight: 600;
 
   /* Tone của view model → bảng màu sáng. */
   --tm-up: var(--lt-up);
@@ -117,11 +147,12 @@
   padding: 16px 12px;
   background: var(--lt-side-bg);
   color: var(--lt-side-ink);
+  border-right: 1px solid var(--lt-side-edge);
 }
 .lt-rail__note {
   margin: auto 0 0;
   padding: 10px 8px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--lt-side-line);
   font-size: 12px;
   line-height: 1.5;
   color: var(--lt-side-dim);
@@ -145,7 +176,7 @@
 }
 .lt-brand--side {
   padding: 4px 8px;
-  color: #fff !important;
+  color: var(--lt-side-ink-strong) !important;
 }
 .lt-brand--top {
   display: none;
@@ -154,7 +185,8 @@
   width: 26px;
   height: 26px;
   border-radius: 6px;
-  background: #2f6bff;
+  background: var(--lt-brand-mark);
+  color: var(--lt-on-brand);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -177,13 +209,13 @@
   font-weight: 500;
 }
 .lt-nav a:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: var(--lt-side-hover);
+  color: var(--lt-side-ink-strong);
   text-decoration: none;
 }
 .lt-nav a[aria-current="page"] {
   background: var(--lt-side-active);
-  color: #fff;
+  color: var(--lt-side-ink-strong);
 }
 .lt-nav__icon {
   flex: none;
@@ -199,10 +231,10 @@
   left: 8px;
   right: 8px;
   top: -6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--lt-side-line);
 }
 .lt-rail :focus-visible {
-  outline-color: #8fb0ff;
+  outline-color: var(--lt-side-focus);
 }
 
 .lt-top {
@@ -253,19 +285,19 @@
   background: currentColor;
 }
 .lt-lockchip--open {
-  border-color: #b7dfc8;
+  border-color: var(--lt-up-line);
   background: var(--lt-up-soft);
-  color: #0b5e3a !important;
+  color: var(--lt-up-ink) !important;
 }
 .lt-lockchip--halt {
-  border-color: #ecd29a;
+  border-color: var(--lt-warn-line);
   background: var(--lt-warn-soft);
   color: var(--lt-warn) !important;
 }
 .lt-lockchip--locked {
-  border-color: #f0c4bf;
+  border-color: var(--lt-down-line);
   background: var(--lt-down-soft);
-  color: #a32017 !important;
+  color: var(--lt-down-ink) !important;
 }
 /* Menu tài khoản (máy tính / máy tính bảng). */
 .lt-account {
@@ -296,7 +328,7 @@
   background: var(--lt-surface);
   border: 1px solid var(--lt-line);
   border-radius: var(--lt-radius);
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.12);
+  box-shadow: var(--lt-shadow-pop);
   z-index: 30;
 }
 .lt-account__email {
@@ -323,7 +355,7 @@
   cursor: pointer;
 }
 .lt-account__item:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
   text-decoration: none !important;
 }
 /* Nút kính lúp chỉ dùng ≤ 640px (thanh trên một hàng). */
@@ -547,16 +579,17 @@
   cursor: pointer;
 }
 .lt-btn:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
   text-decoration: none !important;
 }
 .lt-btn--primary {
   background: var(--lt-accent);
   border-color: var(--lt-accent);
-  color: #fff !important;
+  color: var(--lt-on-accent) !important;
 }
 .lt-btn--primary:hover {
-  background: var(--lt-accent-ink);
+  background: var(--lt-accent-hover);
+  border-color: var(--lt-accent-hover);
 }
 .lt-btn--ghost {
   border-color: transparent;
@@ -784,7 +817,7 @@
   cursor: pointer;
 }
 .lt-kpi--tap:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
 }
 .lt-kpi--tap:focus-visible {
   outline: 2px solid var(--lt-accent);
@@ -869,7 +902,7 @@
   padding: 10px 16px;
 }
 .lt-item > button:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
 }
 .lt-item__sym {
   font-weight: 700;
@@ -905,7 +938,7 @@
   grid-template-columns: 72px minmax(0, 1fr) 18px;
 }
 .lt-chev {
-  color: #8c95a3;
+  color: var(--lt-chev);
 }
 
 /* Thẻ rỗng thu gọn thành một dòng: tiêu đề · lý do · liên kết. */
@@ -966,6 +999,18 @@
   min-width: 180px;
   color: var(--lt-muted);
 }
+/* Màn 1101–1439px: cột nội dung chỉ rộng ~690px, bảng nhiều cột số tràn khỏi thẻ
+   và bị cắt mép phải. Thu đệm ngang và cho cột chữ co lại để bảng nằm gọn. */
+@media (min-width: 1101px) and (max-width: 1439px) {
+  .lt-wtable th,
+  .lt-wtable td {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+  .lt-wtable td.lt-wtable__wrap {
+    min-width: 110px;
+  }
+}
 /* Nút mở ngăn chi tiết nằm trong ô mã của một dòng bảng. */
 .lt-rowbtn {
   all: unset;
@@ -991,7 +1036,7 @@
   font-weight: 700;
 }
 .lt-wtable tbody tr:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
 }
 .lt-wtable .lt-wtable__num {
   text-align: right;
@@ -1065,7 +1110,7 @@ th[aria-sort="descending"] .lt-sort-btn {
 }
 .lt-banner--error {
   background: var(--lt-down-soft);
-  color: #7a231d;
+  color: var(--lt-down-ink);
 }
 .lt-banner strong {
   display: block;
@@ -1091,9 +1136,10 @@ th[aria-sort="descending"] .lt-sort-btn {
   background: var(--lt-surface);
   color: var(--lt-ink);
   box-shadow: var(--lt-shadow-drawer);
+  border-left: 1px solid var(--lt-drawer-edge);
 }
 .lt-drawer::backdrop {
-  background: rgba(26, 29, 33, 0.28);
+  background: var(--lt-scrim);
 }
 .lt-drawer__in {
   display: flex;
@@ -1133,12 +1179,13 @@ th[aria-sort="descending"] .lt-sort-btn {
   flex: none;
 }
 .lt-close:hover {
-  background: var(--lt-sunken);
+  background: var(--lt-hover);
 }
 .lt-section-title {
   margin: 0 0 8px;
+  font-family: var(--lt-label-font);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--lt-label-weight);
   letter-spacing: 0.04em;
   color: var(--lt-muted);
 }
@@ -1241,5 +1288,53 @@ th[aria-sort="descending"] .lt-sort-btn {
     max-height: 88vh;
     width: 100vw;
     border-radius: 12px 12px 0 0;
+  }
+}
+
+/* ── Nút chuyển sáng/tối ────────────────────────────────────────────────── */
+.lt-theme {
+  display: contents; /* chỉ để mang thuộc tính data-theme, không tạo hộp */
+}
+.lt-themebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--lt-line-strong);
+  border-radius: var(--lt-radius-sm);
+  background: var(--lt-surface);
+  color: var(--lt-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lt-themebtn:hover {
+  background: var(--lt-hover);
+}
+@media (max-width: 640px) {
+  .lt-themebtn {
+    min-height: 44px;
+    margin-right: 8px;
+  }
+  .lt-themebtn__k {
+    display: none;
+  }
+}
+
+/* Đổi màu êm 0,2s ở các phần tử bấm được. */
+.lt-btn,
+.lt-nav a,
+.lt-item > button,
+.lt-kpi--tap,
+.lt-themebtn {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-root * {
+    transition: none !important;
   }
 }

@@ -102,3 +102,7 @@ local.env
 
 # --- Cache bar thô của nghiên cứu xsection (sinh lại được, hàng chục MB, không đưa vào git) ---
 /docs/trading/replay/xsection/cache/
+
+# Ảnh chụp chế độ tối: để ngoài git (repo công khai, từng bị chặn vì tệp lớn).
+docs/design/dark-prototype/*.jpg
+docs/design/dark-prototype/*.png
