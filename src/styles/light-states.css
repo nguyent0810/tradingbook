@@ -23,7 +23,7 @@
   min-width: 0;
   height: 14px;
   border-radius: 6px;
-  background: #ecece7;
+  background: var(--lt-line);
 }
 
 .lt-sts-empties {

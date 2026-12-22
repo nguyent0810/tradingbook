@@ -40,7 +40,7 @@ export async function generateMetadata({
 
 function SymbolSkeleton() {
   const block = (h: number, w: string = "100%") => (
-    <div style={{ height: h, width: w, borderRadius: 16, background: "#ecece7" }} />
+    <div style={{ height: h, width: w, borderRadius: 8, background: "var(--lt-line)" }} />
   );
   return (
     <div className="lt-page" aria-busy="true" aria-label="Đang tải chi tiết mã">
