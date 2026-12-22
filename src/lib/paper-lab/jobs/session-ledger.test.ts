@@ -265,13 +265,25 @@ describe("pending sessions", () => {
     expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-21", "2026-12-22"]);
   });
 
-  it("do not go back to a STARTED session once the ledger has a later finished one", async () => {
+  it("begin at the oldest STARTED session on a new install, not at the newest bar", async () => {
+    // No log, no finished row. Monday 12-21 was claimed and its run died;
+    // Tuesday's bar has arrived since.
+    const db = fakeDb({ indexDays });
+    await claimSession(db.prisma, "2026-12-21", T0);
+
+    // "Only the newest session" picked 12-22 and left 12-21 STARTED for good.
+    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-21", "2026-12-22"]);
+  });
+
+  it("begin at a STARTED session even when a later one is finished", async () => {
     const db = fakeDb({ indexDays });
     await claimSession(db.prisma, "2026-12-18", T0);
     await claimSession(db.prisma, "2026-12-21", T0);
     await completeSession(db.prisma, "2026-12-21", {}, T0);
 
-    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-22"]);
+    // 12-21 is listed again; claiming it answers "done" and the runner moves on.
+    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-18", "2026-12-21", "2026-12-22"]);
+    expect(await claimSession(db.prisma, "2026-12-21", T0)).not.toBe("claimed");
   });
 
   it("are only the newest session on an install with no history", async () => {
