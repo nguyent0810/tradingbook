@@ -1,0 +1,168 @@
+/**
+ * Which sessions the Paper Lab daily job works on, in what order, and when it
+ * must leave one alone. The database and the clock are parameters; the wiring
+ * to Prisma is in session-ledger.ts.
+ *
+ * THE RULE everything else rests on: sessions are processed strictly oldest
+ * first, and a session is never processed once a later one has been. While that
+ * holds, the "current" state of the simulation (open positions, cash,
+ * snapshots, rankings, metrics) is the state at the end of the previous
+ * session, so the many queries that read "now" stay correct for the session
+ * being processed. Processing an older session afterwards would mark positions
+ * that did not exist yet and overwrite a later day's figures.
+ *
+ * What follows from it:
+ * - Pending sessions are the ones after the last finished (COMPLETED or
+ *   SKIPPED) session. Gaps before it are gone for good.
+ * - A session that cannot be processed cleanly is SKIPPED with a reason and
+ *   never retried. It is not processed in part.
+ * - A failure stops the run. Later sessions wait until the failed one is
+ *   resumed and finished.
+ */
+
+/** Sessions behind the newest one that are still caught up. Older ones are skipped. */
+export const CATCH_UP_WINDOW_SESSIONS = 5;
+
+/**
+ * A STARTED session this old was abandoned by a run that died. The cron
+ * function is cut off at 300 s, so 15 minutes cannot be a live run.
+ */
+export const STARTED_STALE_MS = 15 * 60 * 1000;
+
+/** No new session is started once the run has used this much of its 300 s. */
+export const SESSION_TIME_BUDGET_MS = 150_000;
+
+export type ClaimResult =
+  /** Newly claimed by this run. */
+  | "claimed"
+  /** Was left STARTED by a run that died; this run continues it. */
+  | "resumed"
+  /** Already COMPLETED or SKIPPED. */
+  | "done"
+  /** STARTED recently: another run is working on it right now. */
+  | "busy";
+
+export type SkipReason =
+  | "beyond_catch_up_window"
+  | "equity_bars_missing"
+  | "state_already_past_session";
+
+export type SessionOutcome<S> =
+  | { session: string; outcome: "completed"; resumed: boolean; summary: S }
+  | { session: string; outcome: "skipped"; reason: SkipReason; detail: string }
+  | { session: string; outcome: "deferred"; reason: "equity_bars_incomplete" | "time_budget" | "earlier_session_unfinished"; detail: string }
+  | { session: string; outcome: "busy"; detail: string }
+  | { session: string; outcome: "failed"; error: string };
+
+export type SessionDeps<S> = {
+  /** Milliseconds; only differences are used. */
+  clock: () => number;
+  /** Sessions with a VNINDEX bar after the last finished session, oldest first. */
+  pendingSessions: () => Promise<string[]>;
+  /** Whether the session's equity bars are in (same tolerance as the import gate). */
+  coverage: (session: string) => Promise<{ ok: boolean; detail: string }>;
+  /** A description of anything already recorded for a later day, or null. */
+  stateAhead: (session: string) => Promise<string | null>;
+  claim: (session: string) => Promise<ClaimResult>;
+  process: (session: string, ctx: { resumed: boolean }) => Promise<S>;
+  complete: (session: string, summary: S) => Promise<void>;
+  skip: (session: string, reason: SkipReason, detail: string) => Promise<void>;
+  timeBudgetMs?: number;
+  catchUpWindow?: number;
+};
+
+/** True for the pending sessions that are too far behind the newest to catch up. */
+export function beyondCatchUpWindow(
+  pendingAsc: readonly string[],
+  index: number,
+  window = CATCH_UP_WINDOW_SESSIONS
+): boolean {
+  return pendingAsc.length - index > window;
+}
+
+/** How a claim on an existing ledger row resolves. Pure; see ClaimResult. */
+export function resolveExistingClaim(
+  row: { status: "STARTED" | "COMPLETED" | "SKIPPED"; startedAt: Date },
+  now: Date,
+  staleMs = STARTED_STALE_MS
+): "done" | "busy" | "take_over" {
+  if (row.status !== "STARTED") return "done";
+  return now.getTime() - row.startedAt.getTime() >= staleMs ? "take_over" : "busy";
+}
+
+export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<SessionOutcome<S>[]> {
+  const started = deps.clock();
+  const budget = deps.timeBudgetMs ?? SESSION_TIME_BUDGET_MS;
+  const pending = await deps.pendingSessions();
+  const out: SessionOutcome<S>[] = [];
+
+  const deferRest = (
+    from: number,
+    reason: "time_budget" | "earlier_session_unfinished",
+    detail: string
+  ) => {
+    for (let j = from; j < pending.length; j += 1) {
+      out.push({ session: pending[j]!, outcome: "deferred", reason, detail });
+    }
+  };
+
+  for (let i = 0; i < pending.length; i += 1) {
+    const session = pending[i]!;
+    const isNewest = i === pending.length - 1;
+
+    if (beyondCatchUpWindow(pending, i, deps.catchUpWindow)) {
+      const detail = `${pending.length - 1 - i} session(s) behind ${pending[pending.length - 1]}`;
+      await deps.skip(session, "beyond_catch_up_window", detail);
+      out.push({ session, outcome: "skipped", reason: "beyond_catch_up_window", detail });
+      continue;
+    }
+
+    if (deps.clock() - started > budget) {
+      deferRest(i, "time_budget", `the run had used its ${Math.round(budget / 1000)} s before this session`);
+      break;
+    }
+
+    const coverage = await deps.coverage(session);
+    if (!coverage.ok) {
+      if (isNewest) {
+        // The import may simply not be finished. Nothing is written: the next
+        // run looks again.
+        out.push({ session, outcome: "deferred", reason: "equity_bars_incomplete", detail: coverage.detail });
+        break;
+      }
+      // A later session already has its bars, so this one will not fill in.
+      await deps.skip(session, "equity_bars_missing", coverage.detail);
+      out.push({ session, outcome: "skipped", reason: "equity_bars_missing", detail: coverage.detail });
+      continue;
+    }
+
+    const ahead = await deps.stateAhead(session);
+    if (ahead) {
+      await deps.skip(session, "state_already_past_session", ahead);
+      out.push({ session, outcome: "skipped", reason: "state_already_past_session", detail: ahead });
+      continue;
+    }
+
+    const claim = await deps.claim(session);
+    if (claim === "done") continue;
+    if (claim === "busy") {
+      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      break;
+    }
+
+    const resumed = claim === "resumed";
+    try {
+      const summary = await deps.process(session, { resumed });
+      await deps.complete(session, summary);
+      out.push({ session, outcome: "completed", resumed, summary });
+    } catch (error) {
+      // The row stays STARTED: a later run resumes this session before any
+      // other. Later sessions must not run ahead of it.
+      out.push({ session, outcome: "failed", error: error instanceof Error ? error.message : String(error) });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} failed and has to be resumed first`);
+      break;
+    }
+  }
+  return out;
+}

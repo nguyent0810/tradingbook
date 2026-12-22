@@ -122,6 +122,99 @@ To enable LLM later: set `PAPER_LAB_LLM_ENABLED=true` + provider key, redeploy, 
 | Reset | Blocked in production unless `PAPER_LAB_ALLOW_RESET=true` or confirm header |
 | Stale data | Warns if VNINDEX >3d old; fails on Vercel if >7d old |
 | Empty agents | Jobs fail fast with clear error if not seeded |
+| Sessions | One row per session in `paper_lab_session_runs`; see below |
+| Buys / exits | Cash, order, position and trade of one fill are written in one transaction |
+| Position check | A position is checked against a session's bar once (`paper_positions.last_marked_session`) |
+
+---
+
+## Sessions the daily job processes
+
+`/api/cron/paper-lab-daily` does not process "the latest session". It processes
+**every session with a VNINDEX bar that it has not finished, oldest first**, and
+records each one in `paper_lab_session_runs`:
+
+| Status | Meaning |
+|--------|---------|
+| `STARTED` | Claimed by a run. Still running, or the run died part-way |
+| `COMPLETED` | Processed to the end. Never processed again |
+| `SKIPPED` | Deliberately not processed; `reason` says why. Never retried |
+
+So a day on which the cron did not run (or ran before the import had finished)
+is caught up by the next run, in order, and running the job twice, or twice at
+once, does nothing the second time.
+
+**The rule behind it.** A session is never processed after a later one has
+been. Positions, cash, snapshots, rankings and metrics hold only the current
+state, so the job is correct for a session only while that state is the state at
+the end of the previous session. Everything below follows from this.
+
+**When a session is skipped** (a `warn` row "Paper lab session … skipped" is
+written to the system log):
+
+| Reason | When |
+|--------|------|
+| `beyond_catch_up_window` | More than 5 pending sessions: all but the newest 5 are skipped |
+| `equity_bars_missing` | The session's equity bars are short (more than 3 + 5% of the universe missing) and a later session already has a VNINDEX bar |
+| `state_already_past_session` | An order, an opened or closed position, or a position check is already dated after the session |
+
+**When a session waits** (nothing is written; the next run looks again):
+
+- The **newest** session's equity bars are not in yet. The import may still be
+  running. If the bars never arrive the session is skipped once a later session
+  appears.
+- The run had already used 150 s of its 300 s.
+- An earlier session is being processed by another run, or failed.
+
+**When a session fails**, its row stays `STARTED`, the route answers 500 and an
+`error` row is logged. The next run 15 minutes or more later resumes that
+session before any other (`attempts` counts the tries). Resuming is safe: the
+agents' decisions, the orders, the position checks and the snapshots are each
+written once per session. A session that fails every time blocks the ones after
+it until it is fixed or, after 5 newer sessions, skipped.
+
+**A session with nothing to evaluate is still `COMPLETED`**: NAV snapshots,
+metrics and rankings are written. Its log row reads "Paper lab daily job
+completed with nothing to evaluate (…)", and `summary_json`, the log context and
+the route's answer carry `empty: true` and `emptyReason`:
+
+| `emptyReason` | Meaning |
+|---------------|---------|
+| `scan_has_no_candidates_and_no_open_positions` | The scan found no setup and no agent holds anything |
+| `no_scan_run_on_or_before_session` | No completed scan exists up to the session, and nothing is held |
+| `no_bundles_built` | There were symbols, but none had the bars a bundle needs |
+
+**Which scan a session uses.** The completed scan of that session; if there is
+none, the most recent completed scan *before* it (`universeBorrowed: true`,
+`universeScanSession` names it). Never a later scan. Held symbols always come
+first and each gets a bundle; the best 15 candidates get bundles on top.
+
+### Known limits
+
+- **A skipped session is gone.** Its stops and targets were not checked on that
+  day's bar, no decision was made and no NAV snapshot exists for it. A stop that
+  would have been hit that day is checked against the next processed session's
+  bar instead. Skipped sessions are listed by
+  `SELECT * FROM paper_lab_session_runs WHERE status = 'SKIPPED'`.
+- **Gaps from before the ledger are not filled.** On its first run the job
+  starts after the newest session in the old `paper-lab-daily` log. Sessions
+  the old job missed (it handled only the latest session of each run) stay
+  missing.
+- **A held symbol with no bar on the session is not checked** that session. It
+  is named in `heldWithoutBar` of the session's summary.
+- **Data more than 7 days old still stops the job on Vercel** before any
+  session is looked at (the "Stale data" guard above).
+- **The manual "mark to market" action** (`/api/paper-lab/mark-to-market`)
+  checks positions against the latest session's bar. If the daily job has not
+  yet processed an *earlier* session, that earlier session will then be skipped
+  as `state_already_past_session`.
+- **The lab analytics job is unchanged**: it handles only the latest session of
+  each run. A session the paper job catches up a day late gets its paper
+  decisions and snapshots, but no arena battles, calibration or evolution rows
+  of its own.
+- **Tradability for a caught-up session** is computed from
+  bars up to that session. Corporate-action adjustments made to old bars after
+  the session are, as everywhere in the app, already in the bars.
 
 ---
 
