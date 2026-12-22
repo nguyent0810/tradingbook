@@ -205,9 +205,10 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
 - **Data more than 7 days old still stops the job on Vercel** before any
   session is looked at (the "Stale data" guard above).
 - **The manual "mark to market" action** (`/api/paper-lab/mark-to-market`)
-  checks positions against the latest session's bar. If the daily job has not
-  yet processed an *earlier* session, that earlier session will then be skipped
-  as `state_already_past_session`.
+  checks positions against the latest session's bar, outside the ledger. It
+  answers **409** (`code: "paper_lab_sessions_pending"`) and does nothing while
+  the daily job still has an earlier session to process, or has started the
+  latest session and not finished it. Run the daily job first.
 - **The lab analytics job is unchanged**: it handles only the latest session of
   each run. A session the paper job catches up a day late gets its paper
   decisions and snapshots, but no arena battles, calibration or evolution rows

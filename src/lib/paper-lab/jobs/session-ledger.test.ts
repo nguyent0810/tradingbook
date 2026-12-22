@@ -4,6 +4,7 @@ import {
   claimSession,
   completeSession,
   listPendingSessions,
+  manualMarkBlocker,
   resolveFrontier,
   simulationStateAhead,
   skipSession,
@@ -270,6 +271,41 @@ describe("pending sessions", () => {
     const db = fakeDb({ indexDays });
     expect(await resolveFrontier(db.prisma)).toBeNull();
     expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-22"]);
+  });
+});
+
+describe("manualMarkBlocker", () => {
+  const indexDays = ["2026-12-18", "2026-12-21", "2026-12-22"];
+
+  it("refuses the newest session while an earlier one is unprocessed", async () => {
+    const db = fakeDb({ indexDays });
+    await claimSession(db.prisma, "2026-12-18", T0);
+    await completeSession(db.prisma, "2026-12-18", {}, T0);
+
+    const blocked = await manualMarkBlocker(db.prisma, "2026-12-22");
+
+    expect(blocked).toContain("has not processed 2026-12-21 yet");
+  });
+
+  it("refuses a session the daily job has started and not finished", async () => {
+    const db = fakeDb({ indexDays });
+    await claimSession(db.prisma, "2026-12-21", T0);
+    await completeSession(db.prisma, "2026-12-21", {}, T0);
+    await claimSession(db.prisma, "2026-12-22", T0);
+
+    expect(await manualMarkBlocker(db.prisma, "2026-12-22")).toContain("has started 2026-12-22");
+  });
+
+  it("allows the newest session when nothing earlier is pending", async () => {
+    const db = fakeDb({ indexDays });
+    await claimSession(db.prisma, "2026-12-21", T0);
+    await completeSession(db.prisma, "2026-12-21", {}, T0);
+
+    // 12-22 itself not yet processed by the job: marking it is in order.
+    expect(await manualMarkBlocker(db.prisma, "2026-12-22")).toBeNull();
+    await claimSession(db.prisma, "2026-12-22", T0);
+    await completeSession(db.prisma, "2026-12-22", {}, T0);
+    expect(await manualMarkBlocker(db.prisma, "2026-12-22")).toBeNull();
   });
 });
 

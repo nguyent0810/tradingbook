@@ -115,6 +115,38 @@ export async function listPendingSessions(prisma: PrismaClient): Promise<string[
 }
 
 /**
+ * Why positions may not be marked by hand for `session` right now, or null when
+ * they may.
+ *
+ * The manual mark-to-market action works outside the ledger. Marking a session
+ * while an earlier one is still unprocessed would put position checks and NAV
+ * snapshots out of order, and the earlier session would then be skipped as
+ * "state already past". Marking a session the daily job has started and not
+ * finished would run alongside it.
+ */
+export async function manualMarkBlocker(
+  prisma: PrismaClient,
+  session: string
+): Promise<string | null> {
+  const pending = await listPendingSessions(prisma);
+  const earlier = pending.filter((s) => s < session);
+  if (earlier.length > 0) {
+    return (
+      `The daily job has not processed ${earlier.join(", ")} yet. ` +
+      `Marking ${session} now would put those sessions out of order; run the daily job first.`
+    );
+  }
+  const row = await prisma.paperLabSessionRun.findUnique({
+    where: { sessionDate: parseSessionDateUtc(session) },
+    select: { status: true },
+  });
+  if (row?.status === "STARTED") {
+    return `The daily job has started ${session} and not finished it. Let it finish (or resume) first.`;
+  }
+  return null;
+}
+
+/**
  * Claims the session by inserting its row. The primary key decides between two
  * runs that arrive together: exactly one insert succeeds.
  */
