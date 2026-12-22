@@ -31,7 +31,23 @@ export type F4OpenRow = {
   direction: string;
   quantity: number;
   entryPrice: number;
+  /** Giá đóng cửa của nến gần nhất, theo NGHÌN ₫/cp (đơn vị của nến). */
   markPrice: number | null;
+  /**
+   * Cùng giá đó nhưng theo ĐƠN VỊ CỦA CHÍNH LỆNH NÀY (đồng nếu lệnh nhập theo
+   * đồng, tức giá vào ≥ 1.000; nghìn ₫ nếu không) — so được trực tiếp với
+   * `entryPrice`/`stopLoss`/`takeProfit`. Form đóng vị thế PHẢI dùng giá trị
+   * này làm giá thoát mặc định: `closeTrade` trừ giá thoát với giá vào thô, nên
+   * điền `markPrice` (nghìn ₫) cho một lệnh nhập theo đồng sẽ ghi vào sổ một
+   * khoản lỗ sai cỡ 1.000 lần.
+   */
+  markPriceInTradeUnit: number | null;
+  /**
+   * Khoảng cách từ giá hiện tại tới cắt lỗ (%), theo chiều lệnh; dương = còn
+   * đệm. Đã quy cắt lỗ về cùng đơn vị với giá nến. `null` khi thiếu giá hoặc
+   * thiếu cắt lỗ.
+   */
+  stopDistancePct: number | null;
   stopLoss: number | null;
   takeProfit: number | null;
   unrealizedVnd: number | null;
@@ -204,6 +220,21 @@ function buildEquityCurve(closed: TradeRecord[], startingEquityVnd: number | nul
     curve.push(running);
   }
   return curve;
+}
+
+/** Giá nến (nghìn ₫) đổi sang đơn vị mà lệnh này được nhập. */
+function markInTradeUnit(trade: Pick<TradeRecord, "entryPrice">, mark: number | null): number | null {
+  if (mark == null) return null;
+  if (tradePriceToKvndFactor(trade.entryPrice) === 1) return mark;
+  // Làm tròn tới xu để 21,35 × 1.000 không thành 21350,000000000004 trong ô nhập.
+  return Math.round(mark * K_VND * 100) / 100;
+}
+
+function stopDistancePct(trade: TradeRecord, mark: number | null): number | null {
+  const { stop } = tradePricesKvnd(trade);
+  if (mark == null || stop == null || mark <= 0) return null;
+  const gap = trade.direction === "LONG" ? mark - stop : stop - mark;
+  return (gap / mark) * 100;
 }
 
 function unrealized(trade: TradeRecord, mark: number | null) {
@@ -398,6 +429,8 @@ export function buildF4ViewModel(input: F4ViewModelInput): F4ViewModel {
       quantity: trade.quantity,
       entryPrice: trade.entryPrice,
       markPrice: mark,
+      markPriceInTradeUnit: markInTradeUnit(trade, mark),
+      stopDistancePct: stopDistancePct(trade, mark),
       stopLoss: finite(trade.stopLoss),
       takeProfit: finite(trade.takeProfit),
       unrealizedVnd: u.vnd,

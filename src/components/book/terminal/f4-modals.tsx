@@ -335,7 +335,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
               GIÁ THOÁT
             </label>
             <div className="tm-field__note" id="position-exit-price-note">
-              Giá khớp thật khi đóng. Giá gần nhất đang là {fmtNum(row.markPrice, 2)}.
+              Giá khớp thật khi đóng. Giá gần nhất đang là {fmtNum(row.markPriceInTradeUnit, 2)}.
             </div>
           </div>
           <input
@@ -344,7 +344,8 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
             name="exitPrice"
             aria-describedby="position-exit-price-note"
             inputMode="decimal"
-            defaultValue={row.markPrice ?? ""}
+            // Cùng đơn vị với giá vào của chính lệnh này — xem F4OpenRow.markPriceInTradeUnit.
+            defaultValue={row.markPriceInTradeUnit ?? ""}
           />
         </div>
         <div className="tm-field">

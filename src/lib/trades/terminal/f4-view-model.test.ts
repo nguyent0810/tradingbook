@@ -353,3 +353,43 @@ describe("lệnh nhập theo ĐỒNG (giá vào ≥ 1.000) lẫn trong sổ ngh�
     expect(openRiskVnd([openTrade(), openVnd])).toBeCloseTo(12_040_000 + 1_000_000, 0);
   });
 });
+
+describe("giá thị trường theo đơn vị của lệnh (giá thoát mặc định của form đóng vị thế)", () => {
+  const bar = (close: number) => new Map([["E2E", { close, date: new Date("2026-08-25T00:00:00.000Z") }]]);
+
+  it("lệnh nhập theo đồng: giá nến 21,35 nghìn ₫ trả về 21.350 ₫, so được với giá vào 20.000", () => {
+    const trade = openTrade({ symbol: "E2E", entryPrice: 20_000, stopLoss: 19_000, quantity: 1_000 });
+    const row = buildF4ViewModel(input({ openTrades: [trade], latestCloseBySymbol: bar(21.35) })).openRows[0];
+    expect(row.markPrice).toBe(21.35);
+    expect(row.markPriceInTradeUnit).toBe(21_350);
+    // closeTrade tính (giá thoát − giá vào) × khối lượng trên số thô:
+    // với 21.350 là +1.350.000; với 21,35 sẽ là −19.978.650 — lệch dấu và ~1.000 lần.
+    expect((row.markPriceInTradeUnit as number) - trade.entryPrice).toBe(1_350);
+  });
+
+  it("lệnh nghìn ₫: giữ nguyên giá nến", () => {
+    const row = buildF4ViewModel(input()).openRows[0];
+    expect(row.markPriceInTradeUnit).toBe(row.markPrice);
+    expect(row.markPriceInTradeUnit).toBe(27.85);
+  });
+
+  it("thiếu giá nến thì là gap, không phải 0", () => {
+    const row = buildF4ViewModel(input({ latestCloseBySymbol: new Map() })).openRows[0];
+    expect(row.markPriceInTradeUnit).toBeNull();
+    expect(row.stopDistancePct).toBeNull();
+  });
+
+  it("khoảng cách tới cắt lỗ tính trên cùng đơn vị, cho cả hai loại lệnh", () => {
+    // Nghìn ₫: (27,85 − 25,80) / 27,85 = 7,36%.
+    expect(buildF4ViewModel(input()).openRows[0].stopDistancePct).toBeCloseTo(7.3609, 3);
+    // Đồng: giá nến 21,0; cắt lỗ 19.000 ₫ = 19,0 → (21 − 19) / 21 = 9,52%, không phải −90.376%.
+    const trade = openTrade({ symbol: "E2E", entryPrice: 20_000, stopLoss: 19_000 });
+    const row = buildF4ViewModel(input({ openTrades: [trade], latestCloseBySymbol: bar(21) })).openRows[0];
+    expect(row.stopDistancePct).toBeCloseTo(9.5238, 3);
+  });
+
+  it("không có cắt lỗ thì không có khoảng cách", () => {
+    const row = buildF4ViewModel(input({ openTrades: [openTrade({ stopLoss: null })] })).openRows[0];
+    expect(row.stopDistancePct).toBeNull();
+  });
+});
