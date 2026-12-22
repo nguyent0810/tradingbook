@@ -17,6 +17,8 @@ import {
 } from "@/lib/commentary/commentary-view";
 import { Drawer, KeyValues } from "../drawer";
 import { WatchTable } from "./watch-table";
+import type { BreadthContext } from "@/lib/market/breadth-context";
+import { MarketBreadthCard } from "@/components/light/today/market-breadth-card";
 
 export type TodayScreenProps = {
   model: F1ViewModel;
@@ -26,6 +28,8 @@ export type TodayScreenProps = {
   loadError: string | null;
   /** Nhận định phiên mới nhất (#31) — `null`/thiếu thì hiện "Chưa có nhận định". */
   commentary?: SessionCommentaryView | null;
+  /** Bối cảnh đa trục (độ rộng, chế độ, mã nằm sàn); thiếu thì không dựng thẻ. */
+  breadth?: BreadthContext | null;
 };
 
 type Open =
@@ -74,7 +78,7 @@ function headline(model: F1ViewModel): string {
  * hoặc vào một dòng để mở ngăn chi tiết. Cùng view model với F1 — chỉ đổi lớp
  * trình bày, không đổi số liệu hay phán quyết.
  */
-export function TodayScreen({ model, stale, loadError, commentary = null }: TodayScreenProps) {
+export function TodayScreen({ model, stale, loadError, commentary = null, breadth }: TodayScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const { verdict, index } = model;
@@ -174,6 +178,8 @@ export function TodayScreen({ model, stale, loadError, commentary = null }: Toda
           </button>
         </section>
       </div>
+
+      {breadth !== undefined ? <MarketBreadthCard breadth={breadth} /> : null}
 
       <SessionCommentaryCard commentary={commentary} />
 

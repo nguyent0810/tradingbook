@@ -18,6 +18,7 @@ import { SetupLifecycleStatus } from "@/generated/prisma/client";
 import type { SetupHealthLevelValue } from "@/lib/setup-health/types";
 import { fetchMarketSessionSnapshot } from "@/lib/market/market-session-snapshot";
 import { fetchVnindexHistoryCached } from "@/lib/market/fetch-vnindex-history";
+import { loadBreadthContextCached } from "@/lib/market/load-breadth-context";
 import { analyzeMarketDataAlignment } from "@/lib/market/market-data-alignment";
 import { buildMarketFreshnessDto } from "@/lib/market/market-freshness-dto";
 import { fetchMarketContextUi } from "@/lib/market/fetch-market-context-ui";
@@ -288,6 +289,7 @@ export default async function DashboardPage() {
     activeWatchItemsResult,
     vnindexHistoryResult,
     commentaryResult,
+    breadthResult,
   ] = await Promise.all([
       Promise.all([
         timed("f1 regime", () => getMarketRegimeFromDb("VNINDEX")),
@@ -298,6 +300,8 @@ export default async function DashboardPage() {
       timed("f1 vnindex-history", () => fetchVnindexHistoryCached(30)),
       // Chỉ ĐỌC bản ghi nhận định đã lưu; trang không bao giờ gọi provider (#31).
       timed("f1 session-commentary", () => loadLatestSessionCommentary(prisma)),
+      // Bối cảnh đa trục: chỉ mô tả, không tham gia phán quyết hay định cỡ.
+      timed("f1 breadth-context", () => loadBreadthContextCached()),
     ]);
 
   const latestScan = latestScanResult.data;
@@ -391,6 +395,7 @@ export default async function DashboardPage() {
       marketSnapshot.error,
       vnindexHistoryResult.error,
       commentaryResult.error,
+      breadthResult.error,
       marketContextResult.error,
       rsDiagnostics.error,
       rsNearMiss.error,
@@ -497,6 +502,7 @@ export default async function DashboardPage() {
       stale={stale}
       loadError={dbLoadError}
       commentary={commentaryResult.data}
+      breadth={breadthResult.data}
     />
   );
 }
