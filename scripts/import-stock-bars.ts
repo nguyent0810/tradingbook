@@ -10,6 +10,7 @@ import "./load-env";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { prisma } from "../src/lib/prisma";
+import { unsettledBarReason } from "../src/lib/market/unsettled-bar-guard";
 
 const DEFAULT_JSON = join(process.cwd(), "data", "stock-bars.json");
 /** Label for bars whose JSON carries no `source` (files written by the old vnstock fetchers). */
@@ -125,6 +126,8 @@ async function main(): Promise<void> {
   let symbolsImported = 0;
   let symbolsFailed = 0;
   let totalBarsUpserted = 0;
+  let barsUnsettled = 0;
+  const now = new Date();
   const allDates: Date[] = [];
 
   for (const entry of parsed) {
@@ -159,6 +162,10 @@ async function main(): Promise<void> {
       const bar = v.bar;
       const date = dateKeyFromTimeMs(bar.time);
       const dk = dateDedupeKey(date);
+      if (unsettledBarReason(dk, now)) {
+        barsUnsettled++;
+        continue;
+      }
       if (seenDates.has(dk)) {
         console.error(`Skip ${symbolKey}: [${i}] duplicate date ${dk} in JSON`);
         continue;
@@ -227,6 +234,7 @@ async function main(): Promise<void> {
   console.error(`Symbols imported (≥1 bar saved): ${symbolsImported}`);
   console.error(`Symbols failed / empty:       ${symbolsFailed}`);
   console.error(`Total bars upserted:            ${totalBarsUpserted}`);
+  console.error(`Bars not stored (unsettled):    ${barsUnsettled} (session still in progress, or a future date)`);
   if (minD && maxD) {
     console.error(
       `Date range:                   ${minD.toISOString().slice(0, 10)} .. ${maxD.toISOString().slice(0, 10)} (UTC)`

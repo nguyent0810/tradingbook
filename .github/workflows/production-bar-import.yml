@@ -15,9 +15,10 @@ on:
     # December 2026 it started runs 6–21 h late, some in the middle of the next
     # session, and the Prospective recorder that follows this workflow must
     # finish before the next 09:00 ICT open or the session is lost.
-    # This fallback fires two hours after the dispatch and cancels itself in its
-    # first step when a run already succeeded in the last 22 h, so a late
-    # fallback neither re-imports mid-session nor re-triggers the recorder.
+    # Every run (this fallback, the Vercel dispatch, a manual one) first asks the
+    # DATABASE whether the settled session is already imported and cancels itself
+    # if so ("Decide whether this run is redundant"). So a late or repeated run
+    # neither re-imports nor ends "success" a second time for the same session.
     # Odd minute: GitHub queues pile up on the hour.
     - cron: "17 11 * * 1-5"
   workflow_dispatch:
@@ -27,7 +28,7 @@ on:
         type: boolean
         default: true
       skip_equity:
-        description: "VNINDEX import only (skip equity fetch/import)"
+        description: "VNINDEX import only (skip equity fetch/import; the daily scan is not triggered)"
         type: boolean
         default: false
       stale_only_fetch:
@@ -41,6 +42,10 @@ on:
           - "1"
           - "2"
         default: "1"
+      force:
+        description: "Run even if the settled session is already imported (a second success re-triggers the Prospective recorder for that session)"
+        type: boolean
+        default: false
 
 concurrency:
   group: production-bar-import
@@ -64,40 +69,12 @@ jobs:
       FETCH_SHARD_COUNT: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.fetch_shard_count || '1' }}
       FETCH_SHARD_MANIFEST_PATH: fetch-shard-manifest.json
       FETCH_SHARD_FAIL_THRESHOLD_PCT: "5"
-    # actions: write lets the fallback schedule cancel its own run (first step).
+    # actions: write lets a run cancel itself (redundant run, or no session at the source).
     permissions:
       contents: read
       actions: write
 
     steps:
-      # Scheduled (fallback) runs only. A cancelled run has conclusion
-      # "cancelled", so the Prospective recorder (which needs "success") is not
-      # triggered a second time. A failed lookup is not a reason to skip the
-      # import: the fallback then runs as before.
-      - name: Cancel the fallback when a recent run already succeeded
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          LAST="$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow production-bar-import.yml --status success --limit 1 \
-            --json updatedAt --jq '.[0].updatedAt // empty' || true)"
-          if [ -z "$LAST" ]; then
-            echo "No earlier successful run found (or lookup failed): running the fallback import."
-            exit 0
-          fi
-          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$LAST" +%s) ) / 3600 ))
-          echo "Last successful run finished at $LAST (${AGE_H} h ago)."
-          if [ "$AGE_H" -lt 22 ]; then
-            echo "::notice::Fallback schedule cancelled: a run succeeded ${AGE_H} h ago."
-            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-            # Wait for the cancellation to reach this job; never fall through to the import.
-            sleep 120
-            echo "Cancellation did not take effect within 2 minutes." >&2
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -142,6 +119,47 @@ jobs:
 
       - name: Assert production database target
         run: npx tsx scripts/assert-production-database.ts
+
+      # Data-based gate (src/lib/market/session-import-state.ts, tested). S is the
+      # latest trading day whose 15:30 ICT has passed. The run is redundant only
+      # when VNINDEX holds S AND the universe's bars for S are within the fetch
+      # tolerance AND — if this run would trigger the daily scan — a COMPLETED
+      # scan exists for S. Bars without a scan mean an earlier run died after the
+      # import: this one runs again (idempotent) so the session gets scanned and
+      # a run ends "success" for the Prospective recorder. Read-only; if the check cannot read the database it answers
+      # "not redundant", so a broken check never suppresses an import.
+      # A cancelled run has conclusion "cancelled": the Prospective recorder
+      # (which needs "success") is not triggered again for a session already in.
+      - name: Decide whether this run is redundant
+        id: gate
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force == 'true' && '1' || '0' }}
+        run: |
+          set -uo pipefail
+          ARGS=(--mode=gate)
+          if [ "$FORCE" = "1" ]; then ARGS+=(--force); fi
+          # Same condition as the "Trigger production daily scan" step.
+          if [ "${TRIGGER_SCAN}" = "1" ] && [ "${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-scan); fi
+          OUT="$(npx tsx scripts/check-session-import-state.ts "${ARGS[@]}" || true)"
+          echo "$OUT"
+          if echo "$OUT" | grep -qx 'redundant=true'; then
+            echo "redundant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "redundant=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cancel the redundant run
+        if: steps.gate.outputs.redundant == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "::notice::Run cancelled: the settled session is already imported. Use the force input to run anyway."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          # Wait for the cancellation to reach this job; never fall through to the import.
+          sleep 120
+          echo "Cancellation did not take effect within 2 minutes." >&2
+          exit 1
 
       - name: Pre-import health snapshot
         run: npx tsx scripts/verify-bar-import-health.ts --json | tee pre-import-health.json
@@ -218,6 +236,34 @@ jobs:
           SMOKE_DATABASE: production
         run: bash scripts/run-production-equity-fetch.sh "${{ steps.session.outputs.end_date }}"
 
+      # A run that did not bring the settled session in must not end "success":
+      # downstream (scan trigger, Prospective recorder, the stale-data banner)
+      # reads success as "session imported". Three endings:
+      #   ok                    -> continue
+      #   no_session_at_source  -> the index fetch worked and the feed has no bar
+      #                            for S (exchange holiday, or not published yet):
+      #                            cancel this run. The 11:17 UTC fallback retries.
+      #   fail                  -> red.
+      - name: Assert the settled session was imported
+        id: assert_session
+        run: |
+          set -euo pipefail
+          ARGS=(--mode=assert "--vnindex-json=$VNINDEX_JSON")
+          if [ "${SKIP_EQUITY}" = "1" ]; then ARGS+=(--skip-equity); fi
+          npx tsx scripts/check-session-import-state.ts "${ARGS[@]}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Cancel when the source has no session to import
+        if: steps.assert_session.outputs.outcome == 'no_session_at_source'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "::notice::No bar for session ${{ steps.assert_session.outputs.session }} at the source (holiday, or not published yet). Run cancelled; nothing downstream is triggered."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          sleep 120
+          echo "Cancellation did not take effect within 2 minutes." >&2
+          exit 1
+
       - name: Post-import health snapshot
         run: npx tsx scripts/verify-bar-import-health.ts --json | tee post-import-health.json
 
@@ -254,6 +300,13 @@ jobs:
           npx tsx scripts/build-market-context.ts \
             --session-date "${{ steps.foreign_session.outputs.session_date }}"
 
+      # Append-only record of the breadth card's figures for this session
+      # (market_breadth_daily). Never blocks the scan: the table is descriptive.
+      - name: Record market breadth
+        if: env.SKIP_EQUITY != '1'
+        continue-on-error: true
+        run: npx tsx scripts/record-market-breadth.ts
+
       - name: Verify market context health
         if: env.SKIP_EQUITY != '1'
         run: |
@@ -289,8 +342,10 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Not after a skip_equity run: it imported VNINDEX only, so the scan would
+      # evaluate a session whose equity bars this run did not bring in.
       - name: Trigger production daily scan
-        if: env.TRIGGER_SCAN == '1'
+        if: env.TRIGGER_SCAN == '1' && env.SKIP_EQUITY != '1'
         run: |
           set -euo pipefail
           BASE="${DEPLOYMENT_URL%/}"
@@ -307,7 +362,7 @@ jobs:
           echo "$BODY" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d.get('ok') is True, d"
 
       - name: Upload scan response
-        if: env.TRIGGER_SCAN == '1'
+        if: env.TRIGGER_SCAN == '1' && env.SKIP_EQUITY != '1'
         uses: actions/upload-artifact@v4
         with:
           name: scan-response-${{ github.run_id }}

@@ -830,6 +830,7 @@ describe("computeConfidenceBand", () => {
       ],
       scanSessionCoverage: null,
       dataTimingMode: "eod",
+      sessionLag: null,
     };
     const band = computeConfidenceBand({
       hasScan: true,

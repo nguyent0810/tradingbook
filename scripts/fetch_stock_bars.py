@@ -127,6 +127,75 @@ def fetch_symbol_bars(symbol: str, start_s: str, end_s: str) -> list[dict]:
     return out
 
 
+def _manifest_row(sym: str, bars: list[dict]) -> dict:
+    # Day-of-year set per calendar year. Bar counts and date bounds cannot
+    # prove an import landed: a store already holding rows outside the
+    # fetch window can satisfy both while missing fetched dates inside it.
+    # The date set can, and folds into a 46-byte bitmap downstream.
+    year_days: dict[str, list[int]] = {}
+    # Canonical per-row rendering, fixed to 6 decimals so Python and
+    # Postgres agree byte-for-byte. Proves the VALUES landed, not merely
+    # that the dates exist — the whole point of the backfill is to correct
+    # values, so date coverage alone would verify the wrong thing.
+    canon: list[str] = []
+    for b in bars:
+        d = datetime.fromtimestamp(b["time"] / 1000, tz=timezone.utc)
+        year_days.setdefault(str(d.year), []).append(d.timetuple().tm_yday)
+        canon.append(
+            f"{d.date().isoformat()}|{b['open']:.6f}|{b['high']:.6f}|"
+            f"{b['low']:.6f}|{b['close']:.6f}|{b['volume']:.6f}"
+        )
+    value_checksum = (
+        hashlib.md5("\n".join(sorted(canon)).encode("utf-8")).hexdigest() if bars else None
+    )
+    return {
+        "symbol": sym,
+        "bars": len(bars),
+        "firstTimeMs": bars[0]["time"] if bars else None,
+        "lastTimeMs": bars[-1]["time"] if bars else None,
+        "yearDays": {y: sorted(set(v)) for y, v in year_days.items()},
+        "valueChecksum": value_checksum,
+    }
+
+
+def retry_errored(
+    errored: list[str],
+    fetch,
+    passes: int,
+    wait_s: float,
+    sleep_s: float,
+    sleep=time.sleep,
+) -> tuple[dict[str, list[dict]], list[str]]:
+    """
+    Re-fetch symbols whose first attempt RAISED (provider error), up to `passes`
+    more times, waiting `wait_s` before each pass so a short feed outage can end.
+    Symbols that answered with nothing are not retried: the feeds agree there is
+    no data. Returns (recovered bars by symbol, symbols still erroring).
+    """
+    recovered: dict[str, list[dict]] = {}
+    remaining = list(errored)
+    for n in range(passes):
+        if not remaining:
+            break
+        print(
+            f"Retry pass {n + 1}/{passes}: {len(remaining)} errored symbol(s) after {wait_s:.0f}s wait.",
+            file=sys.stderr,
+        )
+        if wait_s > 0:
+            sleep(wait_s)
+        still: list[str] = []
+        for i, sym in enumerate(remaining):
+            try:
+                recovered[sym] = fetch(sym)
+            except Exception as e:
+                print(f"FAIL (retry) {sym}: {_safe_exc_text(e)}", file=sys.stderr)
+                still.append(sym)
+            if i + 1 < len(remaining) and sleep_s > 0:
+                sleep(sleep_s)
+        remaining = still
+    return recovered, remaining
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch multi-symbol daily OHLCV (free chart feeds)")
     parser.add_argument(
@@ -216,6 +285,21 @@ def main() -> None:
             "falls outside the refresh window. Pass the last settled session instead "
             "(scripts/print-expected-session-day.ts)."
         ),
+    )
+    parser.add_argument(
+        "--retry-errored-passes",
+        type=int,
+        default=0,
+        help=(
+            "After the main loop, re-fetch symbols whose request RAISED, this many more "
+            "times. Default 0 keeps the old behaviour. Ignored with --format ndjson."
+        ),
+    )
+    parser.add_argument(
+        "--retry-wait",
+        type=float,
+        default=45.0,
+        help="Seconds to wait before each retry pass (default 45).",
     )
     parser.add_argument(
         "--retry-file",
@@ -310,42 +394,41 @@ def main() -> None:
                 ok_syms += 1
             elif sym not in errored:
                 empty_symbols.append(sym)
-            # Day-of-year set per calendar year. Bar counts and date bounds cannot
-            # prove an import landed: a store already holding rows outside the
-            # fetch window can satisfy both while missing fetched dates inside it.
-            # The date set can, and folds into a 46-byte bitmap downstream.
-            year_days: dict[str, list[int]] = {}
-            # Canonical per-row rendering, fixed to 6 decimals so Python and
-            # Postgres agree byte-for-byte. Proves the VALUES landed, not merely
-            # that the dates exist — the whole point of the backfill is to correct
-            # values, so date coverage alone would verify the wrong thing.
-            canon: list[str] = []
-            for b in bars:
-                d = datetime.fromtimestamp(b["time"] / 1000, tz=timezone.utc)
-                year_days.setdefault(str(d.year), []).append(d.timetuple().tm_yday)
-                canon.append(
-                    f"{d.date().isoformat()}|{b['open']:.6f}|{b['high']:.6f}|"
-                    f"{b['low']:.6f}|{b['close']:.6f}|{b['volume']:.6f}"
-                )
-            value_checksum = (
-                hashlib.md5("\n".join(sorted(canon)).encode("utf-8")).hexdigest() if bars else None
-            )
-            manifest_rows.append(
-                {
-                    "symbol": sym,
-                    "bars": len(bars),
-                    "firstTimeMs": bars[0]["time"] if bars else None,
-                    "lastTimeMs": bars[-1]["time"] if bars else None,
-                    "yearDays": {y: sorted(set(v)) for y, v in year_days.items()},
-                    "valueChecksum": value_checksum,
-                }
-            )
+            manifest_rows.append(_manifest_row(sym, bars))
 
             if i + 1 < len(symbols) and args.sleep > 0:
                 time.sleep(args.sleep)
     finally:
         if stream is not None:
             stream.close()
+
+    if errored and args.retry_errored_passes > 0:
+        if streaming:
+            print("Retry passes skipped: not supported with --format ndjson.", file=sys.stderr)
+        else:
+            recovered, errored = retry_errored(
+                errored,
+                lambda s: fetch_symbol_bars(s, start_s, end_s),
+                args.retry_errored_passes,
+                args.retry_wait,
+                args.sleep,
+            )
+            for entry in result:
+                bars = recovered.get(entry["symbol"])
+                if bars is None:
+                    continue
+                entry["bars"] = bars
+                total_bars += len(bars)
+                if bars:
+                    ok_syms += 1
+                else:
+                    empty_symbols.append(entry["symbol"])
+            manifest_rows = [
+                _manifest_row(r["symbol"], recovered[r["symbol"]]) if r["symbol"] in recovered else r
+                for r in manifest_rows
+            ]
+            if recovered:
+                print(f"Recovered on retry: {', '.join(sorted(recovered))}", file=sys.stderr)
 
     if not streaming:
         args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")

@@ -61,24 +61,6 @@ print(json.dumps({
 }, indent=2))
 PY
 
-fail_if_over_threshold() {
-  local failed="$1"
-  local total="$2"
-  local shard_label="$3"
-  if [ "$total" -le 0 ]; then
-    return 0
-  fi
-  local pct=$((failed * 100 / total))
-  if [ "$pct" -gt "$FAIL_THRESHOLD_PCT" ]; then
-    echo "Shard $shard_label: failed symbols $failed / $total (${pct}%) exceeds threshold ${FAIL_THRESHOLD_PCT}%" >&2
-    return 1
-  fi
-  if [ "$failed" -gt 0 ]; then
-    echo "Shard $shard_label: $failed failed symbol(s) (within ${FAIL_THRESHOLD_PCT}% threshold)."
-  fi
-  return 0
-}
-
 append_shard_manifest() {
   local idx="$1"
   local count="$2"
@@ -135,21 +117,50 @@ with open(path, "w") as f:
 PY
 }
 
-fetch_and_import_shard() {
-  local shard_index="${1:-}"
-  local shard_count="${2:-1}"
-  local symbols_json="$3"
-  local stock_json="$4"
-  local label="${5:-single}"
+# Fetch and import are two passes. Every shard is fetched first, the losses are
+# judged ONCE on the sum of all shards (scripts/check-fetch-failures.ts; rule in
+# src/lib/market/fetch-failure-threshold.ts), and only then is anything imported.
+# Judging each shard alone let two small shards that both failed completely pass.
+SHARD_LABELS=()
+SHARD_INDEXES=()
+SHARD_SYMBOLS=()
+SHARD_STOCK=()
+SHARD_MANIFESTS=()
+SHARD_STARTS=()
 
-  local start end duration failed
-  start=$(date +%s)
+fetch_shard() {
+  local shard_index="${1:-}"
+  local symbols_json="$2"
+  local stock_json="$3"
+  local label="${4:-single}"
+  local manifest="${RUNNER_TEMP}/fetch-manifest-${label}.json"
+
+  SHARD_STARTS+=("$(date +%s)")
   python scripts/fetch_stock_bars.py \
     --symbols-file "$symbols_json" \
     --output "$stock_json" \
+    --manifest "$manifest" \
     --sleep 3.2 \
     --calendar-days 200 \
-    --end-date "$END_DATE"
+    --end-date "$END_DATE" \
+    --retry-errored-passes 2 \
+    --retry-wait 45
+
+  SHARD_LABELS+=("$label")
+  SHARD_INDEXES+=("$shard_index")
+  SHARD_SYMBOLS+=("$symbols_json")
+  SHARD_STOCK+=("$stock_json")
+  SHARD_MANIFESTS+=("$manifest")
+}
+
+import_shard() {
+  local n="$1"
+  local shard_index="${SHARD_INDEXES[$n]}"
+  local symbols_json="${SHARD_SYMBOLS[$n]}"
+  local stock_json="${SHARD_STOCK[$n]}"
+  local label="${SHARD_LABELS[$n]}"
+  local start="${SHARD_STARTS[$n]}"
+  local end duration failed
 
   local retry_file="${RUNNER_TEMP}/fetch-retry-queue-${label}.json"
   local retry_meta
@@ -157,10 +168,6 @@ fetch_and_import_shard() {
   failed="$(echo "$retry_meta" | python3 -c "import json,sys; print(json.load(sys.stdin).get('failedSymbolCount',0))")"
   local sym_count
   sym_count="$(python3 -c "import json; print(len(json.load(open('$symbols_json')).get('symbols',[])))")"
-
-  if ! fail_if_over_threshold "$failed" "$sym_count" "$label"; then
-    exit 1
-  fi
 
   npx tsx scripts/import-stock-bars.ts "$stock_json"
 
@@ -170,7 +177,7 @@ fetch_and_import_shard() {
   if [ -n "$shard_index" ]; then
     cp "$stock_json" "${WORK_DIR}/stock-bars-shard-${shard_index}.json"
     cp "$retry_file" "${WORK_DIR}/fetch-retry-queue-shard-${shard_index}.json"
-    append_shard_manifest "$shard_index" "$shard_count" \
+    append_shard_manifest "$shard_index" "$SHARD_COUNT" \
       "${WORK_DIR}/stale-fetch-targets-shard-${shard_index}.json" \
       "${WORK_DIR}/stock-bars-shard-${shard_index}.json" \
       "${WORK_DIR}/fetch-retry-queue-shard-${shard_index}.json" \
@@ -184,9 +191,9 @@ fetch_and_import_shard() {
 
 if [ "$SHARD_COUNT" -eq 1 ]; then
   if [ "$USE_STALE" = "1" ]; then
-    fetch_and_import_shard "" "1" "${FETCH_SYMBOLS_JSON}" "$STOCK_JSON" "single"
+    fetch_shard "" "${FETCH_SYMBOLS_JSON}" "$STOCK_JSON" "single"
   else
-    fetch_and_import_shard "" "1" "$SYMBOLS_JSON" "$STOCK_JSON" "single"
+    fetch_shard "" "$SYMBOLS_JSON" "$STOCK_JSON" "single"
   fi
 else
   echo "Freezing stale targets from ${STALE_SYMBOLS_JSON} before shard fetch/import"
@@ -206,12 +213,21 @@ else
 
   i=0
   while [ "$i" -lt "$SHARD_COUNT" ]; do
-    shard_symbols="${RUNNER_TEMP}/stale-fetch-targets-shard-${i}.json"
-    shard_stock="${RUNNER_TEMP}/stock-bars-shard-${i}.json"
-    fetch_and_import_shard "$i" "$SHARD_COUNT" "$shard_symbols" "$shard_stock" "shard-${i}"
+    fetch_shard "$i" "${RUNNER_TEMP}/stale-fetch-targets-shard-${i}.json" \
+      "${RUNNER_TEMP}/stock-bars-shard-${i}.json" "shard-${i}"
     i=$((i + 1))
   done
 fi
+
+# FETCH_SHARD_FAIL_THRESHOLD_PCT keeps its name in the workflow; it is now the
+# share of symbols that may still ERROR after retries.
+FETCH_ERRORED_MAX_PCT="$FAIL_THRESHOLD_PCT" npx tsx scripts/check-fetch-failures.ts "${SHARD_MANIFESTS[@]}"
+
+n=0
+while [ "$n" -lt "${#SHARD_LABELS[@]}" ]; do
+  import_shard "$n"
+  n=$((n + 1))
+done
 
 mv "$MANIFEST_PATH.partial" "$MANIFEST_PATH"
 echo "Wrote $MANIFEST_PATH"

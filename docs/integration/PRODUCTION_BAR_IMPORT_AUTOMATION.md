@@ -62,7 +62,8 @@ longer the primary trigger.
 | Trigger | When | Role |
 |---------|------|------|
 | Vercel Cron → `/api/cron/bar-import-trigger` → `workflow_dispatch` | Mon–Fri 09:17 UTC (16:17 ICT) | Primary |
-| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback: cancels itself when a run succeeded in the last 22 h |
+| GitHub `schedule` | Mon–Fri 11:17 UTC | Fallback |
+| Manual `workflow_dispatch` | any time | Repair. Input `force` skips the redundancy gate |
 
 The route needs one Vercel Production env var:
 
@@ -76,6 +77,87 @@ expires: when it does the route answers HTTP 502 with GitHub's 401, and the fall
 On the Vercel Hobby plan a cron fires at some point within its hour, not on the exact minute.
 
 Manual check: `curl -sS -H "Authorization: Bearer $CRON_SECRET" "$DEPLOYMENT_URL/api/cron/bar-import-trigger"`
+
+## Redundancy gate and session assertion (since 2026-12-22)
+
+Both are decided from the **database**, not from the history of runs
+(`src/lib/market/session-import-state.ts`, run by `scripts/check-session-import-state.ts`,
+read-only). **S** is the settled session: the latest trading day whose 15:30 ICT has passed.
+
+- **Gate, before importing — every run** (fallback, Vercel dispatch, manual): the run cancels
+  itself when a VNINDEX bar dated exactly S is stored, the universe's bars for S are within the
+  fetch tolerance, **and a COMPLETED daily scan exists for S**. Bars without a scan mean an
+  earlier run died after importing; the next run then repeats the (idempotent) import so the
+  session is scanned and a run ends "success". A run that would not scan (`trigger_scan: false`
+  or `skip_equity: true`) is judged on bars alone. If the check cannot read the database, the
+  run proceeds. Manual input `force: true` skips the gate.
+- **Assertion, after importing:** the run may end "success" only if VNINDEX holds S (and, unless
+  `skip_equity`, equity coverage of S is within tolerance). If the index fetch worked and the
+  feed has no bar for S — an exchange holiday, or the bar is not published yet — the run is
+  **cancelled** with a notice, and the fallback retries. Anything else is a red failure.
+
+Consequences worth knowing:
+
+- **`skip_equity` runs do not trigger the daily scan** (since 2026-12-22), but they still end
+  "success" when VNINDEX holds S, and the Prospective recorder starts after any success. That
+  is unchanged older behaviour; whether the recorder should guard itself is an open decision.
+  Do not use `skip_equity` on a day whose session has not been recorded yet unless that is
+  intended.
+- **A stored VNINDEX bar dated after S** (an unsettled day stored before the importers refused
+  such bars, or a wrongly dated one) is broken data that needs a person. It never counts as S,
+  and the post-import assertion **fails the run** whenever it is present — even if the bar of S
+  is there — because the daily scan takes its session from the *latest* VNINDEX bar and would
+  evaluate that later day instead of S. The failure message names the bar's date. To repair:
+  confirm the date is not a real settled session (compare with the exchange and with
+  `scripts/check-session-import-state.ts --mode=gate`, which prints S), delete or correct that
+  `index_daily_bars` row for VNINDEX in the production database (a manual, deliberate write),
+  check `stock_daily_bars` for rows of the same date, then re-run the workflow. While the bar
+  stays, a session that is already imported **and** scanned is still treated as done (runs cancel
+  as redundant), so the problem surfaces on the next session's run.
+- The gate cannot see the Prospective recorder (its registry lives on a git branch). If a run
+  completed the scan and then failed in its last steps, later runs are redundant and the
+  recorder does not start for that session: run the recorder workflow by hand.
+- Up to 3 symbols whose source returns no bars at all pass the fetch threshold. This is
+  accepted: it cannot be told apart from a delisted symbol, and 3 symbols are within the
+  coverage tolerance.
+- Known limits of the "scan completed" evidence: (1) a smoke scan row marked COMPLETED with
+  S as its session would make the scan answer "already completed" while the gate still reads
+  "not scanned" — the smoke writers do not set a session date today, so this cannot happen yet;
+  (2) the check reads the 10 most recent COMPLETED rows for S and filters smoke rows afterwards.
+- `scripts/lib/production-bar-import-workflow.test.mjs` matches the workflow's `if:` text; it
+  does not execute GitHub Actions' condition evaluation.
+- A holiday outside the calendar file is only recognised at the assertion, after the equity
+  fetch. A fetch error earlier in such a run still ends it red, not cancelled.
+- `scripts/run-cohort-equity-backfill.sh` keeps its own, older failure threshold (a flat
+  percentage per run); the rule above applies to the daily import only.
+
+- An exchange holiday shows as up to two cancelled runs that day. That is expected. There is no
+  exchange calendar in the app: add confirmed closures to `data/trading-holidays.json` to make
+  S skip them.
+- "15:30 ICT" is an **assumption** about when the feeds have settled the day's bar (the closing
+  auction ends 14:45, negotiated trades 15:00). It is not documented by either feed. It must
+  stay before the earliest trigger (16:00 ICT).
+- **Risk to the prospective registry — a second successful import of the same session.** The
+  Prospective recorder starts after every successful run. Its duplicate guard is per symbol and
+  session, so a second run for a session already recorded **appends any symbol that newly
+  qualifies** (bars that arrived late or were corrected). The gate prevents this for ordinary
+  runs. A manual run with `force: true` after the session was recorded does not: use it only
+  to repair a session whose import failed, never to refresh one that succeeded.
+
+## Guards in the import (since 2026-12-22)
+
+- **Unsettled bar** (`src/lib/market/unsettled-bar-guard.ts`): both importers skip a bar dated the
+  VN "today" before 15:30 ICT, and any future-dated bar. A run delayed into the next session
+  therefore cannot store a half-day bar.
+- **Missing symbols** (`src/lib/market/fetch-failure-threshold.ts`, run by
+  `scripts/check-fetch-failures.ts` on the sum of all shards, before anything is imported):
+  symbols the feeds answer with **no data** are tolerated up to `FETCH_EMPTY_MAX_SYMBOLS`
+  (default 3); symbols whose request **still errors after the retries** are tolerated up to 5% of
+  the symbols that run had to fetch, with no minimum (3 errors out of 3 targets fail). Before,
+  `failed / targets > 5%` meant one dead symbol as the only stale target (BCR on 8, 12 and
+  16 Dec 2026) failed the whole run.
+- **Retry** (`fetch_stock_bars.py --retry-errored-passes 2 --retry-wait 45`): symbols whose request
+  raised are fetched again, twice, 45 s apart. Symbols the feeds answer with no data are not retried.
 
 ---
 

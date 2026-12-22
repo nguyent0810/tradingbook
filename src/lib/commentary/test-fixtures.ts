@@ -23,6 +23,7 @@ export function rawFacts(over: Partial<CommentaryRawFacts> = {}): CommentaryRawF
       foreignCoveragePct: 0.973,
     },
     breadth: { advancers: 210, decliners: 150, unchanged: 40 },
+    structure: null,
     ...over,
   };
 }
@@ -42,4 +43,5 @@ export const INPUT: CommentaryInput = {
   gate1: { level: "WARNING" },
   foreign: { net1dBn: -458.4, net5dBn: 120, net10dBn: null, coveragePct: 97.3 },
   breadth: { advancers: 210, decliners: 150, unchanged: 40, total: 400, pctAdvancing: 52.5 },
+  structure: null,
 };
