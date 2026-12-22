@@ -123,7 +123,10 @@ jobs:
       # Data-based gate (src/lib/market/session-import-state.ts, tested). S is the
       # latest trading day whose 15:30 ICT has passed. The run is redundant only
       # when VNINDEX holds S AND the universe's bars for S are within the fetch
-      # tolerance. Read-only; if the check cannot read the database it answers
+      # tolerance AND — if this run would trigger the daily scan — a COMPLETED
+      # scan exists for S. Bars without a scan mean an earlier run died after the
+      # import: this one runs again (idempotent) so the session gets scanned and
+      # a run ends "success" for the Prospective recorder. Read-only; if the check cannot read the database it answers
       # "not redundant", so a broken check never suppresses an import.
       # A cancelled run has conclusion "cancelled": the Prospective recorder
       # (which needs "success") is not triggered again for a session already in.
@@ -135,6 +138,7 @@ jobs:
           set -uo pipefail
           ARGS=(--mode=gate)
           if [ "$FORCE" = "1" ]; then ARGS+=(--force); fi
+          if [ "${TRIGGER_SCAN}" = "1" ]; then ARGS+=(--require-scan); fi
           OUT="$(npx tsx scripts/check-session-import-state.ts "${ARGS[@]}" || true)"
           echo "$OUT"
           if echo "$OUT" | grep -qx 'redundant=true'; then

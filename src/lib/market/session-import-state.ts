@@ -34,6 +34,13 @@ export type ImportStateFacts = {
   universeSize: number;
   /** Of those, how many have a bar dated S. */
   universeWithBarOnSession: number;
+  /**
+   * A real (non-smoke) daily scan run with status COMPLETED exists for S.
+   * The scan writes that row in one transaction together with its candidates,
+   * at the very end: a scan still running has no row, a failed one has FAILED.
+   * It is the same evidence the scan's own idempotency guard reads.
+   */
+  scanCompletedForSession: boolean;
 };
 
 export type ImportState = {
@@ -53,6 +60,8 @@ export type ImportState = {
   equityCurrent: boolean;
   /** VNINDEX holds S and the equity coverage of S is within the allowance. */
   complete: boolean;
+  /** The daily scan finished for S (see ImportStateFacts). */
+  scanCompleted: boolean;
 };
 
 export function evaluateImportState(session: string, facts: ImportStateFacts): ImportState {
@@ -73,6 +82,7 @@ export function evaluateImportState(session: string, facts: ImportStateFacts): I
     missingAllowed,
     equityCurrent,
     complete: benchmarkCurrent && equityCurrent,
+    scanCompleted: facts.scanCompletedForSession,
   };
 }
 
@@ -85,20 +95,45 @@ function aheadNote(state: ImportState): string {
     : "";
 }
 
+export type GateOptions = {
+  /** Manual input `force`: never redundant. */
+  force: boolean;
+  /**
+   * This run would trigger the daily scan. Then stored bars alone do not make
+   * it redundant: an earlier run may have imported the bars and died before
+   * the scan (health check, artifact upload, the scan call itself). Cancelling
+   * here would leave the session with bars and no scan — and, that earlier run
+   * not being "success", no prospective record either. The import is
+   * idempotent, so running again costs only time.
+   */
+  requireScan: boolean;
+};
+
 /**
  * Before importing: a run is redundant only when the session is provably
- * complete. `state` null means the database could not be read — then the run
- * proceeds: a broken check must never suppress an import.
+ * done — bars in, and (when this run would scan) the scan completed. `state`
+ * null means the database could not be read — then the run proceeds: a broken
+ * check must never suppress an import.
  */
-export function gateDecision(state: ImportState | null, force: boolean): GateDecision {
+export function gateDecision(state: ImportState | null, options: GateOptions): GateDecision {
+  const { force, requireScan } = options;
   if (force) return { redundant: false, reason: "force=true: running regardless of stored data" };
   if (!state) return { redundant: false, reason: "import state unreadable: running the import" };
+  if (state.complete && requireScan && !state.scanCompleted) {
+    return {
+      redundant: false,
+      reason:
+        `bars for session ${state.session} are stored but no completed daily scan exists for it: ` +
+        `running again (the import is idempotent)`,
+    };
+  }
   if (state.complete) {
     return {
       redundant: true,
       reason:
         `session ${state.session} is already imported (VNINDEX bar present, ` +
-        `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed})` +
+        `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed}` +
+        `${requireScan ? ", daily scan completed" : "; scan not required for this run"})` +
         aheadNote(state),
     };
   }

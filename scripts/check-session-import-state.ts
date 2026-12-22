@@ -7,6 +7,8 @@
  *                  database cannot be read it prints `redundant=false` and exits
  *                  0: a broken check must never suppress an import.
  *                  --force           never redundant (workflow input `force`).
+ *                  --require-scan    this run would trigger the daily scan: it is
+ *                                    redundant only if a COMPLETED scan exists for S too.
  *   --mode=assert  after importing. Prints `outcome=ok|no_session_at_source|fail`.
  *                  Exit 1 on `fail` or when the check itself fails.
  *                  --vnindex-json=P  the index file this run fetched.
@@ -16,7 +18,10 @@
  */
 import "./load-env";
 import { readFileSync } from "fs";
-import { isSmokeProductionSymbol } from "../src/lib/scanner/production-smoke-markers";
+import {
+  isSmokeDailyScanRunNotes,
+  isSmokeProductionSymbol,
+} from "../src/lib/scanner/production-smoke-markers";
 import {
   assertDecision,
   evaluateImportState,
@@ -43,7 +48,7 @@ async function readState(now: Date): Promise<ImportState> {
   const { loadEffectiveScanUniverse } = await import("../src/lib/tactical-universe");
   const session = settledSession(now, loadTradingHolidays().holidays);
   const sessionDate = new Date(`${session}T00:00:00.000Z`);
-  const [benchmark, benchmarkOnSession, effective] = await Promise.all([
+  const [benchmark, benchmarkOnSession, effective, completedScans] = await Promise.all([
     prisma.indexDailyBar.findFirst({
       where: { symbol: "VNINDEX" },
       orderBy: { date: "desc" },
@@ -51,6 +56,13 @@ async function readState(now: Date): Promise<ImportState> {
     }),
     prisma.indexDailyBar.count({ where: { symbol: "VNINDEX", date: sessionDate } }),
     loadEffectiveScanUniverse(prisma, now),
+    // Same rows the scan's idempotency guard reads (run-daily-scan-job.ts).
+    prisma.dailyScanRun.findMany({
+      where: { expectedSessionDate: sessionDate, status: "COMPLETED" },
+      select: { notes: true },
+      orderBy: { runAt: "desc" },
+      take: 10,
+    }),
   ]);
   // Same universe the import fetches (scripts/export-active-symbol-keys.ts).
   const ids = [
@@ -65,6 +77,7 @@ async function readState(now: Date): Promise<ImportState> {
     benchmarkHasSession: benchmarkOnSession > 0,
     universeSize: ids.length,
     universeWithBarOnSession: withBar,
+    scanCompletedForSession: completedScans.some((r) => !isSmokeDailyScanRunNotes(r.notes)),
   });
 }
 
@@ -95,7 +108,7 @@ async function main(): Promise<number> {
     } catch (e) {
       console.error("[check-session-import-state] database read failed:", e);
     }
-    const d = gateDecision(state, flag("force"));
+    const d = gateDecision(state, { force: flag("force"), requireScan: flag("require-scan") });
     console.error(JSON.stringify({ mode, now: now.toISOString(), state, ...d }, null, 2));
     console.log(`redundant=${d.redundant}`);
     return 0;
