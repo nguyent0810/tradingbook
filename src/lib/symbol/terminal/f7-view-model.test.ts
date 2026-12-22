@@ -159,6 +159,7 @@ describe("bảng giá", () => {
   it("thiếu GTGD 20N và khối ngoại thì hiện — chứ không hiện 0", () => {
     const model = buildF7ViewModel(input({ avgValue20Vnd: null, foreignNetVnd: null }));
     expect(quote(model, "GTGD 20N")?.value).toBe("—");
+    expect(quote(model, "GTGD 20N")?.note).toBe("Chưa có dữ liệu phiên này");
     expect(quote(model, "Khối ngoại")?.value).toBe("—");
   });
 
@@ -179,6 +180,16 @@ describe("bảng giá", () => {
     expect(cell?.value).toBe("—");
     expect(cell?.note).toContain("Chưa có dữ liệu phiên này");
     expect(cell?.note).toContain("06/11/2025");
+  });
+
+  it("có GTGD 20N thì ô không mang chú thích thiếu dữ liệu", () => {
+    expect(quote(buildF7ViewModel(input()), "GTGD 20N")?.note).toBeUndefined();
+  });
+
+  it("thiếu tỉ lệ khối lượng so với MA20: cột trạng thái nêu lý do, không để gạch trống", () => {
+    const row = tech(buildF7ViewModel(input({ volumeRatioMa20: null })), "KL vs B/Q 20N");
+    expect(row?.value).toBe("—");
+    expect(row?.status).toBe("Chưa có dữ liệu phiên này");
   });
 
   it("không có số khối ngoại: ghi rõ chưa có dữ liệu", () => {

@@ -190,6 +190,9 @@ export function atrPct(bars: readonly Bar[], period = 14): number | null {
 /** Số khối ngoại của nguồn gồm cả giao dịch thoả thuận và lô lẻ, không chỉ khớp lệnh. */
 export const FOREIGN_SCOPE_NOTE = "gồm cả thoả thuận";
 
+/** Lý do một ô thống kê theo phiên bị để trống. */
+export const NO_SESSION_DATA_NOTE = "Chưa có dữ liệu phiên này";
+
 function sameUtcDay(a: Date, b: Date): boolean {
   return a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
 }
@@ -212,7 +215,7 @@ function foreignCell(
       key,
       value: GAP,
       color: valueToneVar(null),
-      note: `Chưa có dữ liệu phiên này; số gần nhất thuộc phiên ${fmtSessionDate(sessionDate)}`,
+      note: `${NO_SESSION_DATA_NOTE}; số gần nhất thuộc phiên ${fmtSessionDate(sessionDate)}`,
     };
   }
   return {
@@ -458,6 +461,8 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       key: "GTGD 20N",
       value: input.avgValue20Vnd != null ? fmtVndCompact(input.avgValue20Vnd) : GAP,
       color: input.avgValue20Vnd != null ? "var(--tm-text-value)" : "var(--tm-text-faint)",
+      // Ô trống phải có lý do: bối cảnh của mã chưa có dòng cho phiên đang xem.
+      ...(input.avgValue20Vnd == null ? { note: NO_SESSION_DATA_NOTE } : {}),
     },
     foreignCell(input.foreignNetVnd, input.foreignSessionDate, last?.date ?? null),
     {
@@ -537,7 +542,11 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       value:
         input.volumeRatioMa20 != null ? fmtPct((input.volumeRatioMa20 - 1) * 100, 0) : GAP,
       status:
-        input.volumeRatioMa20 == null ? GAP : input.volumeRatioMa20 < 1 ? "Nén" : "Bung",
+        input.volumeRatioMa20 == null
+          ? NO_SESSION_DATA_NOTE
+          : input.volumeRatioMa20 < 1
+            ? "Nén"
+            : "Bung",
       color:
         input.volumeRatioMa20 == null
           ? "var(--tm-text-faint)"

@@ -498,14 +498,25 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         <div>
           <h3 className="lt-section-title">Nguồn số liệu</h3>
           <KeyValues
-            rows={model.evidence.map((e) => ({
-              k: FOREIGN_EVIDENCE_LABEL[e.id] ?? e.label,
-              v: (
-                <span title={e.hint ?? undefined}>
-                  {e.display}
-                </span>
-              ),
-            }))}
+            rows={[
+              ...model.evidence.map((e) => ({
+                k: FOREIGN_EVIDENCE_LABEL[e.id] ?? e.label,
+                v: (
+                  <span title={e.hint ?? undefined}>
+                    {e.display}
+                  </span>
+                ),
+              })),
+              // Phiên không có số khối ngoại: nói rõ là thiếu, để không bị đọc là bằng 0.
+              ...(model.evidence.some((e) => e.id === "market_foreign_1d")
+                ? []
+                : [
+                    {
+                      k: "Khối ngoại",
+                      v: <span data-testid="foreign-missing">Chưa có dữ liệu phiên này</span>,
+                    },
+                  ]),
+            ]}
           />
           {model.evidence.some((e) => e.id in FOREIGN_EVIDENCE_LABEL) ? (
             <p className="lt-note" style={{ marginTop: 10 }} data-testid="foreign-scope-note">
