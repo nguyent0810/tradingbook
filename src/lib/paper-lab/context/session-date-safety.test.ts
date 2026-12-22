@@ -134,6 +134,28 @@ describe("resolveScanRunForSession", () => {
     expect(await resolveScanRunForSession(db, day("2026-12-20"))).toBeNull();
   });
 
+  it("prefers a more recent undated scan to an older dated one", async () => {
+    const db = fakeDb({
+      scans: [
+        scan("dated-old", "2026-12-10"),
+        scan("undated-recent", null, { runAt: new Date("2026-12-18T11:30:00.000Z") }),
+      ],
+    });
+    // The dated row used to win whatever its age.
+    expect((await resolveScanRunForSession(db, day("2026-12-21")))?.id).toBe("undated-recent");
+  });
+
+  it("prefers the dated scan when it is as recent as the undated one", async () => {
+    const db = fakeDb({
+      scans: [
+        scan("dated", "2026-12-18"),
+        scan("undated", null, { runAt: new Date("2026-12-18T11:30:00.000Z") }),
+        scan("undated-older", null, { runAt: new Date("2026-12-12T11:30:00.000Z") }),
+      ],
+    });
+    expect((await resolveScanRunForSession(db, day("2026-12-21")))?.id).toBe("dated");
+  });
+
   it("is null when there is no scan at all", async () => {
     expect(await resolveScanRunForSession(fakeDb({}), day("2026-12-21"))).toBeNull();
   });

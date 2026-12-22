@@ -135,6 +135,7 @@ export async function resolveScanRunForSession(
   const select = {
     id: true,
     expectedSessionDate: true,
+    runAt: true,
     notes: true,
     candidateCountA: true,
     candidateCountB: true,
@@ -146,21 +147,29 @@ export async function resolveScanRunForSession(
     take: 10,
     select,
   });
+  // Rows written before expectedSessionDate existed carry no session: they are
+  // placed by the day they ran.
+  const undated = await prisma.dailyScanRun.findMany({
+    where: {
+      status: "COMPLETED",
+      expectedSessionDate: null,
+      runAt: { lt: new Date(sessionDate.getTime() + 86_400_000) },
+    },
+    orderBy: { runAt: "desc" },
+    take: 10,
+    select,
+  });
+
+  // The nearest scan to the session wins, whichever kind it is. A dated row
+  // used to win outright, so an old dated scan beat a more recent undated one.
+  const bestDated = dated.find((r) => !isSmokeDailyScanRunNotes(r.notes));
+  const bestUndated = undated.find((r) => !isSmokeDailyScanRunNotes(r.notes));
   const run =
-    dated.find((r) => !isSmokeDailyScanRunNotes(r.notes)) ??
-    // Rows written before expectedSessionDate existed: judged by when they ran.
-    (
-      await prisma.dailyScanRun.findMany({
-        where: {
-          status: "COMPLETED",
-          expectedSessionDate: null,
-          runAt: { lt: new Date(sessionDate.getTime() + 86_400_000) },
-        },
-        orderBy: { runAt: "desc" },
-        take: 10,
-        select,
-      })
-    ).find((r) => !isSmokeDailyScanRunNotes(r.notes));
+    bestDated && bestUndated
+      ? iso(bestUndated.runAt) > iso(bestDated.expectedSessionDate!)
+        ? bestUndated
+        : bestDated
+      : (bestDated ?? bestUndated);
   if (!run) return null;
 
   const runSession = run.expectedSessionDate ? iso(run.expectedSessionDate) : null;
