@@ -596,6 +596,21 @@
   background: transparent;
   color: var(--lt-muted);
 }
+/* Nút vô hiệu: nền chìm, chữ mờ, viền đứt — không dùng opacity. Làm mờ một nút
+   chính bằng opacity cho ra một nút xám chữ tối, trông như nút thường ở chế độ
+   tối (và chữ chỉ còn ~3:1). Ba dấu hiệu ở đây không phụ thuộc màu nền nút. */
+.lt-btn:disabled,
+.lt-btn:disabled:hover {
+  background: var(--lt-sunken);
+  border: 1px dashed var(--lt-line-strong);
+  color: var(--lt-muted) !important;
+  cursor: not-allowed;
+}
+.lt-btn--ghost:disabled,
+.lt-btn--ghost:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+}
 
 /* ── Màn Hôm nay ───────────────────────────────────────────────────────── */
 .lt-page {

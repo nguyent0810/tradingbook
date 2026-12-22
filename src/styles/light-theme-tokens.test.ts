@@ -80,3 +80,33 @@ describe("màu của giao diện nhẹ đi qua lớp biến", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("nút vô hiệu không dựa vào opacity", () => {
+  // Làm mờ nút chính bằng opacity cho ra nút xám chữ tối ở chế độ tối: trông
+  // như nút thường và chữ chỉ còn khoảng 3:1. Trạng thái vô hiệu phải tự đặt
+  // nền, chữ và viền.
+  function disabledButtonRules(selector: RegExp): string[] {
+    return lightCssFiles().flatMap((file) => {
+      const css = stripComments(readFileSync(join(STYLES_DIR, file), "utf8"));
+      return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((m) => selector.test(m[1]))
+        .map((m) => `${file}: ${m[1].trim()} {${m[2]}}`);
+    });
+  }
+
+  it("`.lt-btn:disabled` chỉ có một nơi định nghĩa và không làm mờ", () => {
+    const rules = disabledButtonRules(/\.lt-btn(--\w+)?:disabled/);
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.every((r) => r.startsWith("light.css:"))).toBe(true);
+    expect(rules.filter((r) => /opacity\s*:\s*0?\./.test(r))).toEqual([]);
+    expect(rules.some((r) => /background:\s*var\(--lt-sunken\)/.test(r))).toBe(true);
+    expect(rules.some((r) => /color:\s*var\(--lt-muted\)/.test(r))).toBe(true);
+  });
+
+  it("nút vô hiệu trong hộp thoại huỷ opacity của terminal.css", () => {
+    const rules = disabledButtonRules(/\.tm-modal \.tm-btn:disabled\s*$/);
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatch(/opacity:\s*1\b/);
+    expect(rules[0]).toMatch(/color:\s*var\(--lt-muted\)/);
+  });
+});

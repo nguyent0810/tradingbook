@@ -183,8 +183,7 @@
 .lt-st-btn-danger--solid:hover {
   background: var(--lt-down-hover);
 }
-.lt-st-btn-danger--solid:disabled,
-.lt-btn:disabled {
+.lt-st-btn-danger--solid:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

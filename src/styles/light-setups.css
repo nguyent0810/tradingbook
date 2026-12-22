@@ -51,11 +51,6 @@
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 10px;
 }
-.lt-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .lt-su-reason {
   color: var(--lt-muted);
   white-space: nowrap;

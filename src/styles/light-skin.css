@@ -280,6 +280,13 @@
 .lt-root .tm-modal .tm-btn--danger:hover:not(:disabled) {
   background: var(--lt-down-soft);
 }
+/* Nút vô hiệu trong hộp thoại: cùng cách với `.lt-btn:disabled` (light.css). */
+.lt-root .tm-modal .tm-btn:disabled {
+  opacity: 1;
+  background: var(--lt-sunken);
+  border: 1px dashed var(--lt-line-strong);
+  color: var(--lt-muted);
+}
 .lt-root .tm-modal .tm-btn--ghost {
   border-color: transparent;
   color: var(--lt-muted);
