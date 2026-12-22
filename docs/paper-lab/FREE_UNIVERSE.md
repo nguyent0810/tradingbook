@@ -16,7 +16,7 @@
 | `PAPER_LAB_TREND_REGIME_GATES` | off in the free universe; on otherwise | `true`: the trend regime applies again as each manager's rules are written: it blocks entries in an avoided regime, is a confirmation that can be missing, forces exits, and "dual uptrend" needs the VNINDEX above its MA50 |
 | `EARLY_ENTRY_V1_ENABLED` | off | the scanner's flag; while off, Early Bird (`devils_advocate`) has no signal and never buys |
 
-Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit`, `20261222150000_add_agent_decision_scanner_view` and `20261222160000_add_paper_position_corporate_action` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
+Before turning it on: migrations `20261222130000_add_market_daily_bars`, `20261222140000_add_paper_position_pending_exit`, `20261222150000_add_agent_decision_scanner_view`, `20261222160000_add_paper_position_corporate_action` and `20261222180000_add_paper_position_fraction_realized` applied, and `market_daily_bars` loaded with at least 200 sessions (`scripts/backfill-market-bars.ts`, see `docs/trading/market-daily-bars.md`). A session whose bars are not in `market_daily_bars` waits, as a session without equity bars does today.
 
 ## A session, step by step
 
@@ -31,6 +31,8 @@ Steps 3 and 5 run agent by agent; step 4 runs once, between steps 2 and 3.
 
 **A session that is run again** (the first run was killed, or failed) continues where it stopped. A decision, what it was shown and what it said are written in one transaction, so there is no half-written decision. An agent decides only on the symbols it has no decision for yet; a decision that already has an order, filled or refused, is not executed again; a rescale and a position check are each once per position per session.
 
+**A decision that could not be stored** (the write failed) does not stop the symbols after it. But its session is not completed: after the agents, before close-out, the job fails the session. Its ledger row stays `STARTED`, the job answers `ok: false` ("… decision(s) could not be stored … the next run resumes it"), later sessions wait behind it, and the next run 15 minutes or more later resumes it as above. If the write still fails on the third attempt the session is completed without those decisions and lists them in `decisionsNotWritten` of its summary, so that one failing write cannot hold every later session.
+
 The session's ledger row carries `context_schema_version = 2.2.0` and its summary `universeMode: "free"`. Scan-universe sessions keep 2.1.0. The two kinds are not comparable; read one or the other.
 
 ## Prices
@@ -39,11 +41,15 @@ Indicators are computed on the history **adjusted as of the session**: the store
 
 A position held over an ex-rights, split or dividend date is brought onto the new price **before** the session is traded (`engine/corporate-actions.ts`). For an adjustment factor `f` (0.8 for a 20% adjustment): every price level of the position (average entry, stop, target, trailing stop, high-water mark, risk per share) is multiplied by `f`, the quantity is divided by `f` and rounded down to a whole share, and the fraction left over is paid in cash at the previous close in the new price. The position is worth the same before and after. It is done once per position per session (`paper_positions.corporate_action_session`), so a resumed session does not repeat it. The summary lists the symbols in `freeUniverse.heldWithAdjustment` and each rescaled position in `freeUniverse.corporateActionsApplied`.
 
-**Which adjustment a position gets** (`free-universe/held-adjustments.ts`). Every position is in the price of one session: the one it was last rescaled on (`corporate_action_session`), or else the one it was opened on. The factor is the change, between that session's row of `market_daily_bars` and the current session's, of adjusted close ÷ close. It is not read from two neighbouring bars, so a symbol with no bar on its ex-date is rescaled on the next session that has one, once, and two adjustments since the position was opened are applied as one factor. A symbol with no bar on the session is left alone that session.
+**Which adjustment a position gets** (`free-universe/held-adjustments.ts`). Every position is in the price of one session: the one it was last rescaled on (`corporate_action_session`), or else the one it was opened on. The factor is the change, between that session's row of `market_daily_bars` and the current session's, of adjusted close ÷ close. It is not read from two neighbouring bars, so a symbol with no bar on its ex-date is rescaled on the next session that has one, once, and two adjustments since the position was opened are applied as one factor. An ex-date on the session itself that the stored rows do not show yet (below, "Where the factor comes from") is multiplied on top of that: a position that had missed an older adjustment and meets a new ex-date on the same session gets both. The rows are read once per session for all held symbols, not per position. A symbol with no bar on the session is left alone that session.
 
 **The books after a fraction was paid.** The cash for the fraction comes off the cost of the shares that remain: cost before = cost after + cash, exactly, so the average entry of a position that was paid a fraction is slightly different from old entry × `f`. The gain or loss on the fraction is not a trade row of its own (a paper trade has a whole number of shares, and one row per corporate action would count as a win or a loss in every trade statistic); it is realized by the sale that closes the remaining shares. The position's open risk (`risk_amount_vnd`) is recomputed from the new entry, stop and quantity. Summed, trades, open risk and cash agree.
 
-**A position that could not be rescaled** (its factor is outside 0.05 to 20, the rescale would leave less than one share, or the position changed twice while it was being written) stays in the old price, and the session does not trade it: no decision of the agent on that symbol is executed, and its stop and target are not checked. It is listed in `freeUniverse.positionsNotAdjusted` with the reason, and in the session's errors. The next session tries again.
+One exception. With few shares and a large gain the cash can be more than the remaining shares cost, or leave the entry at or under the rescaled stop (one share bought at 1, factor 0.6, paid at 60: an entry of −39). Then the entry is simply old entry × `f`, and the cash less the fraction's own cost is added to `paper_positions.fraction_realized_vnd`: a realized result that is in no trade row and in no trade statistic. It is also in the summary (`corporateActionsApplied[].fractionRealizedVnd`). In both cases: cash received = cost given up + that figure, to the dong.
+
+After a partial sale, in either universe mode, `risk_amount_vnd` is recomputed for the shares still held.
+
+**A position that could not be rescaled** (its factor is outside 0.05 to 20, the rescale would leave less than one share, the position changed twice while it was being written, or it cannot be told from the stored rows whether there was an adjustment at all: `adjustment_unknown`, factor null) stays in the old price, and the session does not trade it: no decision of the agent on that symbol is executed, and its stop and target are not checked. It is listed in `freeUniverse.positionsNotAdjusted` with the reason, and in the session's errors. The next session tries again.
 
 Two things to know about it:
 
@@ -133,6 +139,17 @@ Gate 1 and the trend regime (`avoidedRegimes`, the regime-alignment confirmation
 - it is not used for position size, for the entry rule, or for the order candidates are shown in.
 
 The confidence score still has a "dual uptrend" feature and a regime feature (`dna/confidence.ts`): with the index below its MA50 a buy is made with a lower confidence, which changes the number stored with the decision, not whether the rule passes.
+
+## What changed with the switch off
+
+The free universe is off by default, but this work changed four things in the scanner-universe mode too. They are consequences of the fill limits, which apply in both modes.
+
+- **Exits that were waiting are tried before the agents decide**, not at close-out (`settlePendingExits`). An exit that fills frees its cash before the agents look, and the agent may buy the same symbol again that session.
+- **A position waiting to be sold takes no BUY or ADD**, and an EXIT or REDUCE of the agent that fills on it is recorded with the waiting exit's reason.
+- **A session is resumed per symbol.** An agent that had stored some decisions before a crash is no longer passed over; a session with a decision that could not be stored is failed and resumed instead of completed (above).
+- **Open risk after a partial sale** is for the quantity still held.
+
+The order of the steps in both modes is pinned by `src/lib/paper-lab/jobs/session-step-order.test.ts`.
 
 ## Known limits
 
