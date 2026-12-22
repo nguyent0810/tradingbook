@@ -138,6 +138,17 @@ export function planFinfoImport(input: {
     throw new Error(`Session mismatch: file holds ${session}, expected ${input.expectSession}`);
   }
 
+  // The clock that matters is the one the figures were read at. A file fetched
+  // while its session was open holds running totals, however late it is imported.
+  const fetchedAt = new Date(file.meta.fetchedAt);
+  const atFetch = evaluateFinfoSession(file.rows, session, fetchedAt);
+  if (!atFetch.ok && (atFetch.refusal === "session_in_progress" || atFetch.refusal === "future_date")) {
+    throw new FinfoImportRefused(
+      atFetch.refusal,
+      `the file was fetched at ${file.meta.fetchedAt}, before ${session} had settled (15:30 ICT)`
+    );
+  }
+
   const verdict = evaluateFinfoSession(file.rows, session, now);
   if (!verdict.ok) throw new FinfoImportRefused(verdict.refusal, verdict.detail);
 

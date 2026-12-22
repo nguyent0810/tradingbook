@@ -136,6 +136,26 @@ describe("planFinfoImport", () => {
     ).toThrow(/session_in_progress/);
   });
 
+  it("refuses a file fetched while its session was open, however late it is imported", () => {
+    // Fetched at 14:00 ICT on the session day: running totals. Imported that evening.
+    const early = file();
+    early.meta.fetchedAt = "2026-12-21T07:00:00.000Z";
+    try {
+      planFinfoImport({ file: early, wanted: ["A00"], symbolIds: ids(["A00"]), now: NOW });
+      expect.unreachable("a file of running totals must be refused");
+    } catch (error) {
+      expect(error).toBeInstanceOf(FinfoImportRefused);
+      expect((error as FinfoImportRefused).refusal).toBe("session_in_progress");
+      expect((error as Error).message).toMatch(/fetched at 2026-12-21T07:00:00.000Z/);
+    }
+  });
+
+  it("accepts a file fetched after 15:30 ICT of its session", () => {
+    const settled = file();
+    settled.meta.fetchedAt = "2026-12-21T08:31:00.000Z";
+    expect(planFinfoImport({ file: settled, wanted: ["A00"], symbolIds: ids(["A00"]), now: NOW }).rows).toHaveLength(1);
+  });
+
   it("refuses a file for another session than the one expected", () => {
     expect(() =>
       planFinfoImport({
