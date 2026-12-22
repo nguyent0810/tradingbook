@@ -22,6 +22,7 @@ model User {
   capitalEvents   CapitalEvent[]
   tiktokAccount   TikTokAccount?
   tiktokPosts     TikTokPost[]
+  apiKeys       ApiKey[]
 
   @@map("users")
 }
@@ -1645,4 +1646,22 @@ model TikTokPost {
 
   @@index([userId, createdAt])
   @@map("tiktok_posts")
+}
+
+/// A personal API key for the command-line client. Only the SHA-256 of the key
+/// is stored; the key itself is shown once, at creation.
+model ApiKey {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  name       String
+  /// First characters of the key, kept so the user can tell keys apart.
+  prefix     String
+  keyHash    String    @unique @map("key_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_keys")
 }

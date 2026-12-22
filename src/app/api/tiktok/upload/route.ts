@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getSession } from "@/lib/session";
+import { requestUserId } from "@/lib/api-keys";
 import { isUploadStorageConfigured } from "@/lib/tiktok/config";
 import { userBlobPrefix } from "@/lib/tiktok/media";
 import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES } from "@/lib/tiktok/post-rules";
@@ -8,7 +8,7 @@ import { ACCEPTED_VIDEO_TYPES, MAX_VIDEO_BYTES } from "@/lib/tiktok/post-rules";
 /**
  * Issues a short-lived token so the browser can send the video straight to app
  * storage (request bodies through the server are capped far below video size).
- * A token is only issued to a signed-in user, for their own folder.
+ * A token is only issued to a signed-in user or API key owner, for their own folder.
  */
 export async function POST(request: Request) {
   if (!isUploadStorageConfigured()) {
@@ -20,9 +20,9 @@ export async function POST(request: Request) {
       request,
       body,
       onBeforeGenerateToken: async (pathname) => {
-        const session = await getSession();
-        if (!session) throw new Error("unauthorized");
-        if (!pathname.startsWith(userBlobPrefix(session.userId))) throw new Error("forbidden_path");
+        const userId = await requestUserId(request);
+        if (!userId) throw new Error("unauthorized");
+        if (!pathname.startsWith(userBlobPrefix(userId))) throw new Error("forbidden_path");
         return {
           allowedContentTypes: [...ACCEPTED_VIDEO_TYPES],
           maximumSizeInBytes: MAX_VIDEO_BYTES,

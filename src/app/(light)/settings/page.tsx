@@ -12,7 +12,9 @@ import {
   ProfileCard,
   TradingParamsCard,
 } from "@/components/light/settings/settings-forms";
+import { ApiKeysCard } from "@/components/light/settings/api-keys-card";
 import { KeyValues } from "@/components/light/drawer";
+import { listApiKeys, MAX_API_KEYS_PER_USER } from "@/lib/api-keys";
 import { correctableCapitalEvents, netDepositsOf } from "@/lib/risk-locks/capital-ledger";
 import "@/styles/light-settings.css";
 
@@ -41,7 +43,7 @@ async function SettingsContent() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const [settings, user, systemStatus, capitalEvents] = await Promise.all([
+  const [settings, user, systemStatus, capitalEvents, apiKeys] = await Promise.all([
     prisma.userTradingSettings.findUnique({
       where: { userId: session.userId },
       select: {
@@ -68,6 +70,7 @@ async function SettingsContent() {
         createdAt: true,
       },
     }),
+    listApiKeys(session.userId),
   ]);
 
   // Vốn hiển thị là vốn nạp ròng theo sổ nạp/rút (#32); sổ trống thì dùng giá trị cũ.
@@ -106,6 +109,7 @@ async function SettingsContent() {
             <ProfileCard name={user?.name ?? null} email={user?.email ?? session.email} />
             <PasswordCard />
           </div>
+          <ApiKeysCard keys={apiKeys} max={MAX_API_KEYS_PER_USER} />
           <DangerCard />
         </div>
 

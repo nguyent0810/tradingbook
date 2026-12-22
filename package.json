@@ -2,7 +2,11 @@
   "name": "trading-journal-app",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "tradelog": "cli/tradelog.mjs"
+  },
   "scripts": {
+    "tradelog": "node cli/tradelog.mjs",
     "dev": "next dev",
     "build": "node scripts/prod-migrate-deploy.mjs && prisma generate && next build",
     "db:migrate:deploy": "prisma migrate deploy",

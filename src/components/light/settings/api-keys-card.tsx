@@ -1,0 +1,93 @@
+"use client";
+
+import { useActionState } from "react";
+import { createApiKeyAction, revokeApiKeyAction, type ApiKeyState } from "@/app/actions/api-keys";
+import type { ApiKeyView } from "@/lib/api-keys";
+import { fmtSessionStamp } from "@/lib/format/vn";
+
+/**
+ * Khoá API cá nhân cho công cụ dòng lệnh `tradelog`. Khoá chỉ hiện đúng một
+ * lần ngay sau khi tạo; máy chủ chỉ giữ bản băm.
+ */
+export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) {
+  const [state, formAction, pending] = useActionState<ApiKeyState, FormData>(
+    createApiKeyAction,
+    undefined
+  );
+  const full = keys.length >= max;
+
+  return (
+    <section className="lt-card" aria-labelledby="lt-st-apikeys" data-testid="settings-api-keys">
+      <div>
+        <h2 id="lt-st-apikeys" className="lt-card__title">
+          Khoá API
+        </h2>
+        <div className="lt-card__sub">
+          Dùng cho công cụ dòng lệnh <code>tradelog</code> để đăng video từ máy của bạn. Ai có khoá
+          đều đăng được lên tài khoản TikTok bạn đã kết nối, nên hãy giữ kín và thu hồi khi không dùng.
+        </div>
+      </div>
+
+      {state?.key ? (
+        <div className="lt-st-ok" role="status">
+          <div>Đã tạo khoá. Hãy sao chép ngay — khoá sẽ không hiện lại.</div>
+          <code className="lt-st-key" data-testid="settings-api-key-value">
+            {state.key}
+          </code>
+        </div>
+      ) : null}
+      {state && !state.success && state.message ? (
+        <div className="lt-banner lt-banner--error" role="alert">
+          {state.message}
+        </div>
+      ) : null}
+
+      {keys.length > 0 ? (
+        <ul className="lt-st-keys">
+          {keys.map((k) => (
+            <li key={k.id}>
+              <div>
+                <div className="lt-st-keys__name">{k.name}</div>
+                <div className="lt-note">
+                  <code>{k.prefix}…</code> · tạo {fmtSessionStamp(new Date(k.createdAt))} ·{" "}
+                  {k.lastUsedAt ? `dùng gần nhất ${fmtSessionStamp(new Date(k.lastUsedAt))}` : "chưa dùng"}
+                </div>
+              </div>
+              <form action={revokeApiKeyAction}>
+                <input type="hidden" name="id" value={k.id} />
+                <button type="submit" className="lt-btn" aria-label={`Thu hồi khoá ${k.name}`}>
+                  Thu hồi
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="lt-note">Chưa có khoá nào.</p>
+      )}
+
+      <form action={formAction} className="lt-st-form">
+        <div className="lt-st-stack">
+          <label htmlFor="lt-st-apikey-name" className="lt-st-label">
+            Tên khoá mới
+          </label>
+          <input
+            id="lt-st-apikey-name"
+            className="lt-st-text"
+            type="text"
+            name="name"
+            maxLength={60}
+            placeholder="ví dụ: Máy tính ở nhà"
+            disabled={full}
+          />
+        </div>
+        <div className="lt-actions">
+          <button type="submit" className="lt-btn lt-btn--primary" disabled={pending || full}>
+            {pending ? "Đang tạo…" : "Tạo khoá"}
+          </button>
+        </div>
+        {full ? <p className="lt-note">Đã đạt tối đa {max} khoá. Thu hồi một khoá để tạo khoá mới.</p> : null}
+      </form>
+    </section>
+  );
+}

@@ -8,6 +8,7 @@ export default defineConfig({
       "src/**/*.test.ts",
       "src/**/*.test.tsx",
       "scripts/lib/**/*.test.ts",
+      "cli/**/*.test.mjs",
     ],
     globals: false,
   },

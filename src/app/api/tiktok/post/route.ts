@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/session";
+import { requestUserId } from "@/lib/api-keys";
 import { getAccess } from "@/lib/tiktok/account";
 import { initDirectPost, PRIVACY_LEVELS, queryCreatorInfo, TikTokApiError } from "@/lib/tiktok/api";
 import { publicMediaUrl } from "@/lib/tiktok/media";
@@ -28,17 +28,17 @@ const Body = z.object({
  * creator info, so the browser cannot post with settings TikTok did not offer.
  */
 export async function POST(request: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const userId = await requestUserId(request);
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   const draft = parsed.data;
 
-  const access = await getAccess(session.userId);
+  const access = await getAccess(userId);
   if (!access.ok) return NextResponse.json({ error: access.reason }, { status: 409 });
 
-  const videoUrl = publicMediaUrl(draft.blobUrl, session.userId, access.config.siteUrl);
+  const videoUrl = publicMediaUrl(draft.blobUrl, userId, access.config.siteUrl);
   if (!videoUrl) return NextResponse.json({ error: "invalid_media" }, { status: 400 });
 
   let creator;
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   // untracked and its file is never deleted while TikTok is still pulling it.
   const post = await prisma.tikTokPost.create({
     data: {
-      userId: session.userId,
+      userId,
       mediaUrl: draft.blobUrl,
       title: draft.title,
       privacyLevel: draft.privacyLevel,
