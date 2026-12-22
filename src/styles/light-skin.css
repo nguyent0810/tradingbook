@@ -351,6 +351,10 @@
   .lt-root .tm-modal__head .tm-panel__meta {
     order: 9;
     flex: 1 0 100%;
+    /* CSS terminal đặt nowrap; dòng dài trên máy rất hẹp phải xuống dòng, không
+       bị `overflow: hidden` của modal cắt. */
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* Hàng "ghi chú · ô nhập · nút" của form dời cắt lỗ: ghi chú lên một hàng
      riêng, ô nhập và nút nằm hàng dưới. */
