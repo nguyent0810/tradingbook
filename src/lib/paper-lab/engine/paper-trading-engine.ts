@@ -486,7 +486,6 @@ export async function markPositionsAndDetectExits(
     // Phase 4 (flag-gated): trailing-stop maintenance + MFE/MAE/high-water update.
     // Uses only the current session bar (no lookahead). Legacy path (flag off)
     // keeps the original static stop/target behavior untouched.
-    let effectiveStop = pos.stopLossKvnd;
     /** Trail and excursion figures to store for the next session (trailing on). */
     let trail: {
       highWaterMarkKvnd: number | null;
@@ -496,10 +495,9 @@ export async function markPositionsAndDetectExits(
     } | null = null;
     if (dnaEnabled) {
       const dna = getManagerDna(pos.portfolio.agent.slug);
-      // Exit detection uses the PRIOR trailing stop, so a trail raised from this
-      // bar's high can never stop the position out on the same bar's low.
-      effectiveStop = Math.max(pos.stopLossKvnd, pos.trailingStopKvnd ?? pos.stopLossKvnd);
-
+      // Exit detection (dueExit, below) uses the PRIOR trailing stop, so a
+      // trail raised from this bar's high can never stop the position out on
+      // the same bar's low.
       const t = computeTrailingUpdate({
         avgEntryKvnd: pos.avgEntryKvnd,
         stopLossKvnd: pos.stopLossKvnd,
@@ -531,7 +529,8 @@ export async function markPositionsAndDetectExits(
       trailingStopKvnd: number | null;
       takeProfitKvnd: number;
     }): { reason: PaperExitReason; priceKvnd: number } | null => {
-      // With trailing on, the PRIOR trailing stop (see above).
+      // With trailing on, the stored (prior) trailing stop: the trail computed
+      // from this bar is written only after the exit is decided.
       const stop = dnaEnabled
         ? Math.max(levels.stopLossKvnd, levels.trailingStopKvnd ?? levels.stopLossKvnd)
         : levels.stopLossKvnd;
