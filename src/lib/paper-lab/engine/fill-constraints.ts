@@ -15,6 +15,13 @@
 
 /** A session's bar as the engine needs it. Prices in thousands of VND, as traded. */
 export type SessionBar = {
+  /**
+   * The session's opening price. With it, a stop the session opened below is
+   * filled at the open (not at the stop, a price that never traded), and a
+   * target the session opened above is filled at the open. Without it (a caller
+   * that only has low/high/close) both fill at their own level, as before.
+   */
+  open?: number | null;
   low: number;
   high: number;
   close: number;

@@ -74,6 +74,8 @@ A refused order is stored `REJECTED` with the code at the start of its reason.
 
 A stop or target exit that the session does not allow stays on the position (`pending_exit_reason`, `pending_exit_since`), is listed in the summary's `blockedExits`, and is tried again on every following session. When it goes through it sells at that session's close, even if the price is back above the stop. An agent's own EXIT or REDUCE that is refused is not carried over: the agent decides again next session.
 
+A stop is filled at the stop price, unless the session opened at or below it: then it is filled at the open (`min(stop, open)`), because the stop price never traded. A target is filled at the target, unless the session opened at or above it: then at the open (`max(target, open)`). When a session opens above the target and later trades below the stop, it is a target exit at the open. This needs the session's opening price, which only the free universe's bars carry; the scanner-universe mode fills at the stop or target as before.
+
 Tradability does not stop an order in the free universe.
 
 ## What is stored with each buy

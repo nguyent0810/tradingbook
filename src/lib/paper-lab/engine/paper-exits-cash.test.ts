@@ -117,6 +117,60 @@ describe("paper-lab exits and the portfolio's cash", () => {
     expect(state.positions[0]!.lastMarkedSession).toEqual(SESSION);
   });
 
+  it("a session that opens below the stop sells at the open, not at the stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    // Stop 19. The session gaps down: opens 18.2, trades 17.9 to 18.6.
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { open: 18.2, low: 17.9, high: 18.6, close: 18.4 }]]);
+
+    expect(await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, marks)).toBe(1);
+    // Before: sold at 19, a price the session never traded at.
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 18.2, exitReason: "STOP_LOSS_HIT", quantity: 1000 });
+    // R against the stop of 19 and the entry of 20: (18.2 - 20) / 1 = -1.8.
+    expect(state.trades[0]!.rMultiple).toBeCloseTo(-1.8, 6);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + netProceeds(18.2, 1000));
+  });
+
+  it("a session that opens above the stop and falls through it still sells at the stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { open: 19.6, low: 18.5, high: 19.8, close: 18.8 }]]);
+    expect(await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, marks)).toBe(1);
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 19, exitReason: "STOP_LOSS_HIT" });
+  });
+
+  it("a session that opens above the target sells at the open; one that rises to it, at the target", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    // Target 24.
+    const gap = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    await markPositionsAndDetectExits(makeFakePrisma(gap), SESSION, new Map([["AAA", { open: 24.6, low: 24.1, high: 25, close: 24.8 }]]));
+    expect(gap.trades[0]).toMatchObject({ exitKvnd: 24.6, exitReason: "TAKE_PROFIT_HIT" });
+
+    const reach = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    await markPositionsAndDetectExits(makeFakePrisma(reach), SESSION, new Map([["AAA", { open: 23.5, low: 23.2, high: 24.3, close: 24.1 }]]));
+    expect(reach.trades[0]).toMatchObject({ exitKvnd: 24, exitReason: "TAKE_PROFIT_HIT" });
+  });
+
+  it("a session that opens above the target and later trades below the stop is a target exit at the open", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", stopLossKvnd: 23.9 })]);
+    await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, new Map([["AAA", { open: 24.5, low: 23.5, high: 24.7, close: 23.6 }]]));
+    // The open came first. Without an opening price the stop is still checked first.
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 24.5, exitReason: "TAKE_PROFIT_HIT" });
+    const noOpen = freshState([position({ id: "pos-a", symbol: "AAA", stopLossKvnd: 23.9 })]);
+    await markPositionsAndDetectExits(makeFakePrisma(noOpen), SESSION, new Map([["AAA", { low: 23.5, high: 24.7, close: 23.6 }]]));
+    expect(noOpen.trades[0]).toMatchObject({ exitKvnd: 23.9, exitReason: "STOP_LOSS_HIT" });
+  });
+
+  it("a bar with no opening price fills at the stop, as before", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    for (const open of [undefined, null, 0]) {
+      const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+      await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, new Map([["AAA", { open, low: 17.9, high: 18.6, close: 18.4 }]]));
+      expect(state.trades[0]).toMatchObject({ exitKvnd: 19 });
+    }
+  });
+
   /** The position is read as it is, then an agent's ADD changes it before the exit writes. */
   const addLandsAfterRead = (prisma: ReturnType<typeof makeFakePrisma>, state: ReturnType<typeof freshState>, after: Record<string, unknown>) => {
     const realFindMany = prisma.paperPosition.findMany.bind(prisma.paperPosition);

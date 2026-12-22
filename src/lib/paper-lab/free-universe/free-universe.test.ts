@@ -98,8 +98,10 @@ describe("a symbol's history adjusted as of the session", () => {
       ...row("2026-01-15", 32.65, 0.8, 4_200_000),
       symbol: "SSI", floor: "HOSE", type: "STOCK", ceilingPrice: 35.65, floorPrice: 31.05,
     };
+    // A row nothing traded on has no opening price to fill at.
+    expect(toSessionBar({ ...session, open: 0 }).open).toBeNull();
     expect(toSessionBar(session)).toEqual({
-      low: session.low, high: session.high, close: 32.65, ceilingKvnd: 35.65, floorKvnd: 31.05, matchedVolume: 4_200_000,
+      open: session.open, low: session.low, high: session.high, close: 32.65, ceilingKvnd: 35.65, floorKvnd: 31.05, matchedVolume: 4_200_000,
     });
   });
 });

@@ -536,6 +536,13 @@ export async function markPositionsAndDetectExits(
         : levels.stopLossKvnd;
       // Due since an earlier session: sold at this close.
       if (levels.pendingExitReason) return { reason: levels.pendingExitReason, priceKvnd: bar.close };
+      // The open is the first price of the session. Opened at or below the
+      // stop: the stop order fills there, at min(stop, open), not at a stop
+      // price that never traded. Opened at or above the target: the target
+      // fills there, at max(target, open).
+      const open = bar.open != null && bar.open > 0 ? bar.open : null;
+      if (open != null && open <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: open };
+      if (open != null && open >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: open };
       if (bar.low <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: stop };
       if (bar.high >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: levels.takeProfitKvnd };
       return null;

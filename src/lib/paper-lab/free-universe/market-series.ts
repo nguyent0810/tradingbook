@@ -88,6 +88,8 @@ export function adjustmentStepOnSession(rows: readonly MarketSeriesRow[]): numbe
 /** The session's bar as the engine fills against it: raw prices, real limits, matched volume. */
 export function toSessionBar(row: MarketSessionRow): SessionBar {
   return {
+    // A row with no order-matched trade has no opening price to fill at.
+    open: row.open > 0 ? row.open : null,
     low: row.low,
     high: row.high,
     close: row.close,

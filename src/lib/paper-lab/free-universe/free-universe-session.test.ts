@@ -154,7 +154,7 @@ describe("the session as every agent sees it", () => {
     // An ETF is not offered to the agents but keeps its bar, for a position held in one.
     expect(session.bars.has("ETF")).toBe(true);
     expect(session.bars.get("AAA")).toEqual({
-      low: 29.8, high: 30.2, close: 30, ceilingKvnd: 32.1, floorKvnd: 27.9, matchedVolume: 1_000_000,
+      open: 30, low: 29.8, high: 30.2, close: 30, ceilingKvnd: 32.1, floorKvnd: 27.9, matchedVolume: 1_000_000,
     });
     // Illiquid, not in the scanner's universe: screened all the same, and said so.
     const upc = session.screens.get("UPC")!;
