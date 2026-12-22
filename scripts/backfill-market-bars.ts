@@ -33,6 +33,7 @@ import {
   planMarketBarBackfill,
   reconcileIsClean,
   reconcileStoredAdjustments,
+  reconcileWarnings,
 } from "../src/lib/market/market-bars-reconcile";
 import { writeMarketBarSession } from "../src/lib/market/market-bars-write";
 import { isoDayUtc } from "../src/lib/market/session-date";
@@ -121,7 +122,7 @@ async function main(): Promise<number> {
   // is reloaded.
   const stored = lines.filter((l) => l.outcome !== "skipped");
   const checkedAt = new Date();
-  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, checkedAt), {
+  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, checkedAt, { pauseMs: PAUSE_BETWEEN_SESSIONS_MS }), {
     mode: "full",
     today: vnToday(checkedAt),
   });
@@ -147,6 +148,7 @@ async function main(): Promise<number> {
     )
   );
   if (!apply) console.error("[backfill-market-bars] dry run: nothing was written. Add --apply to write.");
+  for (const line of reconcileWarnings(reconciled)) console.log(line);
   return reconcileIsClean(reconciled) ? 0 : 1;
 }
 

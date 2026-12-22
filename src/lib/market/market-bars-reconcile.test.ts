@@ -6,6 +6,7 @@ import {
   planMarketBarBackfill,
   reconcileIsClean,
   reconcileStoredAdjustments,
+  reconcileWarnings,
   type AdjustmentCandidate,
   type ReconcileDeps,
 } from "@/lib/market/market-bars-reconcile";
@@ -354,6 +355,75 @@ describe("reconcileStoredAdjustments: failures and limits", () => {
     const exact = await w.run(D(16), {}, "exact");
     expect(exact).toMatchObject({ ok: true, mode: "exact", sessionsRead: 4, reloaded: [{ symbol: "SSI", session: D(14) }] });
     expect(w.spliced(D(16))).toEqual([]);
+  });
+});
+
+describe("reconcileWarnings", () => {
+  it("says nothing after a clean run, reloads included", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    expect(reconcileWarnings(await w.run(D(15)))).toEqual([]);
+  });
+
+  it("names the symbols the ceiling stopped, and the command that lifts it", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const [line, ...more] = reconcileWarnings(await w.run(D(15), {}, "daily", 0));
+    expect(more).toEqual([]);
+    expect(line).toMatch(/^::warning title=market_daily_bars adjusted prices::1 symbols look re-adjusted at once/);
+    expect(line).toContain("NOTHING was reloaded");
+    expect(line).toContain("npx tsx scripts/reconcile-market-bars.ts --apply");
+    expect(line).toMatch(/Symbols: SSI$/);
+  });
+
+  it("names a symbol that could not be reloaded, with the reason", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const lines = reconcileWarnings(
+      await w.run(D(15), {
+        fetchHistory: async () => {
+          throw new Error("finfo answered HTTP 503");
+        },
+      })
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^::warning /);
+    expect(lines[0]).toContain("NOT reloaded");
+    expect(lines[0]).toContain("SSI (finfo answered HTTP 503)");
+  });
+
+  it("names a session that could not be read again", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const lines = reconcileWarnings(
+      await w.run(D(15), {
+        fetchSession: async () => {
+          throw new Error("timeout");
+        },
+      })
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("NOT checked");
+    expect(lines[0]).toContain("2026-01-12 (2 symbol(s): timeout)");
+  });
+
+  it("keeps a long list on one line: forty names and a count", () => {
+    const symbols = Array.from({ length: 200 }, (_, i) => `S${String(i).padStart(3, "0")}`);
+    const [line] = reconcileWarnings({
+      ok: false,
+      reason: "too_many_readjusted",
+      readjusted: 200,
+      symbols,
+      mode: "daily",
+      sessionsRead: 1,
+      compared: 1500,
+      readToday: 0,
+      deferred: { sessions: 0, symbols: 0 },
+      unchecked: [],
+    });
+    expect(line).toContain("S039 and 160 more");
+    expect(line).not.toContain("S040");
+    expect(line).not.toContain("\n");
   });
 });
 

@@ -184,6 +184,53 @@ export function reconcileIsClean(result: ReconcileResult): boolean {
   return result.ok && result.failed.length === 0 && result.unchecked.length === 0;
 }
 
+/** Most symbol names in one warning line; the rest are counted. */
+const WARNING_NAMES = 40;
+
+function names(list: readonly string[]): string {
+  const shown = list.slice(0, WARNING_NAMES).join(", ");
+  return list.length > WARNING_NAMES ? `${shown} and ${list.length - WARNING_NAMES} more` : shown;
+}
+
+/**
+ * What a run left undone, as GitHub Actions annotations (`::warning::`), so
+ * that it shows on the run's summary page even though the step that prints it
+ * is allowed to fail. Empty for a clean run. Every line names the symbols or
+ * sessions concerned and says what happens next.
+ */
+export function reconcileWarnings(result: ReconcileResult): string[] {
+  const title = "::warning title=market_daily_bars adjusted prices::";
+  const manual = "npx tsx scripts/reconcile-market-bars.ts --apply";
+  const out: string[] = [];
+  if (!result.ok) {
+    out.push(
+      `${title}${result.readjusted} symbols look re-adjusted at once, above the daily ceiling: NOTHING was reloaded. ` +
+        `Their adjusted series are on two bases until this is run by hand (after checking the feed): ${manual}. ` +
+        `Symbols: ${names(result.symbols)}`
+    );
+  } else if (result.failed.length > 0) {
+    out.push(
+      `${title}re-adjusted by the feed but NOT reloaded (on two bases until a later run succeeds): ` +
+        result.failed
+          .slice(0, WARNING_NAMES)
+          .map((f) => `${f.symbol} (${f.reason})`)
+          .join("; ") +
+        (result.failed.length > WARNING_NAMES ? ` and ${result.failed.length - WARNING_NAMES} more` : "")
+    );
+  }
+  if (result.unchecked.length > 0) {
+    out.push(
+      `${title}${result.unchecked.length} stored session(s) could not be read again, so their symbols were NOT checked by this run ` +
+        `(the next run checks them again): ` +
+        result.unchecked
+          .slice(0, 10)
+          .map((u) => `${u.session} (${u.symbols} symbol(s): ${u.reason})`)
+          .join("; ")
+    );
+  }
+  return out;
+}
+
 export async function reconcileStoredAdjustments(
   deps: ReconcileDeps,
   options: ReconcileOptions

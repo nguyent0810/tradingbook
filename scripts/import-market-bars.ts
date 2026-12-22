@@ -27,7 +27,11 @@ import {
   evaluateMarketBarSession,
   toMarketBarRecords,
 } from "../src/lib/market/market-bars-finfo";
-import { reconcileIsClean, reconcileStoredAdjustments } from "../src/lib/market/market-bars-reconcile";
+import {
+  reconcileIsClean,
+  reconcileStoredAdjustments,
+  reconcileWarnings,
+} from "../src/lib/market/market-bars-reconcile";
 import { writeMarketBarSession } from "../src/lib/market/market-bars-write";
 import { arg, fetchSessionBars, reconcileDeps, vnToday } from "./lib/market-bars-io";
 
@@ -80,6 +84,9 @@ async function main(): Promise<number> {
     )
   );
 
+  // This step may fail without failing the workflow, so what it left undone is
+  // also printed as annotations, with the symbols named.
+  for (const line of reconcileWarnings(reconciled)) console.log(line);
   return reconcileIsClean(reconciled) ? 0 : 1;
 }
 
@@ -88,7 +95,10 @@ main()
     process.exitCode = code;
   })
   .catch((e) => {
-    console.error(e instanceof Error ? e.message : e);
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(message);
+    // The step may fail without failing the workflow: leave a visible trace.
+    console.log(`::warning title=market_daily_bars import::not completed: ${message.replace(/\s+/g, " ").slice(0, 400)}`);
     process.exitCode = 1;
   })
   .finally(async () => {

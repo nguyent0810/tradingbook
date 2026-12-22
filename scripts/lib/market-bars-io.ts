@@ -79,8 +79,18 @@ async function adjustmentCandidates(
   return out;
 }
 
-/** @param write false in a dry run: re-adjusted symbols are found and listed, nothing is written. */
-export function reconcileDeps(prisma: PrismaClient, write: boolean, now: Date): ReconcileDeps {
+/**
+ * @param write   false in a dry run: re-adjusted symbols are found and listed, nothing is written.
+ * @param pauseMs wait before each request to the feed, for a run that makes hundreds.
+ */
+export function reconcileDeps(
+  prisma: PrismaClient,
+  write: boolean,
+  now: Date,
+  options: { pauseMs?: number } = {}
+): ReconcileDeps {
+  const pause = () =>
+    options.pauseMs ? new Promise<void>((resolve) => setTimeout(resolve, options.pauseMs)) : Promise.resolve();
   return {
     candidates: (scope) => adjustmentCandidates(prisma, scope),
     storedSessions: async () =>
@@ -100,9 +110,14 @@ export function reconcileDeps(prisma: PrismaClient, write: boolean, now: Date): 
           select: { date: true },
         })
       ).map((r) => isoDayUtc(r.date)),
-    fetchSession: async (session) => (await fetchSessionBars(session)).rows,
-    fetchHistory: async (symbol, fromDay) =>
-      parseMarketBarsResponse(await finfoGetAllRows(marketBarsBySymbolUrl(symbol, fromDay), net), { symbol }).rows,
+    fetchSession: async (session) => {
+      await pause();
+      return (await fetchSessionBars(session)).rows;
+    },
+    fetchHistory: async (symbol, fromDay) => {
+      await pause();
+      return parseMarketBarsResponse(await finfoGetAllRows(marketBarsBySymbolUrl(symbol, fromDay), net), { symbol }).rows;
+    },
     apply: write ? (plan) => applyAdjustmentReload(prisma, plan, vnCalendarDay(now)) : undefined,
   };
 }
