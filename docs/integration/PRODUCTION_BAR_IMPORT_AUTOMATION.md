@@ -82,11 +82,13 @@ Manual check: `curl -sS -H "Authorization: Bearer $CRON_SECRET" "$DEPLOYMENT_URL
 - **Unsettled bar** (`src/lib/market/unsettled-bar-guard.ts`): both importers skip a bar dated the
   VN "today" before 15:30 ICT, and any future-dated bar. A run delayed into the next session
   therefore cannot store a half-day bar.
-- **Missing symbols** (`scripts/lib/fetch-failure-threshold.mjs`): the equity fetch fails only when
-  the symbols without data exceed 5% of the universe (per shard), with at least
-  `FETCH_FAIL_MIN_ALLOWED` (default 3) always tolerated, or when a list larger than that returns
-  nothing at all. Before, the fetch's own target list was the denominator, so one dead symbol as
-  the only stale target (BCR on 8, 12 and 16 Dec 2026) failed the whole run.
+- **Missing symbols** (`src/lib/market/fetch-failure-threshold.ts`, run by
+  `scripts/check-fetch-failures.ts` on the sum of all shards, before anything is imported):
+  symbols the feeds answer with **no data** are tolerated up to `FETCH_EMPTY_MAX_SYMBOLS`
+  (default 3); symbols whose request **still errors after the retries** are tolerated up to 5% of
+  the symbols that run had to fetch, with no minimum (3 errors out of 3 targets fail). Before,
+  `failed / targets > 5%` meant one dead symbol as the only stale target (BCR on 8, 12 and
+  16 Dec 2026) failed the whole run.
 - **Retry** (`fetch_stock_bars.py --retry-errored-passes 2 --retry-wait 45`): symbols whose request
   raised are fetched again, twice, 45 s apart. Symbols the feeds answer with no data are not retried.
 
