@@ -162,6 +162,30 @@ describe("bảng giá", () => {
     expect(quote(model, "Khối ngoại")?.value).toBe("—");
   });
 
+  it("khối ngoại đúng phiên của nến mới nhất: hiện số, ngày phiên và phạm vi", () => {
+    const base = input();
+    const lastDate = base.bars[base.bars.length - 1].date;
+    const cell = quote(buildF7ViewModel(input({ foreignSessionDate: lastDate })), "Khối ngoại");
+    expect(cell?.value).not.toBe("—");
+    expect(cell?.note).toContain("Phiên ");
+    expect(cell?.note).toContain("gồm cả thoả thuận");
+  });
+
+  it("khối ngoại của phiên cũ hơn nến mới nhất: ẩn số, ghi phiên của số gần nhất", () => {
+    const cell = quote(
+      buildF7ViewModel(input({ foreignSessionDate: new Date(Date.UTC(2025, 10, 6)) })),
+      "Khối ngoại",
+    );
+    expect(cell?.value).toBe("—");
+    expect(cell?.note).toContain("Chưa có dữ liệu phiên này");
+    expect(cell?.note).toContain("06/11/2025");
+  });
+
+  it("không có số khối ngoại: ghi rõ chưa có dữ liệu", () => {
+    const cell = quote(buildF7ViewModel(input({ foreignNetVnd: null })), "Khối ngoại");
+    expect(cell?.note).toBe("Chưa có dữ liệu");
+  });
+
   it("nêu rõ phiên của bảng giá", () => {
     expect(quote(buildF7ViewModel(input()), "Phiên")?.value).toBe("2026-08-30");
   });

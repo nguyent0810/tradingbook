@@ -87,7 +87,7 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
   const [
     barRows,
     latestScan,
-    context,
+    contextRow,
     foreign,
     verdict,
     regime,
@@ -114,14 +114,20 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
         .findFirst({
           where: { symbolId: stockSymbol.id },
           orderBy: { sessionDate: "desc" },
-          select: { close: true, volMa20: true, volRatioMa20: true, foreignNetValue1d: true },
+          select: {
+            sessionDate: true,
+            close: true,
+            volMa20: true,
+            volRatioMa20: true,
+            foreignNetValue1d: true,
+          },
         })
         .catch(optional("prisma.symbolMarketContextDaily.findFirst()", null)),
       prisma.foreignTradeDaily
         .findFirst({
           where: { symbolId: stockSymbol.id },
           orderBy: { sessionDate: "desc" },
-          select: { netValueVnd: true },
+          select: { sessionDate: true, netValueVnd: true },
         })
         .catch(optional("prisma.foreignTradeDaily.findFirst()", null)),
       loadTerminalVerdict(),
@@ -182,6 +188,24 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
 
   // Còn ô "GTGD 20N" trên bảng giá là một thống kê thị trường — ở đó phiên MỚI
   // NHẤT mới đúng. Hai con số này trả lời hai câu hỏi khác nhau.
+  //
+  // Cả hai truy vấn bối cảnh lấy dòng MỚI NHẤT của mã, không lọc ngày: khi nguồn
+  // ngừng cập nhật, dòng đó có thể cũ nhiều tuần. Dòng bối cảnh không thuộc phiên
+  // của nến mới nhất thì bỏ — GTGD 20N và khối lượng so với MA20 để trống thay vì
+  // hiện số của phiên khác như số của phiên đang xem.
+  const latestBarDate = bars.length > 0 ? bars[bars.length - 1].date : null;
+  const isLatestBarSession = (d: Date) =>
+    latestBarDate != null &&
+    d.toISOString().slice(0, 10) === latestBarDate.toISOString().slice(0, 10);
+  const context = contextRow && isLatestBarSession(contextRow.sessionDate) ? contextRow : null;
+  // Khối ngoại: giữ phiên của con số để view model tự quyết hiện hay ẩn. Dòng
+  // bối cảnh chỉ thay thế khi bảng khối ngoại không có dòng nào của mã.
+  const foreignPoint =
+    foreign != null
+      ? { netVnd: foreign.netValueVnd, sessionDate: foreign.sessionDate }
+      : contextRow?.foreignNetValue1d != null
+        ? { netVnd: contextRow.foreignNetValue1d, sessionDate: contextRow.sessionDate }
+        : null;
   const avgValue20Vnd =
     context?.close != null && context.volMa20 != null
       ? context.close * 1000 * context.volMa20
@@ -224,7 +248,8 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
     prospectiveN: suggestions.prospectiveN,
     avgValue20Vnd,
     volumeRatioMa20: context?.volRatioMa20 ?? null,
-    foreignNetVnd: foreign?.netValueVnd ?? context?.foreignNetValue1d ?? null,
+    foreignNetVnd: foreignPoint?.netVnd ?? null,
+    foreignSessionDate: foreignPoint?.sessionDate ?? null,
     rs20SpreadPct: rsMap.get(stockSymbol.symbol)?.rs20SpreadPct ?? null,
     scanHistory: realScanHistory.map((row) => ({
       sessionDate: row.barDate,

@@ -1,5 +1,6 @@
 import {
   GAP,
+  fmtSessionDate,
   fmtNum,
   fmtPct,
   fmtSigned,
@@ -46,7 +47,8 @@ export type F7Candle = {
   rising: boolean;
 };
 
-export type F7QuoteCell = { key: string; value: string; color: string };
+/** `note`: chú thích nhỏ dưới nhãn (phiên của số liệu, phạm vi của con số). */
+export type F7QuoteCell = { key: string; value: string; color: string; note?: string };
 export type F7TechRow = { key: string; value: string; status: string; color: string };
 export type F7HistoryRow = { time: string; message: string; color: string };
 
@@ -185,6 +187,50 @@ export function atrPct(bars: readonly Bar[], period = 14): number | null {
   return lastClose > 0 ? (atr / lastClose) * 100 : null;
 }
 
+/** Số khối ngoại của nguồn gồm cả giao dịch thoả thuận và lô lẻ, không chỉ khớp lệnh. */
+export const FOREIGN_SCOPE_NOTE = "gồm cả thoả thuận";
+
+function sameUtcDay(a: Date, b: Date): boolean {
+  return a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
+}
+
+/**
+ * Ô "Khối ngoại" của bảng giá phiên. Số của một phiên khác phiên đang xem bị ẩn
+ * (kèm ngày của số gần nhất) thay vì hiện như số hiện tại.
+ */
+function foreignCell(
+  netVnd: number | null,
+  sessionDate: Date | null | undefined,
+  barDate: Date | null,
+): F7QuoteCell {
+  const key = "Khối ngoại";
+  if (netVnd == null) {
+    return { key, value: GAP, color: valueToneVar(null), note: "Chưa có dữ liệu" };
+  }
+  if (sessionDate != null && barDate != null && !sameUtcDay(sessionDate, barDate)) {
+    return {
+      key,
+      value: GAP,
+      color: valueToneVar(null),
+      note: `Chưa có dữ liệu phiên này; số gần nhất thuộc phiên ${fmtSessionDate(sessionDate)}`,
+    };
+  }
+  return {
+    key,
+    value: fmtVndCompact(netVnd),
+    // Ròng bằng 0 là CÂN BẰNG, không phải mua ròng ⇒ vàng tham chiếu.
+    color: valueToneVar(netVnd),
+    note:
+      sessionDate != null
+        ? `Phiên ${fmtSessionDate(sessionDate)} · ${FOREIGN_SCOPE_NOTE}`
+        : sentenceCase(FOREIGN_SCOPE_NOTE),
+  };
+}
+
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export type F7ViewModelInput = {
   symbol: string;
   exchange: string | null;
@@ -217,6 +263,12 @@ export type F7ViewModelInput = {
   volumeRatioMa20: number | null;
   /** Khối ngoại mua ròng phiên gần nhất (đồng). */
   foreignNetVnd: number | null;
+  /**
+   * Phiên của `foreignNetVnd`. Khác phiên của nến mới nhất thì con số KHÔNG được
+   * hiện như số của phiên đang xem: ô để trống và ghi rõ số gần nhất thuộc phiên
+   * nào. Bỏ trống (`undefined`) = nơi gọi không biết phiên, ô không ghi ngày.
+   */
+  foreignSessionDate?: Date | null;
   /** RS20 vs VNINDEX (điểm phần trăm). */
   rs20SpreadPct: number | null;
   /** Lịch sử mã xuất hiện trong các lần quét. */
@@ -407,12 +459,7 @@ export function buildF7ViewModel(input: F7ViewModelInput): F7ViewModel {
       value: input.avgValue20Vnd != null ? fmtVndCompact(input.avgValue20Vnd) : GAP,
       color: input.avgValue20Vnd != null ? "var(--tm-text-value)" : "var(--tm-text-faint)",
     },
-    {
-      key: "Khối ngoại",
-      value: input.foreignNetVnd != null ? fmtVndCompact(input.foreignNetVnd) : GAP,
-      // Ròng bằng 0 là CÂN BẰNG, không phải mua ròng ⇒ vàng tham chiếu.
-      color: valueToneVar(input.foreignNetVnd),
-    },
+    foreignCell(input.foreignNetVnd, input.foreignSessionDate, last?.date ?? null),
     {
       // Ngày của bar đang hiển thị — người đọc phải biết bảng giá này là phiên nào.
       key: "Phiên",
