@@ -197,6 +197,27 @@ function sameUtcDay(a: Date, b: Date): boolean {
   return a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
 }
 
+export type ForeignPoint = { netVnd: number; sessionDate: Date };
+
+/**
+ * Chọn số khối ngoại để hiện, từ các nguồn theo thứ tự ưu tiên. Nguồn nào đúng
+ * phiên của nến mới nhất và có giá trị (0 vẫn là giá trị) thì thắng, dù nguồn
+ * đứng trước nó có một dòng cũ hơn. Không nguồn nào đúng phiên thì trả dòng có
+ * giá trị gần đây nhất, để ô nêu được "số gần nhất thuộc phiên nào".
+ */
+export function pickForeignPoint(
+  sources: readonly ({ netVnd: number | null; sessionDate: Date } | null)[],
+  barDate: Date | null,
+): ForeignPoint | null {
+  const usable = sources.filter(
+    (s): s is ForeignPoint => s != null && s.netVnd != null && Number.isFinite(s.netVnd),
+  );
+  if (usable.length === 0) return null;
+  const current = barDate ? usable.find((s) => sameUtcDay(s.sessionDate, barDate)) : undefined;
+  if (current) return current;
+  return usable.reduce((a, b) => (b.sessionDate.getTime() > a.sessionDate.getTime() ? b : a));
+}
+
 /**
  * Ô "Khối ngoại" của bảng giá phiên. Số của một phiên khác phiên đang xem bị ẩn
  * (kèm ngày của số gần nhất) thay vì hiện như số hiện tại.
@@ -207,10 +228,12 @@ function foreignCell(
   barDate: Date | null,
 ): F7QuoteCell {
   const key = "Khối ngoại";
-  if (netVnd == null) {
+  // Không có nến thì không có phiên nào để đối chiếu: không hiện số của một phiên
+  // không xác định như số đang xem.
+  if (netVnd == null || barDate == null) {
     return { key, value: GAP, color: valueToneVar(null), note: "Chưa có dữ liệu" };
   }
-  if (sessionDate != null && barDate != null && !sameUtcDay(sessionDate, barDate)) {
+  if (sessionDate != null && !sameUtcDay(sessionDate, barDate)) {
     return {
       key,
       value: GAP,

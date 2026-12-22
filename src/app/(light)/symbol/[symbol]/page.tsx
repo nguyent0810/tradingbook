@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { SymbolScreen } from "@/components/light/symbol/symbol-screen";
-import { buildF7ViewModel, type Bar } from "@/lib/symbol/terminal/f7-view-model";
+import { buildF7ViewModel, pickForeignPoint, type Bar } from "@/lib/symbol/terminal/f7-view-model";
 import { loadTerminalVerdict } from "@/lib/terminal/load-terminal-verdict";
 import { getMarketRegimeFromDb } from "@/lib/playbook/get-market-regime";
 import { readLiveGate1 } from "@/lib/terminal/gate1-live";
@@ -198,14 +198,17 @@ async function SymbolContent({ symbolKey }: { symbolKey: string }) {
     latestBarDate != null &&
     d.toISOString().slice(0, 10) === latestBarDate.toISOString().slice(0, 10);
   const context = contextRow && isLatestBarSession(contextRow.sessionDate) ? contextRow : null;
-  // Khối ngoại: giữ phiên của con số để view model tự quyết hiện hay ẩn. Dòng
-  // bối cảnh chỉ thay thế khi bảng khối ngoại không có dòng nào của mã.
-  const foreignPoint =
-    foreign != null
-      ? { netVnd: foreign.netValueVnd, sessionDate: foreign.sessionDate }
-      : contextRow?.foreignNetValue1d != null
+  // Khối ngoại có hai nguồn: bảng khối ngoại và dòng bối cảnh của mã. Giữ phiên
+  // của con số để view model tự quyết hiện hay ẩn.
+  const foreignPoint = pickForeignPoint(
+    [
+      foreign ? { netVnd: foreign.netValueVnd, sessionDate: foreign.sessionDate } : null,
+      contextRow
         ? { netVnd: contextRow.foreignNetValue1d, sessionDate: contextRow.sessionDate }
-        : null;
+        : null,
+    ],
+    latestBarDate,
+  );
   const avgValue20Vnd =
     context?.close != null && context.volMa20 != null
       ? context.close * 1000 * context.volMa20

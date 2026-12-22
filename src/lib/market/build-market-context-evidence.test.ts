@@ -81,6 +81,19 @@ describe("buildMarketContextCockpitChips", () => {
     );
   });
 
+  it("thiếu số 1D mà DTO còn tổng 5D/10D: vẫn không dựng dòng tổng", () => {
+    const chips = buildMarketContextCockpitChips({
+      ...prodLikeContext,
+      market: {
+        ...prodLikeContext.market!,
+        foreignNetValue1d: null,
+        foreignNetValue5d: -100_000_000_000,
+        foreignNetValue10d: 50_000_000_000,
+      },
+    });
+    expect(chips.some((c) => c.id.startsWith("market_foreign_") && c.id.endsWith("d"))).toBe(false);
+  });
+
   it("phiên chưa có số 1D thì không dựng dòng tổng nào", () => {
     const chips = buildMarketContextCockpitChips({
       ...prodLikeContext,

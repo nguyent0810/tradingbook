@@ -3,6 +3,7 @@ import type { TradeSuggestion, TradeSuggestionResult } from "@/lib/trades/trade-
 import {
   atrPct,
   buildF7ViewModel,
+  pickForeignPoint,
   priceBandPct,
   rsi,
   sma,
@@ -190,6 +191,15 @@ describe("bảng giá", () => {
     const row = tech(buildF7ViewModel(input({ volumeRatioMa20: null })), "KL vs B/Q 20N");
     expect(row?.value).toBe("—");
     expect(row?.status).toBe("Chưa có dữ liệu phiên này");
+  });
+
+  it("không có nến nào: số khối ngoại không hiện vì không có phiên để đối chiếu", () => {
+    const cell = quote(
+      buildF7ViewModel(input({ bars: [], foreignSessionDate: new Date(Date.UTC(2026, 7, 25)) })),
+      "Khối ngoại",
+    );
+    expect(cell?.value).toBe("—");
+    expect(cell?.note).toBe("Chưa có dữ liệu");
   });
 
   it("không có số khối ngoại: ghi rõ chưa có dữ liệu", () => {
@@ -503,5 +513,61 @@ describe("màu bảng giá không nói thay dữ liệu", () => {
     expect(quote(buildF7ViewModel(input({ foreignNetVnd: -5 })), "Khối ngoại")?.color).toBe(
       "var(--tm-down)"
     );
+  });
+});
+
+describe("pickForeignPoint", () => {
+  const d = (day: number) => new Date(Date.UTC(2026, 11, day));
+
+  it("nguồn sau đúng phiên thắng nguồn trước có dòng cũ hơn", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 5, sessionDate: d(18) },
+          { netVnd: -7, sessionDate: d(21) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: -7, sessionDate: d(21) });
+  });
+
+  it("nguồn trước đúng phiên nhưng null thì lấy nguồn sau đúng phiên, kể cả bằng 0", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: null, sessionDate: d(21) },
+          { netVnd: 0, sessionDate: d(21) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: 0, sessionDate: d(21) });
+  });
+
+  it("cả hai nguồn đúng phiên thì nguồn đứng trước thắng", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 1, sessionDate: d(21) },
+          { netVnd: 2, sessionDate: d(21) },
+        ],
+        d(21),
+      )?.netVnd,
+    ).toBe(1);
+  });
+
+  it("không nguồn nào đúng phiên: trả dòng có giá trị gần đây nhất", () => {
+    expect(
+      pickForeignPoint(
+        [
+          { netVnd: 5, sessionDate: d(6) },
+          { netVnd: 9, sessionDate: d(18) },
+        ],
+        d(21),
+      ),
+    ).toEqual({ netVnd: 9, sessionDate: d(18) });
+  });
+
+  it("không nguồn nào có giá trị: null", () => {
+    expect(pickForeignPoint([null, { netVnd: null, sessionDate: d(21) }], d(21))).toBeNull();
   });
 });

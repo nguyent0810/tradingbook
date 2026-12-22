@@ -81,7 +81,9 @@ export function buildMarketContextCockpitChips(
   }
 
   const foreign5d = formatForeignFlowNetLabel(market.foreignNetValue5d);
-  if (foreign5d != null) {
+  if (foreign1d == null) {
+    // Thiếu số 1 phiên: không dựng tổng, kể cả khi DTO còn giữ một tổng cũ.
+  } else if (foreign5d != null) {
     chips.push({
       id: "market_foreign_5d",
       label: "Foreign 5D",
@@ -89,12 +91,14 @@ export function buildMarketContextCockpitChips(
       provenance: "real",
       hint: FOREIGN_SCOPE_HINT,
     });
-  } else if (foreign1d != null) {
+  } else {
     chips.push(rollupPendingChip("market_foreign_5d", "Foreign 5D", 5));
   }
 
   const foreign10d = formatForeignFlowNetLabel(market.foreignNetValue10d);
-  if (foreign10d != null) {
+  if (foreign1d == null) {
+    // Thiếu số 1 phiên: không dựng tổng, kể cả khi DTO còn giữ một tổng cũ.
+  } else if (foreign10d != null) {
     chips.push({
       id: "market_foreign_10d",
       label: "Foreign 10D",
@@ -102,7 +106,7 @@ export function buildMarketContextCockpitChips(
       provenance: "real",
       hint: FOREIGN_SCOPE_HINT,
     });
-  } else if (foreign1d != null) {
+  } else {
     chips.push(rollupPendingChip("market_foreign_10d", "Foreign 10D", 10));
   }
 
