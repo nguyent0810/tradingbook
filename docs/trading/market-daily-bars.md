@@ -54,21 +54,35 @@ Limits:
 - More than 150 re-adjusted symbols in one daily run is treated as a fault of the feed: nothing is reloaded and the run exits 1, every day, until the full check is run by hand.
 - `adjusted_as_of` differs between rows of one symbol in normal operation (each daily row carries its own day). Equal bases, different dates.
 
+Above 40 stored sessions to read again in one daily run, the session shared by the most symbols is always read and the others take turns, counted in working days (the workflow runs Monday to Friday): each is read within `ceil(others / 39)` consecutive working-day runs. A run that leaves sessions for later says how many in a warning.
+
+Accepted limit of the threshold: a change of one dong (0.001) in the adjusted price of a stock priced near 1,000 dong is below the absolute part (0.0015) and is not seen.
+
 When the daily step leaves something undone it prints a GitHub annotation (`::warning title=market_daily_bars adjusted prices::...`) naming the symbols or sessions, because the step itself is allowed to fail.
 
 ## Daily import
 
-Last step of `.github/workflows/production-bar-import.yml`, `continue-on-error`, 10-minute limit, after the scan has been triggered:
+Last step of `.github/workflows/production-bar-import.yml`, `continue-on-error`, after the scan has been triggered:
 
 ```bash
-npx tsx scripts/import-market-bars.ts --session-date "$SESSION"
+npx tsx scripts/import-market-bars.ts --session-date "$SESSION" --budget-seconds 240 --deadline-epoch "$DEADLINE"
 ```
+
+In order, each run:
+
+1. looks at the ten trading sessions before its own (VNINDEX bars) and loads every one that has no row in the table, oldest first. A session an earlier run missed (feed down, answer refused, the fallback run cancelled as redundant before this step) is therefore loaded by the next run that gets here. A session read on a later day is stored with source `vndirect:finfo:backfill` and that day's `adjusted_as_of`. Sessions that have rows are not touched;
+2. stores its own session;
+3. makes the adjustment check above.
+
+One session failing does not stop the others. A session that is still missing afterwards is named in `::warning title=market_daily_bars sessions::...` and the step exits 1. Paper Lab's free universe waits for a session with no bars, so this warning means it is waiting.
+
+**Time.** `continue-on-error` does not cover the job's 45-minute timeout, and a job that times out is not `success`: `prospective-recorder.yml` runs only after a successful import, so the prospective record of that session would not be written by that run. The job took 27 to 36 minutes in the eight successful runs from 8 to 21 December 2026 (before the foreign-trade and market-bars steps existed). The step therefore stops itself: it starts no new session and no new symbol reload after 240 seconds, or after minute 41 of the job, whichever is earlier, and does not start at all past minute 41. Its own timeout is 6 minutes, as a backstop. A reload in progress is finished (one transaction per symbol). What was not started is named in a warning and done by the next run, which works from what is stored.
 
 Exit 0 stored (or already stored) and the adjustment check complete; exit 3 nothing storable (the session is today and it is before 15:30 ICT, no rows, or fewer than 100 HOSE instruments traded), with `refusal=<reason>`; exit 1 error, or the session is stored and the adjustment check was not completed.
 
 A session is refused whole (exit 1, nothing stored) when the feed's answer is not known to be complete (the rows received are not as many as its `totalElements`) or when an instrument with matched volume has a zero price. Rows already stored for the session are never changed; a second run adds only missing symbols.
 
-A session this step misses is not filled by the next day's run. Fill it with the history load below.
+A session missed for more than ten trading sessions is not filled by the daily run. Fill it with the history load below.
 
 ## History load
 

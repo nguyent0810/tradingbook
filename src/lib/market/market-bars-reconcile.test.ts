@@ -115,9 +115,15 @@ function world(raw: Record<string, Record<string, number>>, events: Event[]) {
     store,
     deps,
     /** Run the check on `today`, as the daily import does after storing. */
-    run: (today: string, over: Partial<ReconcileDeps> = {}, mode: "daily" | "full" | "exact" = "daily", maxSymbols?: number) => {
+    run: (
+      today: string,
+      over: Partial<ReconcileDeps> = {},
+      mode: "daily" | "full" | "exact" = "daily",
+      maxSymbols?: number,
+      outOfTime?: () => boolean
+    ) => {
       state.today = today;
-      return reconcileStoredAdjustments({ ...deps, ...over }, { mode, today, maxSymbols });
+      return reconcileStoredAdjustments({ ...deps, ...over }, { mode, today, maxSymbols, outOfTime });
     },
     /** Symbols whose stored series is not what the feed says today: on two bases. */
     spliced: (today: string) => {
@@ -382,6 +388,52 @@ describe("reconcileStoredAdjustments: failures and limits", () => {
   });
 });
 
+describe("reconcileStoredAdjustments: a time limit", () => {
+  const TWO_EVENTS: Event[] = [SSI_EVENT, { symbol: "HPG", exDate: D(15), factor: 0.9 }];
+  const both = () => world({ SSI: flat(9, 19, 33.35), HPG: flat(9, 19, 27) }, TWO_EVENTS);
+
+  it("stops between two symbols, leaves the second whole, and the next run reloads it", async () => {
+    const w = both();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    expect(w.spliced(D(15))).toEqual(["HPG", "SSI"]);
+
+    // Time for the session to be read and one symbol to be reloaded.
+    let asked = 0;
+    const first = await w.run(D(15), {}, "daily", undefined, () => (asked += 1) > 2);
+    expect(first).toMatchObject({
+      ok: true,
+      sessionsRead: 1,
+      reloaded: [{ symbol: "HPG", dates: 4 }],
+      failed: [],
+      stoppedForTime: { sessions: 0, symbols: ["SSI"] },
+    });
+    expect(reconcileIsClean(first)).toBe(false);
+    // HPG is on one basis; SSI is exactly as it was, not half written.
+    expect(w.spliced(D(15))).toEqual(["SSI"]);
+    const [line, ...more] = reconcileWarnings(first);
+    expect(more).toEqual([]);
+    expect(line).toContain("the run stopped at its time limit");
+    expect(line).toContain("1 re-adjusted symbol(s) NOT reloaded (on two bases until the next run): SSI");
+
+    // The next day's run starts from what is stored and finds SSI again.
+    w.store(D(16));
+    const second = await w.run(D(16));
+    expect(second).toMatchObject({ ok: true, reloaded: [{ symbol: "SSI" }], stoppedForTime: { sessions: 0, symbols: [] } });
+    expect(reconcileIsClean(second)).toBe(true);
+    expect(w.spliced(D(16))).toEqual([]);
+  });
+
+  it("reads no session at all when the time is already up, and says so", async () => {
+    const w = both();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const result = await w.run(D(15), {}, "daily", undefined, () => true);
+    expect(result).toMatchObject({ ok: true, sessionsRead: 0, compared: 0, reloaded: [], stoppedForTime: { sessions: 1, symbols: [] } });
+    expect(w.calls.sessions).toEqual([]);
+    expect(reconcileIsClean(result)).toBe(false);
+    expect(reconcileWarnings(result)[0]).toContain("1 stored session(s) not read again");
+  });
+});
+
 describe("reconcileWarnings", () => {
   it("says nothing after a clean run, reloads included", async () => {
     const w = market();
@@ -398,6 +450,7 @@ describe("reconcileWarnings", () => {
       readToday: 0,
       deferred: { sessions: 234, symbols: 260 },
       unchecked: [],
+      stoppedForTime: { sessions: 0, symbols: [] },
       reloaded: [],
       failed: [],
     });
@@ -461,6 +514,7 @@ describe("reconcileWarnings", () => {
       readToday: 0,
       deferred: { sessions: 0, symbols: 0 },
       unchecked: [],
+      stoppedForTime: { sessions: 0, symbols: [] },
     });
     expect(line).toContain("S039 and 160 more");
     expect(line).not.toContain("S040");

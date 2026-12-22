@@ -7,6 +7,13 @@
  * the check is on what is stored, see src/lib/market/market-bars-reconcile.ts).
  *
  *   npx tsx scripts/import-market-bars.ts --session-date 2026-12-22
+ *       [--budget-seconds 240] [--deadline-epoch 1798000000]
+ *
+ * With a budget or a deadline (unix seconds; the earlier of the two counts) the
+ * run starts nothing new once the time is up: no further session is fetched and
+ * no further symbol reloaded. What is being written is finished. The rest is
+ * named in a ::warning:: and done by the next run, which starts from what is
+ * stored.
  *
  * It writes market_daily_bars only. It never touches stock_daily_bars and never
  * creates a stock_symbols row. Rows already stored for the session are left as
@@ -37,19 +44,43 @@ import {
 } from "../src/lib/market/market-bars-reconcile";
 import { arg, importDeps, reconcileDeps, vnToday } from "./lib/market-bars-io";
 
+/** The instant (ms) after which nothing new is started; Infinity when neither option is given. */
+function stopAt(startedMs: number): number {
+  const number = (name: string): number | null => {
+    const raw = arg(name);
+    if (raw === undefined) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) throw new Error(`--${name} must be a number of seconds, got "${raw}"`);
+    return n;
+  };
+  const budget = number("budget-seconds");
+  const deadline = number("deadline-epoch");
+  return Math.min(
+    budget === null ? Number.POSITIVE_INFINITY : startedMs + budget * 1000,
+    deadline === null ? Number.POSITIVE_INFINITY : deadline * 1000
+  );
+}
+
 async function main(): Promise<number> {
   const session = arg("session-date");
   if (!session) {
-    console.error("usage: import-market-bars.ts --session-date YYYY-MM-DD");
+    console.error("usage: import-market-bars.ts --session-date YYYY-MM-DD [--budget-seconds N] [--deadline-epoch UNIX]");
     return 1;
   }
+  const stop = stopAt(Date.now());
+  const outOfTime = () => Date.now() >= stop;
   console.error(`[import-market-bars] database: ${describeDatabaseUrl()}`);
 
   // The session of this run, and before it any recent session the table lacks.
-  const imported = await importRecentMarketBarSessions(importDeps(prisma), { session });
+  const imported = await importRecentMarketBarSessions(importDeps(prisma, { outOfTime }), { session });
   const { target } = imported;
   for (const line of importWarnings(imported)) console.log(line);
   if (target.outcome === "failed") throw new Error(`${session}: ${target.error}`);
+  if (target.outcome === "out_of_time") {
+    // Already named in the warning above; the next run loads it.
+    console.log(JSON.stringify({ session, target, caughtUp: imported.caughtUp }, null, 2));
+    return 1;
+  }
   if (target.outcome === "refused") {
     console.log(JSON.stringify({ session, caughtUp: imported.caughtUp }, null, 2));
     console.error(`Not stored: ${target.detail}`);
@@ -65,6 +96,7 @@ async function main(): Promise<number> {
   const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, true), {
     mode: "daily",
     today: vnToday(checkedAt),
+    outOfTime,
   });
 
   console.log(JSON.stringify({ session, target, caughtUp: imported.caughtUp, adjustments: reconciled }, null, 2));
