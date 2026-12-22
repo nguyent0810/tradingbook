@@ -227,4 +227,13 @@ describe("TodayScreen — nhận định phiên (#31)", () => {
     // Nhãn trung tính, không tô màu cảnh báo (PLAYBOOK §9b).
     expect(html).not.toContain("lt-pill--warn");
   });
+
+  it("đặt thẻ độ rộng thị trường trong cột chính, trước bảng thiết lập", () => {
+    const html = renderToStaticMarkup(<TodayScreen model={MODEL} stale={null} loadError={null} breadth={null} />);
+    const card = html.indexOf('data-testid="market-breadth"');
+    expect(card).toBeGreaterThan(-1);
+    expect(html.indexOf("lt-today-breadth")).toBeLessThan(card);
+    expect(card).toBeLessThan(html.indexOf('id="lt-setups"'));
+    expect(card).toBeLessThan(html.indexOf("lt-side"));
+  });
 });

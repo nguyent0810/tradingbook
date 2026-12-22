@@ -694,6 +694,19 @@
   grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 8px;
 }
+/* Thẻ độ rộng thị trường ở màn Hôm nay: nằm trong cột chính, tám ô xếp đều
+   4 + 4 (không để auto-fit chia 6 + 2). Dưới 1101px, khi hai cột đã chồng lên
+   nhau, thẻ lùi xuống cuối cột chính để danh sách thiết lập vẫn đứng trước. */
+@media (min-width: 641px) {
+  .lt-today-breadth .lt-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .lt-today-breadth {
+    order: 1;
+  }
+}
 .lt-stat {
   background: var(--lt-sunken);
   border: 1px solid var(--lt-line-soft);

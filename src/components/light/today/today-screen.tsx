@@ -165,6 +165,13 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
 
       <div className="lt-row">
         <div className="lt-grow lt-col">
+          {/* Cột chính, không phải cột bên: tám ô số cần bề ngang để xếp 4 ô một hàng.
+              Dưới 1101px thẻ lùi xuống cuối cột này (xem .lt-today-breadth). */}
+          {breadth !== undefined ? (
+            <div className="lt-today-breadth">
+              <MarketBreadthCard breadth={breadth} />
+            </div>
+          ) : null}
       {model.setups.length === 0 ? (
         // Rỗng thì một dòng: tiêu đề · lý do · lối sang Thiết lập. Không dựng cả
         // một khối chỉ để nói "không có".
@@ -344,7 +351,6 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         </div>
 
         <div className="lt-side lt-col">
-          {breadth !== undefined ? <MarketBreadthCard breadth={breadth} /> : null}
 
       <SessionCommentaryCard commentary={commentary} />
 
