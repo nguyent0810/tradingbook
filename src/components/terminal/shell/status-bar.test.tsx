@@ -50,7 +50,7 @@ describe("StatusBar", () => {
     ).toContain("Đạt");
     expect(
       renderToStaticMarkup(<StatusBar status={{ ...BASE, gate1: "FAIL" }} />)
-    ).toContain("FAIL");
+    ).toContain("Không đạt");
   });
 
   it("số dùng phân cách nghìn vi-VN", () => {

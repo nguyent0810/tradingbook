@@ -110,7 +110,7 @@ export default async function PaperLabPage() {
       id: e.id,
       achievementType: e.achievementType,
       agent: e.agent?.displayName ?? "—",
-      session: e.sessionDate?.toISOString().slice(0, 10) ?? "—",
+      session: e.sessionDate ? fmtSessionDate(e.sessionDate) : "—",
       symbol: e.symbol ?? "—",
       value: e.value,
     })),

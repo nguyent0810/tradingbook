@@ -1,3 +1,4 @@
+import { collectDisplayStrings, findInternalCodes } from "@/lib/terminal/display-strings";
 import { describe, expect, it } from "vitest";
 import {
   buildF3ViewModel,
@@ -103,7 +104,7 @@ function input(over: Partial<F3ViewModelInput> = {}): F3ViewModelInput {
         id: "h1",
         achievementType: "HIGHEST_R_MULTIPLE",
         agent: "Momentum-A",
-        session: "2026-08-19",
+        session: "19/08/2026",
         symbol: "SSI",
         value: 4.8,
       },
@@ -262,7 +263,7 @@ describe("bảng vàng", () => {
       buildF3ViewModel(
         input({
           hof: [
-            { id: "h", agent: "A", session: "2026-08-19", symbol: "SSI", ...over },
+            { id: "h", agent: "A", session: "19/08/2026", symbol: "SSI", ...over },
           ],
         })
       ).hof[0];
@@ -348,5 +349,16 @@ describe("không bịa số khi thiếu dữ liệu", () => {
     expect(row.sharpeLike).toBeNull();
     expect(row.pnlPct).toBeNull();
     expect(row.maxDrawdownPct).toBeNull();
+  });
+});
+
+describe("không lộ mã nội bộ ra giao diện", () => {
+  // Trường không hiển thị: khoá tra cứu, id, đường dẫn.
+  const NOT_DISPLAYED = new Set<string>([]);
+
+  it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {
+    const strings = collectDisplayStrings(buildF3ViewModel(input()), NOT_DISPLAYED);
+    expect(strings.length).toBeGreaterThan(0);
+    expect(findInternalCodes(strings)).toEqual([]);
   });
 });

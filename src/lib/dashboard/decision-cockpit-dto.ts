@@ -1,4 +1,4 @@
-import { fmtNum, fmtSessionDate, fmtSessionStamp } from "@/lib/format/vn";
+import { GAP, fmtClock, fmtNum, fmtSessionDate } from "@/lib/format/vn";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import type { DailyScanGate2Notes, Gate2ClosestSymbolRow } from "@/lib/scanner/gate2-scan-diagnostics";
 import {
@@ -595,6 +595,17 @@ function perTradeGuidanceForLevel(level: DailyTradingDecisionLevel): string {
 }
 
 /**
+ * Thời điểm bộ quét chạy (giờ Việt Nam, không giây) kèm phiên mà nó quét. Lần quét
+ * chạy sau nửa đêm nên ngày chạy thường là hôm sau của phiên: ghi rõ cả hai để
+ * không ai đọc ngày chạy thành ngày phiên.
+ */
+function scanRunDisplay(scanRunAt: string, expectedSessionDate: string | null | undefined): string {
+  const ranAt = `Quét lúc ${fmtClock(scanRunAt).slice(0, 5)} ${fmtSessionDate(scanRunAt)}`;
+  const session = expectedSessionDate ? fmtSessionDate(expectedSessionDate) : GAP;
+  return session === GAP ? ranAt : `${ranAt} · cho phiên ${session}`;
+}
+
+/**
  * Tên mức Cổng 1 cho dòng "Nguồn số liệu". `displayGate1ScanLevel` cố ý giữ tiếng
  * Anh vì mã cũ so chuỗi theo nó, nên dòng hiển thị này có bảng tên riêng.
  */
@@ -690,8 +701,7 @@ function buildEvidenceStack(
     chips.push({
       id: "scan_at",
       label: "Lần quét",
-      // Giờ Việt Nam, không phải lát cắt chuỗi UTC.
-      display: fmtSessionStamp(freshness.scanRunAt),
+      display: scanRunDisplay(freshness.scanRunAt, freshness.scanSessionCoverage?.expectedSessionDate),
       provenance: "real",
     });
   }

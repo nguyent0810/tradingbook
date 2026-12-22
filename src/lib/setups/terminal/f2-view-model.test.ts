@@ -1,3 +1,4 @@
+import { collectDisplayStrings, findInternalCodes } from "@/lib/terminal/display-strings";
 import { describe, expect, it } from "vitest";
 import type { SurfacedCandidateHealthView } from "@/lib/setup-health/prepare-surfaced-health-view";
 import type { TradeSuggestion, TradeSuggestionResult } from "@/lib/trades/trade-suggestion";
@@ -576,5 +577,16 @@ describe("phễu bộ quét không tô màu cho bậc chưa đo được", () =>
       expect(cell(k)?.value, k).toBeNull();
       expect(cell(k)?.color, k).toBe("var(--tm-text-faint)");
     }
+  });
+});
+
+describe("không lộ mã nội bộ ra giao diện", () => {
+  // Không hiển thị: id của ứng viên, chỉ dùng làm khoá.
+  const NOT_DISPLAYED = new Set<string>(["setupId"]);
+
+  it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {
+    const strings = collectDisplayStrings(buildF2ViewModel(input()), NOT_DISPLAYED);
+    expect(strings.length).toBeGreaterThan(0);
+    expect(findInternalCodes(strings)).toEqual([]);
   });
 });

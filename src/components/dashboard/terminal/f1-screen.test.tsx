@@ -65,7 +65,8 @@ const MODEL: F1ViewModel = {
       symbol: "SSI",
       status: "Gần thiết lập, chưa xác thực",
       statusColor: "var(--tm-accent)",
-      reason: "RS20 chưa đủ ngưỡng",
+      reason: "rs20_below_threshold",
+      reasonLabel: "RS20 chưa đủ ngưỡng",
       distancePct: -1.8,
       rs20: 4.2,
       rsColor: "var(--tm-ref)",
@@ -82,7 +83,7 @@ const MODEL: F1ViewModel = {
     changePct: 0.84,
     points: [1273.88, 1284.62],
     firstLabel: "2026-08-24",
-    lastLabel: "2026-08-25",
+    lastLabel: "25/08/2026",
     error: null,
   },
   plan: [{ n: "1", title: "Theo dõi FPT", note: "Chờ về 133,5–136,8" }],
@@ -263,3 +264,12 @@ describe("không trang trí", () => {
     expect(html).not.toMatch(/gradient/);
   });
 });
+
+describe("F1Screen — bảng suýt đạt", () => {
+  it("in lý do tiếng Việt, không in mã lý do của bộ quét", () => {
+    const html = renderToStaticMarkup(<F1Screen model={MODEL} stale={null} loadError={null} />);
+    expect(html).toContain("RS20 chưa đủ ngưỡng");
+    expect(html).not.toContain("rs20_below_threshold");
+  });
+});
+

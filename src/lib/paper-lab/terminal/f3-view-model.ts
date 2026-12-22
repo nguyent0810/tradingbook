@@ -4,6 +4,7 @@ import type {
   RecentBattleSummaryDto,
 } from "@/lib/paper-lab/types/arena-dto";
 import { hofLabel, hofValue } from "./hof-format";
+import { fmtSessionDate } from "@/lib/format/vn";
 
 /**
  * View model cho màn F3 Đấu trường.
@@ -248,7 +249,9 @@ export function buildF3ViewModel(input: F3ViewModelInput): F3ViewModel {
   const battleDetails: Record<string, F3BattleDetail> = {};
 
   const battles: F3BattleRow[] = input.battles.map((battle) => {
-    const session = fmtSessionIso(battle.sessionDate);
+    // `sessionIso` chỉ để khớp khoá nhận định; `session` là chuỗi hiển thị.
+    const sessionIso = fmtSessionIso(battle.sessionDate);
+    const session = fmtSessionDate(battle.sessionDate);
     const status = BATTLE_STATUS_UI[battle.status] ?? {
       label: battle.status,
       color: "var(--tm-text-faint)",
@@ -293,7 +296,7 @@ export function buildF3ViewModel(input: F3ViewModelInput): F3ViewModel {
       agentCount: battle.battleDecisions.length,
       winner: winnerOf(battle),
       benchmarkPct: finite(battle.benchmarkReturn5dPct),
-      insight: insightBySession.get(`${session}:${battle.symbol}`) ?? "",
+      insight: insightBySession.get(`${sessionIso}:${battle.symbol}`) ?? "",
     };
   });
 

@@ -92,5 +92,5 @@ export function gate1Color(level: "PASS" | "WARNING" | "FAIL"): string {
 export function gate1Label(level: "PASS" | "WARNING" | "FAIL"): string {
   if (level === "PASS") return "Đạt";
   if (level === "WARNING") return "Cảnh báo";
-  return "FAIL";
+  return "Không đạt";
 }

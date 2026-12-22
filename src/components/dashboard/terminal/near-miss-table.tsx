@@ -68,7 +68,7 @@ export function NearMissTable({
                     {row.status}
                   </span>
                 </td>
-                <td style={{ fontSize: 11, color: "var(--tm-text-quiet)" }}>{row.reason}</td>
+                <td style={{ fontSize: 11, color: "var(--tm-text-quiet)" }}>{row.reasonLabel}</td>
                 <td className="tm-t-num" style={{ fontSize: 11, color: "var(--tm-text-mute)" }}>
                   {fmtPctSigned(row.distancePct)}
                 </td>

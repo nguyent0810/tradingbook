@@ -917,3 +917,45 @@ describe("buildDecisionCockpitDto — nhãn Nguồn số liệu bằng tiếng V
   });
 });
 
+describe("buildDecisionCockpitDto — dòng Lần quét", () => {
+  const scanChip = (input: DecisionCockpitInput) =>
+    buildDecisionCockpitDto(input).evidence.find((c) => c.id === "scan_at")?.display;
+
+  it("ghi giờ chạy theo giờ Việt Nam, không giây, kèm phiên được quét", () => {
+    const base = baseInput();
+    const display = scanChip({
+      ...base,
+      freshness: {
+        ...base.freshness,
+        // 19:23 UTC ngày 21 = 02:23 ngày 22 giờ Việt Nam; phiên được quét là 21.
+        scanRunAt: new Date(Date.UTC(2026, 11, 21, 19, 23, 12)).toISOString(),
+        scanSessionCoverage: {
+          expectedSessionDate: "2026-12-21",
+          universeScanned: 281,
+          tradabilityEvaluated: 281,
+          tradabilityPassed: 68,
+          staleSessionCount: 0,
+          staleSessionFrac: 0,
+          sessionAlignedCount: 281,
+          sessionAlignedFrac: 1,
+          weakCoverage: false,
+          headline: "",
+        },
+      } as typeof base.freshness,
+    });
+    expect(display).toBe("Quét lúc 02:23 22/12/2026 · cho phiên 21/12/2026");
+  });
+
+  it("không rõ phiên được quét thì chỉ ghi giờ chạy", () => {
+    const base = baseInput();
+    const display = scanChip({
+      ...base,
+      freshness: {
+        ...base.freshness,
+        scanRunAt: new Date(Date.UTC(2026, 11, 21, 19, 23, 12)).toISOString(),
+        scanSessionCoverage: null,
+      },
+    });
+    expect(display).toBe("Quét lúc 02:23 22/12/2026");
+  });
+});
