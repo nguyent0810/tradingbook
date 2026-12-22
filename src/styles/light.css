@@ -1010,6 +1010,12 @@ th[aria-sort="descending"] .lt-sort-btn {
   color: var(--lt-ink);
 }
 
+/* Dải 4 ô ở màn vừa: 2×2 thay vì 3 ô và một ô lẻ. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .lt-kpis:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (min-width: 1101px) {
   .lt-wtable {
     display: table;
