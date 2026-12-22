@@ -12,10 +12,11 @@
  * The check does not look at reference prices. On UPCOM the reference price is
  * the previous session's average price, not its close, so "reference differs
  * from the previous close" is true for about 150 symbols on an ordinary day.
- * It asks the feed directly instead: the previous stored session is read again,
- * and a symbol whose adjusted close there no longer equals the stored one has
- * been re-adjusted. Its stored `ad*` are then replaced for every stored date,
- * in one transaction. Raw prices are never touched.
+ * It asks the feed directly instead: a stored session is read again, and a
+ * symbol whose adjusted close there no longer equals the stored one has been
+ * re-adjusted. Its stored `ad*` are then replaced for every stored date, in one
+ * transaction. Raw prices are never touched. Which session is read again for
+ * which symbol: market-bars-reconcile.ts.
  */
 import type { MarketBarRow } from "@/lib/market/market-bars-finfo";
 

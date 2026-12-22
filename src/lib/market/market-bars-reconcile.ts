@@ -1,8 +1,33 @@
 /**
- * Finds the symbols the feed has re-adjusted since a stored session was read,
- * and reloads their adjusted prices. The database and the network are passed
- * in, so the rules are tested without either. Why this exists:
- * market-bars-adjustment.ts.
+ * Finds the symbols whose stored adjusted prices are no longer on the feed's
+ * basis, and reloads them. The database and the network are passed in, so the
+ * rules are tested without either. Why this exists: market-bars-adjustment.ts.
+ *
+ * THE CHECK LOOKS AT WHAT IS STORED, NOT AT WHAT THE LAST RUN DID. A first
+ * version compared the session stored just before the new one. If that one
+ * comparison failed (network, a missing date, the ceiling), the next day's
+ * comparison was against a row already on the new basis, saw nothing, and the
+ * symbol stayed on two bases for good.
+ *
+ * Now every stored row says when its adjusted prices were read
+ * (adjusted_as_of). For each symbol the rows read LONGEST AGO are the stalest:
+ * any corporate action since then changed what the feed says for them. So one
+ * of those rows is compared with the feed. If it still agrees, no row of the
+ * symbol is stale; if not, the whole symbol is reloaded, and every row then
+ * carries the day of the reload. A run that fails changes nothing in the table,
+ * so the next run finds the same symbol again: the mechanism heals itself and
+ * depends on no single run succeeding.
+ *
+ * Proof that one row is enough. A row of date d read on day t is stale exactly
+ * when the stock went ex-rights on some day E with E > d and E > t. Take any
+ * stale row (d', t') and the checked row (d, t), t being the symbol's earliest
+ * read day. Then E > t' >= t >= d (a row is never read before its own date),
+ * so the checked row is stale too.
+ *
+ * The one case this cannot see: two reads of a symbol on the SAME calendar day,
+ * one before and one after the feed re-adjusted it that day. adjusted_as_of is
+ * a day, so the two look alike. "exact" mode compares every stored session and
+ * has no such gap; it is the manual command's job.
  */
 import {
   findReadjustedSymbols,
@@ -13,13 +38,97 @@ import {
 import type { MarketBarRow } from "@/lib/market/market-bars-finfo";
 
 /**
- * More symbols than this re-adjusted in one go is not corporate actions, it is
- * the feed (or this code) being wrong about a whole session. Nothing is
- * reloaded then. An ordinary day has none to a handful.
+ * More symbols than this re-adjusted in one daily run is not corporate actions,
+ * it is the feed (or this code) being wrong. Nothing is reloaded then, and the
+ * same symbols are found again by every later run until someone runs the manual
+ * command, which has no ceiling. An ordinary day has none to a handful.
  */
 export const MAX_READJUSTED_SYMBOLS = 150;
 
+/** Most sessions one daily run reads again. The rest wait their turn (see planAdjustmentChecks). */
+export const MAX_CHECK_SESSIONS = 40;
+
+/**
+ * For one symbol: the day its stalest rows were read, and the oldest and the
+ * newest date among the rows read that day. Either date can be the one checked.
+ */
+export type AdjustmentCandidate = {
+  symbol: string;
+  /** YYYY-MM-DD: the symbol's earliest adjusted_as_of. */
+  readOn: string;
+  oldest: string;
+  newest: string;
+};
+
+export type AdjustmentCheck = { session: string; symbols: ReadonlySet<string> | "all" };
+
+export type AdjustmentCheckPlan = {
+  checks: AdjustmentCheck[];
+  /** Symbols every row of which was read today: nothing can have happened since. */
+  readToday: number;
+  /** Left for a later run because of the session limit. */
+  deferred: { sessions: number; symbols: number };
+};
+
+/**
+ * Which stored sessions to read again, and which symbols to compare on each.
+ *
+ * Each symbol offers two dates (the oldest and the newest of its stalest rows).
+ * It is assigned to the one more symbols share, so that after a history load
+ * nearly the whole market is checked with one request.
+ *
+ * Above the limit, the session with the most symbols is always read; the others
+ * take turns, a different stretch each day, so none waits for ever.
+ */
+export function planAdjustmentChecks(
+  candidates: readonly AdjustmentCandidate[],
+  options: { today: string; maxSessions?: number }
+): AdjustmentCheckPlan {
+  const stale = candidates.filter((c) => c.readOn < options.today);
+  const shared = new Map<string, number>();
+  for (const c of stale) {
+    for (const d of new Set([c.oldest, c.newest])) shared.set(d, (shared.get(d) ?? 0) + 1);
+  }
+  const bySession = new Map<string, Set<string>>();
+  for (const c of stale) {
+    const session = (shared.get(c.newest) ?? 0) > (shared.get(c.oldest) ?? 0) ? c.newest : c.oldest;
+    (bySession.get(session) ?? bySession.set(session, new Set()).get(session)!).add(c.symbol);
+  }
+  const all = [...bySession.entries()]
+    .map(([session, symbols]) => ({ session, symbols }))
+    .sort((a, b) => b.symbols.size - a.symbols.size || a.session.localeCompare(b.session));
+
+  const max = options.maxSessions ?? Number.POSITIVE_INFINITY;
+  const readToday = candidates.length - stale.length;
+  if (all.length <= max) return { checks: all, readToday, deferred: { sessions: 0, symbols: 0 } };
+
+  const [largest, ...rest] = all;
+  rest.sort((a, b) => a.session.localeCompare(b.session));
+  const take = Math.max(0, Math.floor(max) - 1);
+  const dayNumber = Math.floor(Date.parse(`${options.today}T00:00:00.000Z`) / 86_400_000);
+  const start = rest.length === 0 ? 0 : (dayNumber * take) % rest.length;
+  const turn = Array.from({ length: Math.min(take, rest.length) }, (_, i) => rest[(start + i) % rest.length]!);
+  const chosen = new Set(turn.map((t) => t.session));
+  const waiting = rest.filter((r) => !chosen.has(r.session));
+  return {
+    checks: max >= 1 ? [largest!, ...turn] : [],
+    readToday,
+    deferred: {
+      sessions: waiting.length + (max >= 1 ? 0 : 1),
+      symbols: waiting.reduce((n, w) => n + w.symbols.size, 0) + (max >= 1 ? 0 : largest!.symbols.size),
+    },
+  };
+}
+
 export type ReconcileDeps = {
+  /**
+   * The stalest rows of each symbol. "latest_session": only symbols that have a
+   * row on the newest stored session (a symbol gets a new row, and so can get a
+   * seam, only then). "all": every symbol in the table.
+   */
+  candidates: (scope: "latest_session" | "all") => Promise<AdjustmentCandidate[]>;
+  /** Every stored session, oldest first. Read in exact mode only. */
+  storedSessions: () => Promise<string[]>;
   /** What the table holds for the session. */
   storedAdCloses: (session: string) => Promise<StoredAdjustedClose[]>;
   /** Every date the table holds for the symbol, oldest first. */
@@ -30,52 +139,139 @@ export type ReconcileDeps = {
   fetchHistory: (symbol: string, fromDay: string) => Promise<MarketBarRow[]>;
   /** Writes the plan in one transaction; absent in a dry run. */
   apply?: (plan: AdjustmentReloadPlan) => Promise<number>;
+};
+
+/**
+ * daily: symbols of the newest session, with the ceiling and the session limit.
+ * full:  every symbol, no ceiling, no limit (after a history load; by hand).
+ * exact: every stored session compared row by row, no ceiling (by hand).
+ */
+export type ReconcileMode = "daily" | "full" | "exact";
+
+export type ReconcileOptions = {
+  mode: ReconcileMode;
+  /** The VN calendar day of the run, YYYY-MM-DD. */
+  today: string;
   maxSymbols?: number;
+  maxSessions?: number;
+};
+
+type Readjusted = { symbol: string; session: string; storedAdClose: number; freshAdClose: number };
+
+type ReconcileCounts = {
+  mode: ReconcileMode;
+  /** Stored sessions read again from the feed. */
+  sessionsRead: number;
+  /** Stored rows compared with the feed. */
+  compared: number;
+  readToday: number;
+  deferred: { sessions: number; symbols: number };
+  /** Sessions that could not be read again: their symbols were not checked by this run. */
+  unchecked: { session: string; symbols: number | "all"; reason: string }[];
 };
 
 export type ReconcileResult =
-  | {
+  | (ReconcileCounts & {
       ok: true;
-      session: string;
-      compared: number;
-      reloaded: { symbol: string; storedAdClose: number; freshAdClose: number; dates: number; written: boolean }[];
-      /** Re-adjusted, but not reloaded: the reason is given. Their series is on two bases. */
+      reloaded: (Readjusted & { dates: number; written: boolean })[];
+      /** Re-adjusted, but not reloaded: the reason is given. Their series is on two bases until a later run. */
       failed: { symbol: string; reason: string }[];
+    })
+  | (ReconcileCounts & { ok: false; reason: "too_many_readjusted"; readjusted: number; symbols: string[] });
+
+/** True when the run left nothing behind: every check was made and every re-adjusted symbol reloaded. */
+export function reconcileIsClean(result: ReconcileResult): boolean {
+  return result.ok && result.failed.length === 0 && result.unchecked.length === 0;
+}
+
+export async function reconcileStoredAdjustments(
+  deps: ReconcileDeps,
+  options: ReconcileOptions
+): Promise<ReconcileResult> {
+  const daily = options.mode === "daily";
+  let plan: AdjustmentCheckPlan;
+  if (options.mode === "exact") {
+    plan = {
+      checks: (await deps.storedSessions()).map((session) => ({ session, symbols: "all" as const })),
+      readToday: 0,
+      deferred: { sessions: 0, symbols: 0 },
+    };
+  } else {
+    plan = planAdjustmentChecks(await deps.candidates(daily ? "latest_session" : "all"), {
+      today: options.today,
+      maxSessions: options.maxSessions ?? (daily ? MAX_CHECK_SESSIONS : undefined),
+    });
+  }
+
+  const changed = new Map<string, Readjusted>();
+  const unchecked: ReconcileCounts["unchecked"] = [];
+  let compared = 0;
+  let sessionsRead = 0;
+  for (const check of plan.checks) {
+    try {
+      const wanted = check.symbols;
+      const stored = (await deps.storedAdCloses(check.session)).filter(
+        (row) => wanted === "all" || wanted.has(row.symbol)
+      );
+      if (stored.length === 0) continue;
+      const fresh = await deps.fetchSession(check.session);
+      sessionsRead += 1;
+      compared += stored.length;
+      for (const item of findReadjustedSymbols(stored, fresh)) {
+        if (!changed.has(item.symbol)) changed.set(item.symbol, { ...item, session: check.session });
+      }
+    } catch (error) {
+      // One session that cannot be read must not stop the others being checked.
+      unchecked.push({
+        session: check.session,
+        symbols: check.symbols === "all" ? "all" : check.symbols.size,
+        reason: error instanceof Error ? error.message : String(error),
+      });
     }
-  | { ok: false; session: string; compared: number; reason: "too_many_readjusted"; readjusted: number };
+  }
 
-export async function reconcileAdjustments(deps: ReconcileDeps, session: string): Promise<ReconcileResult> {
-  const stored = await deps.storedAdCloses(session);
-  if (stored.length === 0) return { ok: true, session, compared: 0, reloaded: [], failed: [] };
-
-  const fresh = await deps.fetchSession(session);
-  const changed = findReadjustedSymbols(stored, fresh);
-  if (changed.length > (deps.maxSymbols ?? MAX_READJUSTED_SYMBOLS)) {
-    return { ok: false, session, compared: stored.length, reason: "too_many_readjusted", readjusted: changed.length };
+  const counts: ReconcileCounts = {
+    mode: options.mode,
+    sessionsRead,
+    compared,
+    readToday: plan.readToday,
+    deferred: plan.deferred,
+    unchecked,
+  };
+  const found = [...changed.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const ceiling = options.maxSymbols ?? (daily ? MAX_READJUSTED_SYMBOLS : Number.POSITIVE_INFINITY);
+  if (found.length > ceiling) {
+    return {
+      ...counts,
+      ok: false,
+      reason: "too_many_readjusted",
+      readjusted: found.length,
+      symbols: found.map((f) => f.symbol),
+    };
   }
 
   const reloaded: Extract<ReconcileResult, { ok: true }>["reloaded"] = [];
   const failed: { symbol: string; reason: string }[] = [];
-  for (const item of changed) {
+  for (const item of found) {
     try {
       const dates = await deps.storedDates(item.symbol);
       const history = await deps.fetchHistory(item.symbol, dates[0]!);
-      const plan = planAdjustmentReload(item.symbol, dates, history);
-      if (plan.missingFromFeed.length > 0) {
+      const reload = planAdjustmentReload(item.symbol, dates, history);
+      if (reload.missingFromFeed.length > 0) {
         failed.push({
           symbol: item.symbol,
-          reason: `${plan.missingFromFeed.length} stored date(s) not in the feed's history, first ${plan.missingFromFeed[0]}`,
+          reason: `${reload.missingFromFeed.length} stored date(s) not in the feed's history, first ${reload.missingFromFeed[0]}`,
         });
         continue;
       }
-      if (deps.apply) await deps.apply(plan);
-      reloaded.push({ ...item, dates: plan.updates.length, written: deps.apply !== undefined });
+      if (deps.apply) await deps.apply(reload);
+      reloaded.push({ ...item, dates: reload.updates.length, written: deps.apply !== undefined });
     } catch (error) {
       // One symbol's failure must not leave the others on two bases.
       failed.push({ symbol: item.symbol, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { ok: true, session, compared: stored.length, reloaded, failed };
+  return { ...counts, ok: true, reloaded, failed };
 }
 
 export type BackfillSessionPlan =

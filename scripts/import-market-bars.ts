@@ -1,7 +1,8 @@
 /**
  * Store one settled session of whole-market daily bars (HOSE, HNX, UPCOM) from
  * VNDirect finfo into market_daily_bars, then bring the adjusted prices of any
- * symbol the feed has re-adjusted back onto one basis.
+ * symbol the feed has re-adjusted back onto one basis (whenever that happened:
+ * the check is on what is stored, see src/lib/market/market-bars-reconcile.ts).
  *
  *   npx tsx scripts/import-market-bars.ts --session-date 2026-12-22
  *
@@ -13,8 +14,10 @@
  *   0  session stored (or already stored) and adjustments reconciled
  *   3  nothing storable for the session (still open, no rows, too few traded);
  *      prints `refusal=<reason>`
- *   1  request or database error, a changed response format, or a symbol whose
- *      adjusted prices could not be reloaded
+ *   1  request or database error, a changed response format, or an adjustment
+ *      check that was not completed (a session that could not be read again, a
+ *      symbol that could not be reloaded, too many symbols at once). The
+ *      session itself is stored; the next run makes the check again.
  */
 import "./load-env";
 import { describeDatabaseUrl } from "./load-env";
@@ -24,10 +27,9 @@ import {
   evaluateMarketBarSession,
   toMarketBarRecords,
 } from "../src/lib/market/market-bars-finfo";
-import { reconcileAdjustments } from "../src/lib/market/market-bars-reconcile";
+import { reconcileIsClean, reconcileStoredAdjustments } from "../src/lib/market/market-bars-reconcile";
 import { writeMarketBarSession } from "../src/lib/market/market-bars-write";
-import { isoDayUtc, parseSessionDateUtc } from "../src/lib/market/session-date";
-import { arg, fetchSessionBars, reconcileDeps } from "./lib/market-bars-io";
+import { arg, fetchSessionBars, reconcileDeps, vnToday } from "./lib/market-bars-io";
 
 async function main(): Promise<number> {
   const session = arg("session-date");
@@ -51,16 +53,15 @@ async function main(): Promise<number> {
     toMarketBarRecords(parsed.rows, { source: MARKET_BARS_SOURCE, readAt })
   );
 
-  // The session stored before this one, read again: a symbol whose adjusted
-  // close there has changed was re-adjusted by the feed and is reloaded whole.
-  const previous = await prisma.marketDailyBar.findFirst({
-    where: { date: { lt: parseSessionDateUtc(session) } },
-    orderBy: { date: "desc" },
-    select: { date: true },
+  // For every symbol of the newest session, the rows whose adjusted prices
+  // were read longest ago are compared with the feed; a symbol the feed has
+  // re-adjusted since is reloaded whole. It looks at what is stored, so a check
+  // an earlier run could not make is made by this one.
+  const checkedAt = new Date();
+  const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, true, checkedAt), {
+    mode: "daily",
+    today: vnToday(checkedAt),
   });
-  const reconciled = previous
-    ? await reconcileAdjustments(reconcileDeps(prisma, true, new Date()), isoDayUtc(previous.date))
-    : null;
 
   console.log(
     JSON.stringify(
@@ -79,19 +80,7 @@ async function main(): Promise<number> {
     )
   );
 
-  if (reconciled && !reconciled.ok) {
-    console.error(
-      `${reconciled.readjusted} symbols look re-adjusted on ${reconciled.session}: nothing was reloaded. Check the feed.`
-    );
-    return 1;
-  }
-  if (reconciled && reconciled.ok && reconciled.failed.length > 0) {
-    console.error(
-      `Adjusted prices NOT reloaded for: ${reconciled.failed.map((f) => `${f.symbol} (${f.reason})`).join("; ")}`
-    );
-    return 1;
-  }
-  return 0;
+  return reconcileIsClean(reconciled) ? 0 : 1;
 }
 
 main()

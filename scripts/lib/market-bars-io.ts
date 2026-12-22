@@ -11,7 +11,7 @@ import {
   vnCalendarDay,
   type ParsedMarketBars,
 } from "../../src/lib/market/market-bars-finfo";
-import type { ReconcileDeps } from "../../src/lib/market/market-bars-reconcile";
+import type { AdjustmentCandidate, ReconcileDeps } from "../../src/lib/market/market-bars-reconcile";
 import { applyAdjustmentReload } from "../../src/lib/market/market-bars-write";
 import { isoDayUtc, parseSessionDateUtc } from "../../src/lib/market/session-date";
 
@@ -21,15 +21,72 @@ export async function fetchSessionBars(session: string): Promise<ParsedMarketBar
   return parseMarketBarsResponse(await finfoGetAllRows(marketBarsByDateUrl(session), net), { date: session });
 }
 
-/** @param write false in a dry run: re-adjusted symbols are found and listed, nothing is written. */
-export function reconcileDeps(
+/** The VN calendar day of an instant, YYYY-MM-DD: the `today` of a reconcile run. */
+export function vnToday(now: Date): string {
+  return isoDayUtc(vnCalendarDay(now));
+}
+
+/**
+ * For each symbol, the day its stalest adjusted prices were read and the oldest
+ * and newest date among the rows read that day (market-bars-reconcile.ts).
+ * One grouped query for the earliest read day of every symbol, then one per
+ * distinct read day (the day of a history load, and each day a reload ran).
+ */
+async function adjustmentCandidates(
   prisma: PrismaClient,
-  write: boolean,
-  now: Date,
-  options: { maxSymbols?: number } = {}
-): ReconcileDeps {
+  scope: "latest_session" | "all"
+): Promise<AdjustmentCandidate[]> {
+  let symbols: string[] | undefined;
+  if (scope === "latest_session") {
+    const latest = await prisma.marketDailyBar.findFirst({ orderBy: { date: "desc" }, select: { date: true } });
+    if (!latest) return [];
+    symbols = (
+      await prisma.marketDailyBar.findMany({ where: { date: latest.date }, select: { symbol: true } })
+    ).map((r) => r.symbol);
+  }
+  const earliest = await prisma.marketDailyBar.groupBy({
+    by: ["symbol"],
+    where: symbols ? { symbol: { in: symbols } } : undefined,
+    _min: { adjustedAsOf: true },
+  });
+  const byReadDay = new Map<number, string[]>();
+  for (const row of earliest) {
+    const readOn = row._min.adjustedAsOf;
+    if (!readOn) continue;
+    const list = byReadDay.get(readOn.getTime()) ?? [];
+    list.push(row.symbol);
+    byReadDay.set(readOn.getTime(), list);
+  }
+  const out: AdjustmentCandidate[] = [];
+  for (const [time, list] of byReadDay) {
+    const readOn = new Date(time);
+    const ranges = await prisma.marketDailyBar.groupBy({
+      by: ["symbol"],
+      where: { adjustedAsOf: readOn, symbol: { in: list } },
+      _min: { date: true },
+      _max: { date: true },
+    });
+    for (const r of ranges) {
+      if (!r._min.date || !r._max.date) continue;
+      out.push({
+        symbol: r.symbol,
+        readOn: isoDayUtc(readOn),
+        oldest: isoDayUtc(r._min.date),
+        newest: isoDayUtc(r._max.date),
+      });
+    }
+  }
+  return out;
+}
+
+/** @param write false in a dry run: re-adjusted symbols are found and listed, nothing is written. */
+export function reconcileDeps(prisma: PrismaClient, write: boolean, now: Date): ReconcileDeps {
   return {
-    maxSymbols: options.maxSymbols,
+    candidates: (scope) => adjustmentCandidates(prisma, scope),
+    storedSessions: async () =>
+      (
+        await prisma.marketDailyBar.findMany({ distinct: ["date"], orderBy: { date: "asc" }, select: { date: true } })
+      ).map((r) => isoDayUtc(r.date)),
     storedAdCloses: (session) =>
       prisma.marketDailyBar.findMany({
         where: { date: parseSessionDateUtc(session) },
