@@ -50,6 +50,20 @@ export async function loadPerformanceSnapshots(
   return newestFirst.reverse();
 }
 
+/**
+ * Realized = what the trades realized + what was realized without a trade.
+ * Unrealized is the rest of the NAV's change, so the two always add up to it.
+ */
+export function splitPnl(p: {
+  tradesRealizedVnd: number;
+  fractionRealizedVnd: number;
+  navVnd: number;
+  initialCapitalVnd: number;
+}): { realizedPnlVnd: number; unrealizedPnlVnd: number } {
+  const realizedPnlVnd = p.tradesRealizedVnd + p.fractionRealizedVnd;
+  return { realizedPnlVnd, unrealizedPnlVnd: p.navVnd - p.initialCapitalVnd - realizedPnlVnd };
+}
+
 export async function computeAgentPerformance(
   prisma: PrismaClient,
   agentId: string,
@@ -97,8 +111,24 @@ export async function computeAgentPerformance(
   const vol = stdDev(dailyReturns);
   const sharpeLike = vol > 0 ? (meanRet / vol) * Math.sqrt(252) : 0;
 
-  const realizedPnlVnd = closedTrades.reduce((s, t) => s + Number(t.realizedPnlVnd), 0);
-  const unrealizedPnlVnd = navVnd - initialCapitalVnd - realizedPnlVnd;
+  // Money realized on a position without a trade: the part of a fraction's cash
+  // that could not be taken off the cost (corporate-actions.ts). It is in the
+  // cash, so it is in the NAV; left out here it would be missing from the
+  // realized figure and counted as unrealized, also after the position closed.
+  // It is not a trade: the count, the win rate, the profit factor and the R
+  // figures are of trades only.
+  const withFraction = await prisma.paperPosition.findMany({
+    where: { portfolio: { agentId }, fractionRealizedVnd: { not: 0 } },
+    select: { fractionRealizedVnd: true },
+  });
+  const fractionRealizedVnd = withFraction.reduce((s, p) => s + Number(p.fractionRealizedVnd), 0);
+
+  const { realizedPnlVnd, unrealizedPnlVnd } = splitPnl({
+    tradesRealizedVnd: closedTrades.reduce((s, t) => s + Number(t.realizedPnlVnd), 0),
+    fractionRealizedVnd,
+    navVnd,
+    initialCapitalVnd,
+  });
 
   return {
     agentId,
