@@ -10,7 +10,7 @@ import {
 import { runMockAgentsForSession } from "@/lib/paper-lab/agents/agent-runner";
 import {
   buildContextBundlesForUniverse,
-  resolvePaperLabSymbolUniverse,
+  resolvePaperLabUniverse,
 } from "@/lib/paper-lab/context/build-market-context-bundle";
 import { classifyRegimeForSession, persistRegimeSnapshot } from "@/lib/lab/regime/classify-regime";
 import { assertSessionReady } from "@/lib/paper-lab/job-guards";
@@ -49,7 +49,8 @@ export async function runPaperLabDailyJob(
   const regimeSnapshot = await classifyRegimeForSession(prisma, sessionDate);
   await persistRegimeSnapshot(prisma, regimeSnapshot);
 
-  const symbols = await resolvePaperLabSymbolUniverse(prisma, sessionDate);
+  const universe = await resolvePaperLabUniverse(prisma, sessionDate);
+  const symbols = universe.symbols;
   const barMarks = await loadSessionBars(prisma, sessionDate, symbols);
   const closeMarks = new Map([...barMarks.entries()].map(([s, b]) => [s, b.close]));
 
@@ -67,7 +68,7 @@ export async function runPaperLabDailyJob(
       prisma,
       sessionDate,
       agent.id,
-      symbols.slice(0, 15)
+      universe.bundleSymbols
     );
     const run = await runMockAgentsForSession(prisma, sessionDate, bundles, [agent.slug]);
     decisionsCreated += run.decisionsCreated;

@@ -23,6 +23,11 @@ import { computePortfolioState } from "@/lib/paper-lab/portfolio/portfolio-servi
 import { classifyRegimeForSession } from "@/lib/lab/regime/classify-regime";
 import { computeSetupSignature, loadAgentMemoryRecall } from "@/lib/lab/memory/build-memory";
 import type { RegimeDimensions } from "@/lib/lab/types/regime";
+import {
+  PAPER_LAB_MAX_CANDIDATES,
+  composeUniverse,
+  type ComposedUniverse,
+} from "@/lib/paper-lab/context/session-universe";
 
 /**
  * RS20 spread (pp) bucket threshold for agent-memory `setupSignature` recall.
@@ -362,21 +367,42 @@ export async function buildContextBundlesForUniverse(
   return bundles;
 }
 
-export async function resolvePaperLabSymbolUniverse(
+/**
+ * Held symbols and the latest scan's candidates for the session, held first.
+ * See session-universe.ts for the ordering rule.
+ */
+export async function resolvePaperLabUniverse(
   prisma: PrismaClient,
   sessionDate: Date
-): Promise<string[]> {
+): Promise<ComposedUniverse> {
+  void sessionDate;
   const scan = await prisma.dailyScanRun.findFirst({
     orderBy: { runAt: "desc" },
-    include: { candidates: { take: 30, include: { symbol: true } } },
+    include: {
+      candidates: {
+        // Best rank first; the symbol breaks ties so the cut is repeatable.
+        orderBy: [{ rankScore: "desc" }, { symbol: { symbol: "asc" } }],
+        take: PAPER_LAB_MAX_CANDIDATES,
+        include: { symbol: true },
+      },
+    },
   });
 
-  const fromScan = scan?.candidates.map((c) => c.symbol.symbol) ?? [];
   const openPositions = await prisma.paperPosition.findMany({
     where: { status: { in: ["OPEN", "PARTIAL"] } },
     select: { symbol: true },
   });
 
-  const set = new Set<string>([...fromScan, ...openPositions.map((p) => p.symbol)]);
-  return [...set].slice(0, 40);
+  return composeUniverse({
+    held: openPositions.map((p) => p.symbol),
+    candidates: scan?.candidates.map((c) => c.symbol.symbol) ?? [],
+  });
+}
+
+/** Every symbol of the session's universe (held first). */
+export async function resolvePaperLabSymbolUniverse(
+  prisma: PrismaClient,
+  sessionDate: Date
+): Promise<string[]> {
+  return (await resolvePaperLabUniverse(prisma, sessionDate)).symbols;
 }
