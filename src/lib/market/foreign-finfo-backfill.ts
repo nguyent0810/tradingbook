@@ -1,0 +1,75 @@
+/**
+ * Filling a gap in foreign_trade_daily from VNDirect finfo, after the fact.
+ * No database and no network here; scripts/backfill-foreign-finfo.ts does both.
+ *
+ * What a backfill may do:
+ * - It only ever adds rows. A session that already has any row is left exactly
+ *   as it is, whichever feed wrote it.
+ * - It only looks at trading sessions (dates with a VNINDEX bar).
+ * - A session the source has no data for is skipped and reported, never stored
+ *   as zero (2026-11-23 is one inside the gap this was written for).
+ * - Rows it writes say so: source "vndirect:finfo:backfill", and capturedAt is
+ *   the time of the load, not of the session. The daily importer writes
+ *   "vndirect:finfo" on the evening of the session.
+ */
+import type { FinfoRefusal } from "@/lib/market/foreign-finfo";
+import type { FinfoImportPlan, FinfoImportRow } from "@/lib/market/foreign-finfo-import";
+import { unsettledBarReason } from "@/lib/market/unsettled-bar-guard";
+
+export const FINFO_FOREIGN_BACKFILL_SOURCE = "vndirect:finfo:backfill" as const;
+
+export type BackfillSkipReason =
+  /** The session already has rows; a backfill never touches it. */
+  | "already_has_rows"
+  /** Today before 15:30 ICT, a date still to come, or what the source answered. */
+  | FinfoRefusal;
+
+export type BackfillSessionPlan =
+  | { session: string; action: "fetch" }
+  | { session: string; action: "skip"; reason: BackfillSkipReason };
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The sessions of [from, to] and what to do with each, oldest first.
+ *
+ * @param tradingDays      session keys that have a VNINDEX bar
+ * @param sessionsWithRows session keys that already have a foreign row
+ */
+export function planBackfillSessions(input: {
+  from: string;
+  to: string;
+  tradingDays: readonly string[];
+  sessionsWithRows: ReadonlySet<string>;
+  now: Date;
+}): BackfillSessionPlan[] {
+  const { from, to } = input;
+  if (!ISO_DAY.test(from) || !ISO_DAY.test(to)) {
+    throw new Error("--from and --to must be YYYY-MM-DD");
+  }
+  if (from > to) throw new Error(`--from ${from} is after --to ${to}`);
+
+  const sessions = [...new Set(input.tradingDays)].filter((d) => d >= from && d <= to).sort();
+  return sessions.map((session): BackfillSessionPlan => {
+    if (input.sessionsWithRows.has(session)) {
+      return { session, action: "skip", reason: "already_has_rows" };
+    }
+    const unsettled = unsettledBarReason(session, input.now);
+    if (unsettled) return { session, action: "skip", reason: unsettled };
+    return { session, action: "fetch" };
+  });
+}
+
+export type FinfoBackfillRow = Omit<FinfoImportRow, "source" | "capturedAt"> & {
+  source: typeof FINFO_FOREIGN_BACKFILL_SOURCE;
+  capturedAt: Date;
+};
+
+/** The importer's rows for one session, marked as loaded after the fact at `loadedAt`. */
+export function toBackfillRows(plan: FinfoImportPlan, loadedAt: Date): FinfoBackfillRow[] {
+  return plan.rows.map((row) => ({
+    ...row,
+    source: FINFO_FOREIGN_BACKFILL_SOURCE,
+    capturedAt: loadedAt,
+  }));
+}

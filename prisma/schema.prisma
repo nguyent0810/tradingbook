@@ -335,7 +335,8 @@ enum TradeOutcome {
 enum ForeignCaptureMethod {
   /// vnstock / VCI price board, read after the close (source "vnstock:VCI").
   PRICE_BOARD_EOD_SNAPSHOT
-  /// VNDirect finfo v4/foreigns for a settled session (source "vndirect:finfo").
+  /// VNDirect finfo v4/foreigns for a settled session (source "vndirect:finfo",
+  /// or "vndirect:finfo:backfill" for a session filled in afterwards).
   VNDIRECT_FINFO_EOD
 }
 
@@ -443,6 +444,12 @@ model StockDailyBar {
 ///
 /// A session the feed has no data for has NO rows. Rows are never written as
 /// zero for a missing session.
+///
+/// `source` also says WHEN a row was captured relative to its session:
+/// "vnstock:VCI" and "vndirect:finfo" were captured on the evening of the
+/// session; "vndirect:finfo:backfill" was loaded later by
+/// scripts/backfill-foreign-finfo.ts, and its capturedAt is the time of that
+/// load, not of the session.
 model ForeignTradeDaily {
   id            String               @id @default(cuid())
   symbolId      String               @map("symbol_id")

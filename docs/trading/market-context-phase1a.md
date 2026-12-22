@@ -10,6 +10,8 @@ Phase 1A persists **session-cumulative foreign flow** at each production bar imp
 
 **What the figures include.** All foreign trading of the day: order-matched trades **and put-through (negotiated) trades and odd lots**. Both feeds measure this same thing: they agree to the share on 1,197 of 1,216 symbol-days compared (HOSE, August to November 2026), and on 60 of 60 HNX/UPCOM symbol-days. The price board calls its fields `match_foreign_*`; that name is misleading. A large net value can be a single negotiated block. Anything shown to a user should say "gồm cả thoả thuận".
 
+**Backfilled sessions.** `scripts/backfill-foreign-finfo.ts --from D --to D` fills sessions that have no rows, from the same finfo endpoint. Without `--apply` it writes nothing and prints what it would store. It only adds: a session that already has any row is left as it is, existing rows are never changed or deleted, and a session finfo has no data for is skipped and listed. Its rows carry `source = "vndirect:finfo:backfill"` and a `captured_at` of the load itself, so they can always be told apart from rows captured on the evening of their session. It does not rebuild `market_context_daily`: the market totals of the filled sessions change only when market context is rebuilt for them.
+
 **Missing days.** finfo sometimes has a trading day with every instrument at zero (known: 2025-01-24, 2026-08-28, 2026-11-23). Such a session is refused by the fetch and again by the import: it gets **no rows**, never zero rows.
 
 ### Tables
