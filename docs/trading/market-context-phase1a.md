@@ -4,7 +4,13 @@
 
 ## Scope
 
-Phase 1A persists **session-cumulative foreign flow** from `vnstock` **VCI `Trading.price_board`** at each production bar import. It does **not** use `foreign_trade`, KBS, or historical backfill.
+Phase 1A persists **session-cumulative foreign flow** at each production bar import. It does **not** backfill history.
+
+**Feed.** Until 2026-11-06 the rows came from `vnstock` **VCI `Trading.price_board`**. vnstock stopped authenticating on 2026-11-10 and nothing was stored after 2026-11-06. From 2026-12-22 the rows come from **VNDirect finfo** (`https://api-finfo.vndirect.com.vn/v4/foreigns`, public, one request per session for the whole market). The sessions in between have no foreign rows.
+
+**What the figures include.** All foreign trading of the day: order-matched trades **and put-through (negotiated) trades and odd lots**. Both feeds measure this same thing: they agree to the share on 1,197 of 1,216 symbol-days compared (HOSE, August to November 2026), and on 60 of 60 HNX/UPCOM symbol-days. The price board calls its fields `match_foreign_*`; that name is misleading. A large net value can be a single negotiated block. Anything shown to a user should say "gồm cả thoả thuận".
+
+**Missing days.** finfo sometimes has a trading day with every instrument at zero (known: 2025-01-24, 2026-08-28, 2026-11-23). Such a session is refused by the fetch and again by the import: it gets **no rows**, never zero rows.
 
 ### Tables
 
@@ -18,16 +24,23 @@ Phase 1A persists **session-cumulative foreign flow** from `vnstock` **VCI `Trad
 
 - **Volume:** share counts (`buyVolume`, `sellVolume`, `netVolume`)
 - **Value:** full VND nominal (`buyValueVnd`, `sellValueVnd`, `netValueVnd`) — not thousand-VND/share
-- **Source:** `vnstock:VCI`
-- **Capture method:** `PRICE_BOARD_EOD_SNAPSHOT`
+- **Source / capture method:** `vnstock:VCI` / `PRICE_BOARD_EOD_SNAPSHOT` (to 2026-11-06), `vndirect:finfo` / `VNDIRECT_FINFO_EOD` (from 2026-12-22)
+- **Symbols stored:** the import universe (`export-active-symbol-keys.ts`). The finfo importer never creates a symbol.
 
 ### Rollups
 
 | Field | When populated |
 |-------|----------------|
 | `foreignNetValue1d` | Immediately when `dataQuality = OK` |
-| `foreignNetValue5d` | After ≥5 forward sessions with OK symbol rows (symbol) or ≥5 built market rows (market) |
-| `foreignNetValue10d` | After ≥10 sessions (same rules) |
+| `foreignNetValue5d` | Sum over the **5 consecutive trading sessions** (VNINDEX calendar) ending on the session; `null` if any one of them has no figure |
+| `foreignNetValue10d` | Same, 10 sessions |
+
+A 5- or 10-session figure never reaches back across sessions without data to
+make up its count (before 2026-12-22 it summed "the last N rows that had a
+value", whatever their dates). For a symbol, a session with `ALL_ZERO` counts as
+zero; a missing, `PARTIAL` or `ERROR` row makes the window `null`. For the
+market, each session's figure is that session's `foreignNetValue1d`.
+Rows already stored are not recomputed.
 
 Market aggregates sum **OK-only** symbol 1d values.
 
@@ -36,8 +49,8 @@ Market aggregates sum **OK-only** symbol 1d values.
 After equity bar import in `production-bar-import.yml`:
 
 1. `print-expected-session-day.ts` → `sessionDate`
-2. `fetch_foreign_snapshot.py` (batched `price_board`, `--sleep 3.2`)
-3. `import-foreign-flow.ts`
+2. `fetch-foreign-finfo.ts` (exits 3, writing no file, when the session is still open or the feed has no data for it)
+3. `import-foreign-finfo.ts` (only if step 2 wrote a file)
 4. `build-market-context.ts`
 5. `verify-market-context-health.ts` (non-blocking: `|| true`)
 
@@ -49,11 +62,9 @@ Daily scan trigger is unchanged and **does not read** market context tables.
 # After bars are imported and DATABASE_URL is set:
 SESSION=$(npx tsx scripts/print-expected-session-day.ts)
 npx tsx scripts/export-active-symbol-keys.ts --out data/active-symbol-keys.json
-python scripts/fetch_foreign_snapshot.py \
-  --symbols-file data/active-symbol-keys.json \
-  --session-date "$SESSION" \
-  --output data/foreign-snapshot.json
-npx tsx scripts/import-foreign-flow.ts data/foreign-snapshot.json --expect-session "$SESSION"
+npx tsx scripts/fetch-foreign-finfo.ts --session-date "$SESSION" --output data/foreign-finfo.json
+npx tsx scripts/import-foreign-finfo.ts data/foreign-finfo.json \
+  --symbols-file data/active-symbol-keys.json --expect-session "$SESSION"
 npx tsx scripts/build-market-context.ts --session-date "$SESSION"
 npx tsx scripts/verify-market-context-health.ts --session-date "$SESSION" --json
 ```
