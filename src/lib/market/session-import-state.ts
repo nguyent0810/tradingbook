@@ -169,8 +169,22 @@ export function assertDecision(
   feedLatestSession: string | null,
   skipEquity: boolean
 ): AssertDecision {
+  // A VNINDEX bar dated after S is broken data that needs a person, whether or
+  // not the bar of S is there: the daily scan takes ITS session from the latest
+  // stored VNINDEX bar (scanner/expected-session.ts), so it would scan that
+  // later day or skip, S would stay unscanned, and every later run would repeat
+  // the same import. Fail before the scan is triggered.
+  if (state.benchmarkAhead) {
+    return {
+      outcome: "fail",
+      reason:
+        `a VNINDEX bar dated ${state.benchmarkSession} is stored, after the settled session ${state.session}: ` +
+        `the daily scan would evaluate ${state.benchmarkSession} instead of ${state.session}. ` +
+        `Remove or correct that bar by hand (runbook: "A stored VNINDEX bar dated after S"), then re-run.`,
+    };
+  }
   if (!state.benchmarkCurrent) {
-    if (!state.benchmarkAhead && feedLatestSession != null && feedLatestSession < state.session) {
+    if (feedLatestSession != null && feedLatestSession < state.session) {
       return {
         outcome: "no_session_at_source",
         reason:

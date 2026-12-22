@@ -103,15 +103,29 @@ Consequences worth knowing:
   is unchanged older behaviour; whether the recorder should guard itself is an open decision.
   Do not use `skip_equity` on a day whose session has not been recorded yet unless that is
   intended.
-- A stored VNINDEX bar dated **after** S (an unsettled day stored before the importers refused
-  such bars, or a wrongly dated one) never counts as S. The gate and the assertion name it in
-  their reason; if S itself is missing the run fails until the stray bar is dealt with by hand.
+- **A stored VNINDEX bar dated after S** (an unsettled day stored before the importers refused
+  such bars, or a wrongly dated one) is broken data that needs a person. It never counts as S,
+  and the post-import assertion **fails the run** whenever it is present — even if the bar of S
+  is there — because the daily scan takes its session from the *latest* VNINDEX bar and would
+  evaluate that later day instead of S. The failure message names the bar's date. To repair:
+  confirm the date is not a real settled session (compare with the exchange and with
+  `scripts/check-session-import-state.ts --mode=gate`, which prints S), delete or correct that
+  `index_daily_bars` row for VNINDEX in the production database (a manual, deliberate write),
+  check `stock_daily_bars` for rows of the same date, then re-run the workflow. While the bar
+  stays, a session that is already imported **and** scanned is still treated as done (runs cancel
+  as redundant), so the problem surfaces on the next session's run.
 - The gate cannot see the Prospective recorder (its registry lives on a git branch). If a run
   completed the scan and then failed in its last steps, later runs are redundant and the
   recorder does not start for that session: run the recorder workflow by hand.
 - Up to 3 symbols whose source returns no bars at all pass the fetch threshold. This is
   accepted: it cannot be told apart from a delisted symbol, and 3 symbols are within the
   coverage tolerance.
+- Known limits of the "scan completed" evidence: (1) a smoke scan row marked COMPLETED with
+  S as its session would make the scan answer "already completed" while the gate still reads
+  "not scanned" — the smoke writers do not set a session date today, so this cannot happen yet;
+  (2) the check reads the 10 most recent COMPLETED rows for S and filters smoke rows afterwards.
+- `scripts/lib/production-bar-import-workflow.test.mjs` matches the workflow's `if:` text; it
+  does not execute GitHub Actions' condition evaluation.
 - A holiday outside the calendar file is only recognised at the assertion, after the equity
   fetch. A fetch error earlier in such a run still ends it red, not cancelled.
 - `scripts/run-cohort-equity-backfill.sh` keeps its own, older failure threshold (a flat

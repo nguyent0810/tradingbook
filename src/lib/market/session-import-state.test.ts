@@ -154,14 +154,27 @@ describe("a stored VNINDEX bar dated after S", () => {
   it("fails the assertion — never 'ok', never a holiday", () => {
     expect(assertDecision(ahead(false), "2026-12-21", false).outcome).toBe("fail");
     expect(assertDecision(ahead(false), "2026-12-23", false).outcome).toBe("fail");
-    expect(assertDecision(ahead(false), "2026-12-21", false).reason).toContain("dated after");
+    expect(assertDecision(ahead(false), "2026-12-21", false).reason).toContain("a VNINDEX bar dated 2026-12-23");
   });
 
-  it("is still complete when the bar of S itself is there, and the reason names the stray bar", () => {
-    const st = ahead(true);
+  it("with the bar of S present and no scan: the gate runs, and the assertion FAILS before the scan", () => {
+    // The scan reads its session from the LATEST VNINDEX bar, so it would
+    // evaluate 23/12, never 22/12 — "ok" here would loop on every later run.
+    const st = { ...ahead(true), scanCompleted: false };
     expect(st.complete).toBe(true);
-    expect(gateDecision(st, SCAN).reason).toContain("does not count");
-    expect(assertDecision(st, "2026-12-23", false).outcome).toBe("ok");
+    expect(gateDecision(st, SCAN).redundant).toBe(false);
+    for (const skipEquity of [false, true]) {
+      const d = assertDecision(st, "2026-12-23", skipEquity);
+      expect(d.outcome).toBe("fail");
+      expect(d.reason).toContain("a VNINDEX bar dated 2026-12-23");
+      expect(d.reason).toContain("after the settled session 2026-12-22");
+    }
+  });
+
+  it("with S imported and scanned the gate still calls the run redundant, naming the stray bar", () => {
+    const d = gateDecision(ahead(true), SCAN);
+    expect(d.redundant).toBe(true);
+    expect(d.reason).toContain("does not count");
   });
 });
 
