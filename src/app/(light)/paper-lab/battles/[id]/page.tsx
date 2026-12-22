@@ -32,7 +32,7 @@ export default async function BattleDetailPage({
 
   if (!battle) notFound();
 
-  const battleLabel = `${battle.sessionDate.toISOString().slice(0, 10)} — ${battle.symbol}`;
+  const battleLabel = `${fmtSessionDate(battle.sessionDate)} — ${battle.symbol}`;
 
   const rows = battle.battleDecisions.map((d) => {
     const payload = d.decision.output?.payload as Partial<AgentDecisionOutput> | undefined;

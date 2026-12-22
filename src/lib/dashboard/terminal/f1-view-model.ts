@@ -1,3 +1,5 @@
+import { fmtSessionDate } from "@/lib/format/vn";
+import { rejectionBucketLabel } from "@/lib/scanner/setups-trader-copy";
 import type {
   DataProvenance,
   DecisionCockpitDto,
@@ -98,7 +100,10 @@ export type F1NearMissRow = {
   symbol: string;
   status: string;
   statusColor: Tone;
+  /** Mã lý do của bộ quét (snake_case). KHÔNG hiển thị; chỉ để tra cứu. */
   reason: string;
+  /** Lý do chưa đạt bằng tiếng Việt, dịch từ `reason`; mã lạ dùng câu chung. */
+  reasonLabel: string;
   distancePct: number | null;
   rs20: number | null;
   rsColor: Tone;
@@ -467,6 +472,13 @@ function buildSetups(input: F1ViewModelInput): F1SetupRow[] {
   });
 }
 
+/** Ngày phiên của chuỗi VN-Index (ISO "2026-12-21") → "21/12/2026". */
+function sessionLabel(iso: string | undefined): string {
+  if (!iso) return "—";
+  const label = fmtSessionDate(iso);
+  return label === "—" ? iso : label;
+}
+
 function buildNearMiss(cockpit: DecisionCockpitDto): F1NearMissRow[] {
   return cockpit.opportunity.nearMiss.map((row) => {
     const rs20 = finite(row.rsDiagnostic?.rs20SpreadPct);
@@ -475,6 +487,7 @@ function buildNearMiss(cockpit: DecisionCockpitDto): F1NearMissRow[] {
       status: row.executionStatusLabel,
       statusColor: NEAR_MISS_COLOR[row.executionStatus] ?? "var(--tm-accent)",
       reason: row.terminalCategory,
+      reasonLabel: rejectionBucketLabel(row.terminalCategory),
       distancePct: finite(row.distanceToZonePct),
       rs20,
       rsColor: rsTone(rs20),
@@ -519,8 +532,8 @@ function buildIndex(input: F1ViewModelInput): F1IndexPanel {
     latestClose,
     changePct: sessionChangePct(points),
     points,
-    firstLabel: input.vnindexHistory[0]?.date ?? "—",
-    lastLabel: input.vnindexHistory[input.vnindexHistory.length - 1]?.date ?? "—",
+    firstLabel: sessionLabel(input.vnindexHistory[0]?.date),
+    lastLabel: sessionLabel(input.vnindexHistory[input.vnindexHistory.length - 1]?.date),
     error: input.vnindexHistoryError,
   };
 }

@@ -1,3 +1,4 @@
+import { collectDisplayStrings, findInternalCodes } from "@/lib/terminal/display-strings";
 import { describe, expect, it } from "vitest";
 import type { TradeSuggestion, TradeSuggestionResult } from "@/lib/trades/trade-suggestion";
 import {
@@ -569,5 +570,16 @@ describe("pickForeignPoint", () => {
 
   it("không nguồn nào có giá trị: null", () => {
     expect(pickForeignPoint([null, { netVnd: null, sessionDate: d(21) }], d(21))).toBeNull();
+  });
+});
+
+describe("không lộ mã nội bộ ra giao diện", () => {
+  // Dữ liệu thô của biểu đồ: thành phần biểu đồ tự định dạng ngày khi vẽ.
+  const NOT_DISPLAYED = new Set<string>(["candleDates", "sessions"]);
+
+  it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {
+    const strings = collectDisplayStrings(buildF7ViewModel(input()), NOT_DISPLAYED);
+    expect(strings.length).toBeGreaterThan(0);
+    expect(findInternalCodes(strings)).toEqual([]);
   });
 });

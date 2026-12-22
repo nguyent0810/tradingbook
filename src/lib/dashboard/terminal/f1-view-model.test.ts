@@ -1,3 +1,4 @@
+import { collectDisplayStrings, findInternalCodes } from "@/lib/terminal/display-strings";
 import { describe, expect, it } from "vitest";
 import type {
   DecisionCockpitDto,
@@ -306,7 +307,7 @@ describe("Cổng 1", () => {
       input({ cockpit: dto, liveGate1: { level: "PASS", error: null } })
     );
     const byKey = new Map(model.gate1Rows.map((r) => [r.key, r]));
-    expect(byKey.get("Phán quyết dùng")?.value).toBe("FAIL");
+    expect(byKey.get("Phán quyết dùng")?.value).toBe("Không đạt");
     expect(byKey.get("Cổng 1 · trực tiếp")?.value).toBe("Đạt");
   });
 
@@ -489,6 +490,27 @@ describe("suýt đạt", () => {
     expect(model.nearMiss[0].statusColor).toBe("var(--tm-floor)");
   });
 
+  it("lý do chưa đạt là câu tiếng Việt dịch từ mã bộ quét, không phải mã", () => {
+    const dto = cockpit();
+    dto.opportunity.nearMiss[0] = {
+      ...dto.opportunity.nearMiss[0],
+      terminalCategory: "pullback_zone_interaction",
+    } as never;
+    const row = buildF1ViewModel(input({ cockpit: dto })).nearMiss[0];
+    expect(row.reasonLabel).toBe("Chưa vào vùng pullback");
+  });
+
+  it("mã lý do chưa có bản dịch dùng câu chung, không in mã", () => {
+    const dto = cockpit();
+    dto.opportunity.nearMiss[0] = {
+      ...dto.opportunity.nearMiss[0],
+      terminalCategory: "some_new_rejection_code",
+    } as never;
+    const row = buildF1ViewModel(input({ cockpit: dto })).nearMiss[0];
+    expect(row.reasonLabel).toBe("Chưa khớp đủ điều kiện của mẫu hình");
+    expect(row.reasonLabel).not.toMatch(/_/);
+  });
+
   it("giữ nguyên nhãn trạng thái chẩn đoán từ DTO", () => {
     const model = buildF1ViewModel(input());
     expect(model.nearMiss[0].status).toBe("Gần thiết lập, chưa xác thực");
@@ -628,5 +650,16 @@ describe("bằng chứng", () => {
     const rows = buildF1ViewModel(input()).evidence;
     expect(rows.map((r) => r.provenance)).toEqual(["real", "derived"]);
     expect(rows[1].hint).toBe("dưới ngưỡng 50%");
+  });
+});
+
+describe("không lộ mã nội bộ ra giao diện", () => {
+  // Không hiển thị: `reason` của dòng suýt đạt là mã bộ quét, màn hình dùng `reasonLabel`.
+  const NOT_DISPLAYED = new Set<string>(["reason"]);
+
+  it("chuỗi hiển thị không chứa snake_case, tên enum hay ngày ISO", () => {
+    const strings = collectDisplayStrings(buildF1ViewModel(input()), NOT_DISPLAYED);
+    expect(strings.length).toBeGreaterThan(0);
+    expect(findInternalCodes(strings)).toEqual([]);
   });
 });

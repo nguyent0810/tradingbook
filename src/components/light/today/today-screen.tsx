@@ -12,7 +12,7 @@ import type {
   F1SetupRow,
   F1ViewModel,
 } from "@/lib/dashboard/terminal/f1-view-model";
-import { GAP, fmtNum, fmtPct, fmtPctSigned, fmtSessionDate, valueToneVar } from "@/lib/format/vn";
+import { GAP, fmtNum, fmtPct, fmtPctSigned, valueToneVar } from "@/lib/format/vn";
 import { symbolHref } from "@/lib/terminal/nav";
 import {
   COMMENTARY_EMPTY_TEXT,
@@ -92,11 +92,6 @@ const FOREIGN_EVIDENCE_LABEL: Record<string, string> = {
   market_foreign_coverage: "Số mã có dữ liệu khối ngoại",
 };
 
-/** Nhãn phiên của view model là chuỗi ISO ("2026-12-21") — hiện theo dd/mm/yyyy. */
-function sessionLabel(iso: string): string {
-  return /^\d{4}-\d{2}-\d{2}/.test(iso) ? fmtSessionDate(iso) : iso;
-}
-
 export function TodayScreen({ model, stale, loadError, commentary = null, breadth, sessionLag = null }: TodayScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
@@ -114,7 +109,7 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
     <div className="lt-page" data-testid="today-screen">
       <div>
         <div className="lt-head__kicker">
-          {index.lastLabel ? `Dữ liệu phiên ${sessionLabel(index.lastLabel)}` : "Chưa rõ phiên dữ liệu"}
+          {index.lastLabel ? `Dữ liệu phiên ${index.lastLabel}` : "Chưa rõ phiên dữ liệu"}
         </div>
         <h1 className="lt-head__title">{headline(model)}</h1>
       </div>
@@ -461,7 +456,7 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
         </p>
       </Drawer>
 
-      <Drawer open={open?.kind === "index"} title="VN-Index" subtitle={`${sessionLabel(index.firstLabel)} → ${sessionLabel(index.lastLabel)}`} onClose={close}>
+      <Drawer open={open?.kind === "index"} title="VN-Index" subtitle={`${index.firstLabel} → ${index.lastLabel}`} onClose={close}>
         {index.points.length >= 2 ? (
           <Sparkline values={index.points} width={420} height={140} tone="var(--lt-accent)" label="VN-Index" />
         ) : null}
@@ -551,14 +546,16 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
             <KeyValues
               rows={[
                 { k: "Trạng thái", v: <span style={{ color: open.row.statusColor }}>{open.row.status}</span> },
-                { k: "Cách vùng", v: open.row.distancePct == null ? GAP : fmtPct(open.row.distancePct) },
+                {
+                  k: "Cách vùng",
+                  v: open.row.distancePct == null ? "Chưa tính được" : fmtPct(open.row.distancePct),
+                },
                 { k: "RS20 so với VN-Index", v: <span style={{ color: open.row.rsColor }}>{fmtPctSigned(open.row.rs20)}</span> },
               ]}
             />
             <div>
               <h3 className="lt-section-title">Vì sao chưa đạt</h3>
-              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.status}</p>
-              <p className="lt-note">Mã điều kiện: <code>{open.row.reason}</code></p>
+              <p className="lt-lead" style={{ fontSize: 15 }}>{open.row.reasonLabel}</p>
             </div>
             <div>
               <h3 className="lt-section-title">Đang chờ</h3>
