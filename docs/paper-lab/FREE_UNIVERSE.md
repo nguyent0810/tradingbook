@@ -153,7 +153,7 @@ The order of the steps in both modes is pinned by `src/lib/paper-lab/jobs/sessio
 
 ## Known limits
 
-- Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads. There is no test that runs the whole daily job through an ex-date; the rescale, the lookup of the factor and the exit check are tested together, without the job around them.
+- Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads. The whole daily job has been run through an ex-date on a local Postgres with made-up bars (`scripts/paper-lab-ex-date-rehearsal.ts`, local hosts only; 20 checks: one position rescaled from the stored adjusted prices, one from the reference price, neither stopped out, a second run changes nothing, the next session rescales nothing). It is a script, not part of the test suite: nothing in CI runs it.
 - Corporate actions on held positions: a cash dividend is paid in shares, and an UPCOM ex-date whose adjusted prices were not reloaded in time is missed (above).
 - The whole-market read is about 300,000 rows per session. Its time and memory on the production database have not been measured. In a dry run with the rows already in memory, reading and screening a session took about 2 s.
 - The early-entry signal costs about 0.1 s a symbol (measured on ten liquid stocks with 200 bars). It is computed last and only for Early Bird: for stocks that pass the rest of its rule and could be bought, and for what it holds. Its `qualifying` count therefore equals its `fillable` count. Bundles of the other managers carry `earlyEntry: null`; their rules do not read it.
