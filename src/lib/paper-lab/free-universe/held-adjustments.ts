@@ -54,11 +54,12 @@ export function heldAdjustmentLookup(deps: HeldAdjustmentDeps): (position: HeldP
     ]);
 
     // 1. What the stored adjusted prices say happened since the position's basis.
-    let stored = 1;
-    if (basis && basis.close > 0 && basis.adClose > 0) {
-      const span = basis.adClose / basis.close / (session.adClose / session.close);
-      if (differs(span)) stored = span;
-    }
+    // Kept as it is, however small: whether it counts is decided on the
+    // COMBINED factor below. Dropped here for being under the tolerance and
+    // then stamped over by a step from the reference price, a small stored
+    // change (0.996) would be lost for good.
+    const stored =
+      basis && basis.close > 0 && basis.adClose > 0 ? basis.adClose / basis.close / (session.adClose / session.close) : 1;
 
     // 2. What they may not say yet. On the evening of an ex-date the reload may
     // not have run: the stored ratio then does not move between the previous
@@ -95,10 +96,12 @@ export function heldAdjustmentLookup(deps: HeldAdjustmentDeps): (position: HeldP
       }
     }
 
+    // The tolerance is for the factor that would be applied, the two together.
+    const factor = stored * today;
+    if (!differs(factor)) return null;
     if (today !== 1) {
-      return { factor: stored * today, source: "reference_price", exPriceKvnd: session.basicPrice };
+      return { factor, source: "reference_price", exPriceKvnd: session.basicPrice };
     }
-    if (stored === 1) return null;
     return {
       factor: stored,
       source: "adjusted_prices",
@@ -114,9 +117,19 @@ export function heldAdjustmentLookup(deps: HeldAdjustmentDeps): (position: HeldP
 /**
  * The reads, on market_daily_bars: ONE query for every held symbol, made on the
  * first lookup and shared by all positions of all agents (two agents holding
- * the same stock do not read it twice). It covers the rows from the oldest
- * basis among the open positions up to the session.
+ * the same stock do not read it twice). It covers the rows from
+ * PREVIOUS_ROW_REACH_DAYS before the oldest basis among the open positions, up
+ * to the session.
+ *
+ * Why before the oldest basis: the row right before the session must be in the
+ * read too, and it can be older than every basis. A position opened on Monday
+ * in a stock with no bar on Monday has Friday's row as its previous one; read
+ * from Monday on, that row would be missing and the lookup would answer
+ * "cannot be told" for a stock nothing happened to.
  */
+export const PREVIOUS_ROW_REACH_DAYS = 30;
+
+/** See above. */
 export function heldAdjustmentReads(
   prisma: PrismaClient,
   sessionDate: Date
@@ -134,7 +147,7 @@ export function heldAdjustmentReads(
       const bars = await prisma.marketDailyBar.findMany({
         where: {
           symbol: { in: [...new Set(held.map((p) => p.symbol))] },
-          date: { gte: new Date(oldest), lt: sessionDate },
+          date: { gte: new Date(oldest - PREVIOUS_ROW_REACH_DAYS * 86_400_000), lt: sessionDate },
         },
         orderBy: { date: "asc" },
         select: { symbol: true, date: true, close: true, adClose: true },

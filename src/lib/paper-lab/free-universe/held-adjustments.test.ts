@@ -231,6 +231,57 @@ describe("an adjustment the position missed AND an ex-date today that is not rel
   });
 });
 
+describe("heldAdjustmentReads: the row before the session can be older than every basis", () => {
+  it("opened on Monday with no bar on Monday: Friday's row is still the previous one, and nothing is 'unknown'", async () => {
+    // Friday the 11th, Monday the 14th (no bar for AAA), Tuesday the 15th is the session.
+    const stored = [{ symbol: "AAA", date: d("2026-12-11"), close: 40, adClose: 40 }];
+    const prisma = {
+      paperPosition: { findMany: async () => [{ symbol: "AAA", openedAt: d("2026-12-14"), corporateActionSession: null }] },
+      marketDailyBar: {
+        findMany: async (args: { where: { date: { gte: Date; lt: Date } } }) =>
+          stored.filter((r) => r.date >= args.where.date.gte && r.date < args.where.date.lt),
+      },
+    } as unknown as Parameters<typeof heldAdjustmentReads>[0];
+    const reads = heldAdjustmentReads(prisma, d("2026-12-15"));
+    expect(await reads.previousRow("AAA")).toEqual({ date: d("2026-12-11"), close: 40, adClose: 40 });
+    // The basis is still looked for from the opening session on: there is none before the session.
+    expect(await reads.basisRow("AAA", d("2026-12-14"))).toBeNull();
+
+    const own: Stored = { date: "2026-12-15", close: 40.5, adClose: 40.5, basicPrice: 40 };
+    const lookup = heldAdjustmentLookup({
+      ...table([{ date: "2026-12-11", close: 40, adClose: 40 }, own], "2026-12-15"),
+      ...reads,
+      previousSession: d("2026-12-14"),
+    });
+    // Reference 40 = Friday's close: no adjustment, and no issue.
+    expect(await lookup(held({ openedAt: d("2026-12-14") }))).toBeNull();
+  });
+});
+
+describe("the tolerance is for the combined factor", () => {
+  it("a stored change under the tolerance is not dropped when the reference price adds a step on the session", async () => {
+    // Stored rows show 0.996 since the 14th (under the 0.5% tolerance on its own);
+    // the 16th is an ex-date of 0.9 that the stored rows do not show yet.
+    const rows: Stored[] = [
+      { date: "2026-12-14", close: 50, adClose: 49.8 },
+      { date: "2026-12-15", close: 40, adClose: 40 },
+      { date: "2026-12-16", close: 36.5, adClose: 36.5, basicPrice: 36 },
+    ];
+    const step = await heldAdjustmentLookup(table(rows, "2026-12-16"))(held());
+    expect(step).toMatchObject({ source: "reference_price" });
+    expect((step as { factor: number }).factor).toBeCloseTo(0.996 * 0.9, 9);
+  });
+
+  it("on its own, a stored change under the tolerance is still nothing, and the position is not stamped", async () => {
+    const rows: Stored[] = [
+      { date: "2026-12-14", close: 50, adClose: 49.8 },
+      { date: "2026-12-15", close: 50.2, adClose: 50.2 },
+      { date: "2026-12-16", close: 50.4, adClose: 50.4 },
+    ];
+    expect(await heldAdjustmentLookup(table(rows, "2026-12-16"))(held())).toBeNull();
+  });
+});
+
 describe("an adjustment that cannot be determined", () => {
   it("keeps the position out of the session, like one whose adjustment could not be written", async () => {
     // No row on the 15th: the reference price of the 16th cannot be read against the close of the 14th.
@@ -291,7 +342,7 @@ describe("heldAdjustmentReads", () => {
     expect(c).toEqual({ date: d("2026-12-15"), close: 10, adClose: 10 });
     expect(last).toEqual({ date: d("2026-12-15"), close: 42, adClose: 21 });
     expect(none).toBeNull();
-    // The oldest basis among the three positions is the 14th.
-    expect(queries).toEqual(["positions", "bars AAA,BBB from 2026-12-14"]);
+    // The oldest basis among the three positions is the 14th; the read starts 30 days before it.
+    expect(queries).toEqual(["positions", "bars AAA,BBB from 2026-11-14"]);
   });
 });
