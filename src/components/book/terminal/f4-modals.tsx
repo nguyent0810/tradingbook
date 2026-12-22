@@ -75,7 +75,7 @@ function ModalFrame({
             className="tm-btn tm-btn--ghost tm-btn--sm"
             onClick={onClose}
           >
-            ESC ✕
+            Đóng ✕
           </button>
         </div>
         <div className="tm-modal__body">{children}</div>
@@ -123,13 +123,13 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <ModalFrame title="GHI LỆNH TAY" tone="var(--tm-floor)" width={560} onClose={onClose}>
+    <ModalFrame title="Ghi lệnh tay" tone="var(--tm-floor)" width={560} onClose={onClose}>
       <form action={formAction} id="manual-trade-form">
         <RiskLockNotice />
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="manual-symbol">
-              MÃ
+              Mã
             </label>
             <div className="tm-field__note" id="manual-symbol-note">
               Mã phải nằm trong vũ trụ hệ thống theo dõi thì mới tính được gợi ý.
@@ -146,7 +146,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
               onChange={(e) => setSymbol(e.target.value.toUpperCase())}
             />
             <button type="button" className="tm-btn tm-btn--sm" onClick={suggest} disabled={loadingPreview}>
-              GỢI Ý
+              Gợi ý
             </button>
           </div>
         </div>
@@ -172,11 +172,11 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
         ) : null}
 
         {[
-          { name: "entryPrice", label: "GIÁ VÀO", note: "Nghìn ₫ mỗi cổ phiếu." },
-          { name: "quantity", label: "KHỐI LƯỢNG", note: "Số cổ phiếu đã khớp." },
-          { name: "stopLoss", label: "CẮT LỖ", note: "Bắt buộc — không có cắt lỗ thì không tính được R." },
-          { name: "takeProfit", label: "CHỐT LỜI", note: "Để trống nếu chưa đặt mục tiêu." },
-          { name: "fees", label: "PHÍ + THUẾ", note: "Tổng phí và thuế, cùng đơn vị với giá (nghìn ₫)." },
+          { name: "entryPrice", label: "Giá vào", note: "Nghìn ₫ mỗi cổ phiếu." },
+          { name: "quantity", label: "Khối lượng", note: "Số cổ phiếu đã khớp." },
+          { name: "stopLoss", label: "Cắt lỗ", note: "Bắt buộc — không có cắt lỗ thì không tính được R." },
+          { name: "takeProfit", label: "Chốt lời", note: "Để trống nếu chưa đặt mục tiêu." },
+          { name: "fees", label: "Phí + thuế", note: "Tổng phí và thuế, cùng đơn vị với giá (nghìn ₫)." },
         ].map((field) => (
           <div key={field.name} className="tm-field">
             <div>
@@ -200,7 +200,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="manual-notes">
-              GHI CHÚ
+              Ghi chú
             </label>
             <div className="tm-field__note" id="manual-notes-note">
               Vì sao vào lệnh này ngoài hệ thống.
@@ -220,7 +220,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
       <div className="tm-modal__foot">
         <span className="tm-panel__spacer" />
         <button type="button" className="tm-btn" onClick={onClose}>
-          HUỶ
+          Huỷ
         </button>
         <button
           type="submit"
@@ -229,7 +229,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
           style={{ ["--tm-btn-tone" as string]: "var(--tm-floor)" }}
           disabled={pending}
         >
-          {pending ? "ĐANG GHI…" : "GHI VÀO SỔ"}
+          {pending ? "Đang ghi…" : "Ghi vào sổ"}
         </button>
       </div>
     </ModalFrame>
@@ -256,7 +256,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
 
   return (
     <ModalFrame
-      title={`QUẢN LÝ VỊ THẾ · ${row.symbol}`}
+      title={`Quản lý vị thế · ${row.symbol}`}
       meta={`${row.direction} · ${fmtNum(row.quantity, 0)} CP`}
       tone={row.healthColor}
       width={620}
@@ -269,17 +269,17 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
           // thiếu bar giá phải hiện "—" màu trung tính chứ không xanh. Bảng F4
           // bên ngoài đã dùng đúng quy ước này — modal thì chưa.
           {
-            k: "LÃI/LỖ CHƯA THỰC HIỆN",
+            k: "Lãi/lỗ chưa thực hiện",
             v: fmtVndCompactSigned(row.unrealizedVnd),
             c: priceToneVar(row.unrealizedVnd),
           },
           { k: "%", v: fmtPctSigned(row.unrealizedPct), c: priceToneVar(row.unrealizedPct) },
           {
-            k: "R HIỆN TẠI",
+            k: "R hiện tại",
             v: row.rMultiple != null ? `${row.rMultiple >= 0 ? "+" : ""}${fmtNum(row.rMultiple, 2)}R` : GAP,
             c: priceToneVar(row.rMultiple),
           },
-          { k: "NGÀY GIỮ", v: fmtNum(row.holdingDays, 0), c: "var(--tm-text-value)" },
+          { k: "Ngày giữ", v: fmtNum(row.holdingDays, 0), c: "var(--tm-text-value)" },
         ].map((cell) => (
           <div key={cell.k} className="tm-kpi">
             <div className="tm-kpi__k">{cell.k}</div>
@@ -292,7 +292,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
 
       <form action={stopAction} className="f4-modal__section">
         <label className="f4-modal__section-title" htmlFor="position-stop">
-          CẬP NHẬT CẮT LỖ
+          Cập nhật cắt lỗ
         </label>
         <input type="hidden" name="tradeId" value={row.id} />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -316,7 +316,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
             style={{ ["--tm-btn-tone" as string]: "var(--tm-accent)" }}
             disabled={stopPending}
           >
-            {stopPending ? "ĐANG LƯU…" : "DỜI CẮT LỖ"}
+            {stopPending ? "Đang lưu…" : "Dời cắt lỗ"}
           </button>
         </div>
         <ActionFeedback state={stopState} />
@@ -328,12 +328,12 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
       </form>
 
       <form action={closeAction} className="f4-modal__section" style={{ borderBottom: "none" }}>
-        <div className="f4-modal__section-title">ĐÓNG VỊ THẾ</div>
+        <div className="f4-modal__section-title">Đóng vị thế</div>
         <input type="hidden" name="tradeId" value={row.id} />
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="position-exit-price">
-              GIÁ THOÁT
+              Giá thoát
             </label>
             <div className="tm-field__note" id="position-exit-price-note">
               Giá khớp thật khi đóng. Giá gần nhất đang là {fmtNum(row.markPriceInTradeUnit, 2)}{" "}
@@ -353,7 +353,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="position-exit-reason">
-              LÝ DO ĐÓNG
+              Lý do đóng
             </label>
             <div className="tm-field__note" id="position-exit-reason-note">
               Để trống nếu không thuộc nhóm nào.
@@ -379,7 +379,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         <div className="tm-field">
           <div>
             <label className="tm-field__label" htmlFor="position-exit-note">
-              GHI CHÚ
+              Ghi chú
             </label>
             <div className="tm-field__note" id="position-exit-note-note">
               Rút kinh nghiệm cho lần sau.
@@ -395,7 +395,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         <ActionFeedback state={closeState} />
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 9 }}>
           <button type="submit" className="tm-btn tm-btn--danger" disabled={closePending}>
-            {closePending ? "ĐANG ĐÓNG…" : "ĐÓNG VỊ THẾ"}
+            {closePending ? "Đang đóng…" : "Đóng vị thế"}
           </button>
         </div>
       </form>
@@ -420,7 +420,7 @@ export function ClosedTradeModal({
 
   return (
     <ModalFrame
-      title={`LỆNH ĐÃ ĐÓNG · ${row.symbol}`}
+      title={`Lệnh đã đóng · ${row.symbol}`}
       meta={`${row.entryLabel} → ${row.exitLabel}`}
       tone={row.color}
       width={620}
@@ -428,18 +428,18 @@ export function ClosedTradeModal({
     >
       <div className="f4-modal__summary" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
         {[
-          { k: "LÃI/LỖ", v: fmtVndCompactSigned(row.realizedPnlVnd), c: row.color },
+          { k: "Lãi/lỗ", v: fmtVndCompactSigned(row.realizedPnlVnd), c: row.color },
           {
-            k: "R ĐẠT ĐƯỢC",
+            k: "R đạt được",
             v: row.rMultiple != null ? `${row.rMultiple >= 0 ? "+" : ""}${fmtNum(row.rMultiple, 2)}R` : GAP,
             // Theo chính bội số R, không mượn màu của ô lãi/lỗ bên cạnh: R thiếu
             // dữ liệu phải trung tính kể cả khi lãi/lỗ có số.
             c: priceToneVar(row.rMultiple),
           },
-          { k: "KHỐI LƯỢNG", v: `${fmtNum(row.quantity, 0)} cp`, c: "var(--tm-text-value)" },
-          { k: "GIÁ VÀO", v: fmtNum(row.entryPrice, 2), c: "var(--tm-text-value)" },
-          { k: "GIÁ RA", v: fmtNum(row.exitPrice, 2), c: "var(--tm-text-value)" },
-          { k: "LÝ DO ĐÓNG", v: row.reason, c: "var(--tm-text-mute)" },
+          { k: "Khối lượng", v: `${fmtNum(row.quantity, 0)} cp`, c: "var(--tm-text-value)" },
+          { k: "Giá vào", v: fmtNum(row.entryPrice, 2), c: "var(--tm-text-value)" },
+          { k: "Giá ra", v: fmtNum(row.exitPrice, 2), c: "var(--tm-text-value)" },
+          { k: "Lý do đóng", v: row.reason, c: "var(--tm-text-mute)" },
         ].map((cell) => (
           <div key={cell.k} className="tm-kpi">
             <div className="tm-kpi__k">{cell.k}</div>
@@ -452,7 +452,7 @@ export function ClosedTradeModal({
 
       <form action={formAction} className="f4-modal__section" style={{ borderBottom: "none" }}>
         <label className="f4-modal__section-title" htmlFor="closed-exit-note">
-          GHI CHÚ SAU LỆNH
+          Ghi chú sau lệnh
         </label>
         <input type="hidden" name="tradeId" value={row.id} />
         <textarea
@@ -471,7 +471,7 @@ export function ClosedTradeModal({
         ) : null}
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 9 }}>
           <button type="submit" className="tm-btn tm-btn--primary" disabled={pending}>
-            {pending ? "ĐANG LƯU…" : "LƯU GHI CHÚ"}
+            {pending ? "Đang lưu…" : "Lưu ghi chú"}
           </button>
         </div>
       </form>

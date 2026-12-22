@@ -173,6 +173,186 @@
   border-radius: var(--lt-radius);
 }
 
+/* Ba modal của Sổ lệnh (ghi lệnh tay, quản lý vị thế, lệnh đã đóng) vẫn dùng
+   markup terminal `tm-modal` / `tm-field` / `f4-modal__*`. Ở đây chỉ đổi cách
+   trình bày cho khớp ngăn kéo và form của giao diện mới: đầu modal cao, nhãn
+   chữ thường, ô nhập 36px, nút chính màu nhấn. */
+.lt-root .tm-overlay--center {
+  padding: 16px;
+}
+.lt-root .tm-modal {
+  border-color: var(--lt-line);
+  box-shadow: 0 16px 48px rgba(17, 24, 39, 0.18);
+  overflow: hidden;
+}
+.lt-root .tm-modal__head {
+  height: auto;
+  min-height: 52px;
+  padding: 10px 12px 10px 20px;
+  gap: 10px;
+}
+.lt-root .tm-modal__head .tm-panel__rule {
+  display: none;
+}
+.lt-root .tm-modal__head .tm-panel__title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--lt-ink);
+}
+.lt-root .tm-modal__head .tm-panel__meta {
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-muted);
+}
+.lt-root .tm-modal__foot {
+  justify-content: flex-end;
+  padding: 12px 20px;
+  background: var(--lt-sunken);
+}
+.lt-root .tm-modal .tm-field {
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 16px;
+  padding: 12px 20px;
+}
+.lt-root .tm-modal .tm-field__label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--lt-ink);
+}
+.lt-root .tm-modal .tm-field__note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--lt-muted);
+  margin-top: 2px;
+}
+.lt-root .tm-modal .tm-input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--lt-radius-sm);
+  border-color: var(--lt-line-strong);
+  background: var(--lt-surface);
+  color: var(--lt-ink);
+  font-family: var(--lt-mono);
+  font-size: 14px;
+}
+.lt-root .tm-modal select.tm-input,
+.lt-root .tm-modal textarea.tm-input {
+  font-family: inherit;
+}
+.lt-root .tm-modal .tm-input:focus-visible {
+  outline: 2px solid var(--lt-accent);
+  outline-offset: 1px;
+}
+.lt-root .tm-modal .tm-btn {
+  height: 36px;
+  border-radius: var(--lt-radius-sm);
+  border-color: var(--lt-line-strong);
+  color: var(--lt-ink);
+}
+.lt-root .tm-modal .tm-btn:hover:not(:disabled) {
+  background: var(--lt-sunken);
+  border-color: var(--lt-line-strong);
+  color: var(--lt-ink);
+}
+/* Nút chính: một màu nhấn duy nhất, bỏ tông theo ngữ cảnh (`--tm-btn-tone`). */
+.lt-root .tm-modal .tm-btn--primary,
+.lt-root .tm-modal .tm-btn--primary:hover:not(:disabled) {
+  background: var(--lt-accent);
+  border-color: var(--lt-accent);
+  color: #fff;
+  filter: none;
+}
+.lt-root .tm-modal .tm-btn--primary:hover:not(:disabled) {
+  background: var(--lt-accent-ink);
+}
+.lt-root .tm-modal .tm-btn--danger,
+.lt-root .tm-modal .tm-btn--danger:hover:not(:disabled) {
+  background: var(--lt-surface);
+  border-color: var(--lt-down);
+  color: var(--lt-down);
+}
+.lt-root .tm-modal .tm-btn--danger:hover:not(:disabled) {
+  background: var(--lt-down-soft, #fdecea);
+}
+.lt-root .tm-modal .tm-btn--ghost {
+  border-color: transparent;
+  color: var(--lt-muted);
+}
+.lt-root .tm-modal .tm-evidence {
+  background: #fdecea;
+  border-color: #f3c7c2;
+  border-radius: var(--lt-radius-sm);
+  color: var(--lt-down);
+  font-family: var(--lt-mono);
+  font-size: 12px;
+}
+.lt-root .f4-modal__summary .tm-kpi {
+  border-radius: 0;
+  background: var(--lt-surface);
+}
+.lt-root .f4-modal__summary .tm-kpi__k {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.lt-root .tm-modal__head .tm-panel__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-root .tm-modal__head .tm-btn {
+  flex: none;
+}
+.lt-root .f4-modal__summary .tm-kpi__v--sm {
+  font-size: 16px;
+}
+.lt-root .f4-modal__section {
+  padding: 16px 20px;
+}
+.lt-root .f4-modal__section .tm-field {
+  padding-left: 0;
+  padding-right: 0;
+}
+.lt-root .f4-modal__section-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--lt-ink);
+  margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+  .lt-root .tm-modal .tm-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .lt-root .f4-modal__summary {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  .lt-root .tm-modal__head .tm-panel__meta {
+    display: none;
+  }
+  /* Hàng "ghi chú · ô nhập · nút" của form dời cắt lỗ: ghi chú lên một hàng
+     riêng, ô nhập và nút nằm hàng dưới. */
+  .lt-root .f4-modal__section > div:has(> #position-stop) {
+    flex-wrap: wrap;
+  }
+  .lt-root .f4-modal__section > div:has(> #position-stop) > .tm-field__note {
+    flex: 1 0 100% !important;
+  }
+  .lt-root .f4-modal__section > div:has(> #position-stop) > #position-stop {
+    flex: 1 1 0;
+    width: auto !important;
+  }
+}
+
 /* Các màn terminal tự giãn hết chiều cao khung cũ (100vh − thanh). Trong khung
    nhẹ, màn chảy theo nội dung và cuộn cùng trang. */
 .lt-root .lt-main > * {
