@@ -3,7 +3,7 @@
  * wrappers, no rules. The rules are in src/lib/market/market-bars-*.ts.
  */
 import type { PrismaClient } from "../../src/generated/prisma/client";
-import { finfoGetJson } from "../../src/lib/market/market-bars-fetch";
+import { finfoGetAllRows } from "../../src/lib/market/market-bars-fetch";
 import {
   marketBarsByDateUrl,
   marketBarsBySymbolUrl,
@@ -18,7 +18,7 @@ import { isoDayUtc, parseSessionDateUtc } from "../../src/lib/market/session-dat
 const net = { fetchImpl: (url: string, init: RequestInit) => fetch(url, init) };
 
 export async function fetchSessionBars(session: string): Promise<ParsedMarketBars> {
-  return parseMarketBarsResponse(await finfoGetJson(marketBarsByDateUrl(session), net), { date: session });
+  return parseMarketBarsResponse(await finfoGetAllRows(marketBarsByDateUrl(session), net), { date: session });
 }
 
 /** @param write false in a dry run: re-adjusted symbols are found and listed, nothing is written. */
@@ -45,7 +45,7 @@ export function reconcileDeps(
       ).map((r) => isoDayUtc(r.date)),
     fetchSession: async (session) => (await fetchSessionBars(session)).rows,
     fetchHistory: async (symbol, fromDay) =>
-      parseMarketBarsResponse(await finfoGetJson(marketBarsBySymbolUrl(symbol, fromDay), net), { symbol }).rows,
+      parseMarketBarsResponse(await finfoGetAllRows(marketBarsBySymbolUrl(symbol, fromDay), net), { symbol }).rows,
     apply: write ? (plan) => applyAdjustmentReload(prisma, plan, vnCalendarDay(now)) : undefined,
   };
 }
