@@ -31,8 +31,8 @@
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
 }
 .lt-st-nav a {
   display: block;
@@ -169,19 +169,19 @@
 }
 
 .lt-st-danger {
-  border-color: #efc9c5;
+  border-color: var(--lt-down-line);
 }
 .lt-st-btn-danger {
   color: var(--lt-down);
-  border-color: #efc9c5;
+  border-color: var(--lt-down-line);
 }
 .lt-st-btn-danger--solid {
   background: var(--lt-down);
   border-color: var(--lt-down);
-  color: #fff;
+  color: var(--lt-on-danger);
 }
 .lt-st-btn-danger--solid:hover {
-  background: #93281f;
+  background: var(--lt-down-hover);
 }
 .lt-st-btn-danger--solid:disabled,
 .lt-btn:disabled {

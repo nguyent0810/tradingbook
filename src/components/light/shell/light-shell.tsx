@@ -4,13 +4,14 @@ import { AccountMenu } from "./account-menu";
 import { LightNav } from "./light-nav";
 import { RiskLockChip } from "./risk-lock-chip";
 import { SymbolSearch } from "./symbol-search";
+import { ThemeToggle } from "./theme-toggle";
 
 /** Dấu thương hiệu, dùng ở thanh bên (máy tính) và thanh trên (≤ 640px). */
 function Brand({ className }: { className: string }) {
   return (
     <Link href="/dashboard" className={className} aria-label="TradeLog — Hôm nay">
       <span className="lt-brand__mark" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 17l6-6 4 4 8-8" />
         </svg>
       </span>
@@ -55,6 +56,7 @@ export function LightShell({
               <SymbolSearch />
             </Suspense>
             <div className="lt-top__end">
+              <ThemeToggle />
               <Suspense fallback={null}>
                 <RiskLockChip />
               </Suspense>

@@ -20,7 +20,7 @@
   --tm-bg-chrome: var(--lt-surface);
   --tm-bg-chrome-sunken: var(--lt-sunken);
   --tm-bg-chrome-active: var(--lt-accent-soft);
-  --tm-bg-scrim: rgba(17, 24, 39, 0.32);
+  --tm-bg-scrim: var(--lt-scrim);
 
   /* Viền */
   --tm-line-panel: var(--lt-line);
@@ -182,7 +182,7 @@
 }
 .lt-root .tm-modal {
   border-color: var(--lt-line);
-  box-shadow: 0 16px 48px rgba(17, 24, 39, 0.18);
+  box-shadow: var(--lt-shadow-modal);
   overflow: hidden;
 }
 .lt-root .tm-modal__head {
@@ -264,11 +264,12 @@
 .lt-root .tm-modal .tm-btn--primary:hover:not(:disabled) {
   background: var(--lt-accent);
   border-color: var(--lt-accent);
-  color: #fff;
+  color: var(--lt-on-accent);
   filter: none;
 }
 .lt-root .tm-modal .tm-btn--primary:hover:not(:disabled) {
-  background: var(--lt-accent-ink);
+  background: var(--lt-accent-hover);
+  border-color: var(--lt-accent-hover);
 }
 .lt-root .tm-modal .tm-btn--danger,
 .lt-root .tm-modal .tm-btn--danger:hover:not(:disabled) {
@@ -277,15 +278,15 @@
   color: var(--lt-down);
 }
 .lt-root .tm-modal .tm-btn--danger:hover:not(:disabled) {
-  background: var(--lt-down-soft, #fdecea);
+  background: var(--lt-down-soft);
 }
 .lt-root .tm-modal .tm-btn--ghost {
   border-color: transparent;
   color: var(--lt-muted);
 }
 .lt-root .tm-modal .tm-evidence {
-  background: #fdecea;
-  border-color: #f3c7c2;
+  background: var(--lt-down-soft);
+  border-color: var(--lt-down-line);
   border-radius: var(--lt-radius-sm);
   color: var(--lt-down);
   font-family: var(--lt-mono);
