@@ -336,8 +336,21 @@
   .lt-root .f4-modal__summary {
     grid-template-columns: repeat(2, 1fr) !important;
   }
-  .lt-root .tm-modal__head .tm-panel__meta {
+  /* Chiều lệnh, khối lượng, ngày vào/ra chỉ có ở đầu modal: xuống dòng dưới
+     tiêu đề thay vì ẩn. */
+  .lt-root .tm-modal__head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .lt-root .tm-modal__head .tm-panel__title {
+    flex: 1 1 0;
+  }
+  .lt-root .tm-modal__head .tm-panel__spacer {
     display: none;
+  }
+  .lt-root .tm-modal__head .tm-panel__meta {
+    order: 9;
+    flex: 1 0 100%;
   }
   /* Hàng "ghi chú · ô nhập · nút" của form dời cắt lỗ: ghi chú lên một hàng
      riêng, ô nhập và nút nằm hàng dưới. */
