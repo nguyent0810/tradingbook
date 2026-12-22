@@ -85,28 +85,54 @@ describe("nút vô hiệu không dựa vào opacity", () => {
   // Làm mờ nút chính bằng opacity cho ra nút xám chữ tối ở chế độ tối: trông
   // như nút thường và chữ chỉ còn khoảng 3:1. Trạng thái vô hiệu phải tự đặt
   // nền, chữ và viền.
-  function disabledButtonRules(selector: RegExp): string[] {
-    return lightCssFiles().flatMap((file) => {
+  type Rule = { file: string; selector: string; body: string };
+
+  function rules(files: string[]): Rule[] {
+    return files.flatMap((file) => {
       const css = stripComments(readFileSync(join(STYLES_DIR, file), "utf8"));
-      return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-        .filter((m) => selector.test(m[1]))
-        .map((m) => `${file}: ${m[1].trim()} {${m[2]}}`);
+      return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+        file,
+        selector: m[1].trim(),
+        body: m[2],
+      }));
     });
   }
 
-  it("`.lt-btn:disabled` chỉ có một nơi định nghĩa và không làm mờ", () => {
-    const rules = disabledButtonRules(/\.lt-btn(--\w+)?:disabled/);
-    expect(rules.length).toBeGreaterThan(0);
-    expect(rules.every((r) => r.startsWith("light.css:"))).toBe(true);
-    expect(rules.filter((r) => /opacity\s*:\s*0?\./.test(r))).toEqual([]);
-    expect(rules.some((r) => /background:\s*var\(--lt-sunken\)/.test(r))).toBe(true);
-    expect(rules.some((r) => /color:\s*var\(--lt-muted\)/.test(r))).toBe(true);
+  /** Mọi quy tắc `:disabled` nhắm vào một nút của giao diện nhẹ (trừ màn đăng nhập). */
+  const disabledButtonRules = rules(lightCssFiles()).filter(
+    (r) => /:disabled/.test(r.selector) && /\.(lt-btn|lt-st-btn|tm-btn)\b/.test(r.selector),
+  );
+
+  it("`.lt-btn:disabled` chỉ định nghĩa ở light.css, tự đặt nền và chữ", () => {
+    const own = disabledButtonRules.filter((r) => /\.lt-btn\b/.test(r.selector));
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.map((r) => r.file).every((f) => f === "light.css")).toBe(true);
+    expect(own.some((r) => /background:\s*var\(--lt-sunken\)/.test(r.body))).toBe(true);
+    expect(own.some((r) => /color:\s*var\(--lt-muted\)/.test(r.body))).toBe(true);
+  });
+
+  it("không quy tắc nút vô hiệu nào làm mờ, kể cả nút xoá tài khoản", () => {
+    const dimmed = disabledButtonRules.filter((r) => /opacity\s*:\s*0?\.\d/.test(r.body));
+    expect(dimmed.map((r) => `${r.file}: ${r.selector}`)).toEqual([]);
   });
 
   it("nút vô hiệu trong hộp thoại huỷ opacity của terminal.css", () => {
-    const rules = disabledButtonRules(/\.tm-modal \.tm-btn:disabled\s*$/);
-    expect(rules).toHaveLength(1);
-    expect(rules[0]).toMatch(/opacity:\s*1\b/);
-    expect(rules[0]).toMatch(/color:\s*var\(--lt-muted\)/);
+    const modal = disabledButtonRules.filter((r) => /\.tm-modal \.tm-btn:disabled$/.test(r.selector));
+    expect(modal).toHaveLength(1);
+    expect(modal[0].body).toMatch(/opacity:\s*1\b/);
+    expect(modal[0].body).toMatch(/color:\s*var\(--lt-muted\)/);
+  });
+
+  it("màn đăng nhập đứng ngoài: nút gửi giữ kiểu riêng của light-auth.css", () => {
+    // Mọi bộ chọn `.lt-btn…:disabled` phải loại `.lt-auth__submit`, nếu không
+    // nút gửi (có cả lớp lt-btn) sẽ đổi màu trong lúc chờ đăng nhập.
+    const selectors = disabledButtonRules
+      .filter((r) => /\.lt-btn\b/.test(r.selector))
+      .flatMap((r) => r.selector.split(",").map((s) => s.trim()));
+    expect(selectors.filter((s) => !s.includes(":not(.lt-auth__submit)"))).toEqual([]);
+
+    const auth = rules(["light-auth.css"]).filter((r) => r.selector === ".lt-auth__submit:disabled");
+    expect(auth).toHaveLength(1);
+    expect(auth[0].body).toMatch(/opacity:\s*0\.6/);
   });
 });

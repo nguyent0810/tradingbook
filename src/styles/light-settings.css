@@ -183,10 +183,7 @@
 .lt-st-btn-danger--solid:hover {
   background: var(--lt-down-hover);
 }
-.lt-st-btn-danger--solid:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+/* Nút xoá khi vô hiệu theo `.lt-btn:disabled` (light.css): không làm mờ. */
 
 .lt-st-status {
   list-style: none;
