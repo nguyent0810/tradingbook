@@ -251,6 +251,20 @@ describe("the bundles one agent decides on", () => {
     expect(view.bundles.map((b) => b.symbol)).toEqual(["BIG", "MID"]);
   });
 
+  it("only the manager whose rules read the early-entry signal gets it in its bundles", async () => {
+    vi.stubEnv("EARLY_ENTRY_V1_ENABLED", "true");
+    const prisma = fakePrisma({ market, positions: [{ ...heldPosition, symbol: "BIG" }] });
+    const session = await loadFreeUniverseSession(prisma, SESSION);
+
+    // Early Bird holds BIG: its bundle carries the signal.
+    const early = await buildAgentSessionView(prisma, session, { ...AGENT, slug: "devils_advocate" });
+    expect(early.bundles.find((b) => b.symbol === "BIG")!.earlyEntry).not.toBeNull();
+    // Trend Rider is shown the same symbol afterwards and does not get it,
+    // although it has been computed by then.
+    const trend = await buildAgentSessionView(prisma, session, AGENT);
+    expect(trend.bundles.find((b) => b.symbol === "BIG")!.earlyEntry).toBeNull();
+  });
+
   it("reads an agent's memory once per setup signature, not once per symbol", async () => {
     const memoryCalls: string[] = [];
     const prisma = fakePrisma({ market, memoryCalls });

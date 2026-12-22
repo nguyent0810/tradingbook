@@ -285,7 +285,7 @@ describe("the order an agent is shown its candidates in", () => {
     expect(ranked[0]).toMatchObject({ rank: 1, qualifying: 3, fillable: 2 });
   });
 
-  it("computes the early-entry signal only for symbols that pass the rest of the rule", () => {
+  it("computes the early-entry signal last: only where the rest of the rule passes and the stock could be bought", () => {
     // Early Bird: early-entry signal acceptable AND RS20 >= 0.
     const resolved: string[] = [];
     const withSpy = (symbol: string, rs20: number) => {
@@ -293,7 +293,11 @@ describe("the order an agent is shown its candidates in", () => {
       s.resolveEarlyEntry = () => void resolved.push(symbol);
       return s;
     };
-    const ranked = rankCandidatesForAgent("devils_advocate", dna("devils_advocate"), [withSpy("AAA", 4), withSpy("BBB", -3), withSpy("CCC", 1)]);
+    const screens = [withSpy("AAA", 4), withSpy("BBB", -3), withSpy("CCC", 1), withSpy("DDD", 2)];
+    const ranked = rankCandidatesForAgent("devils_advocate", dna("devils_advocate"), screens, {
+      canFill: (s) => s.symbol !== "DDD",
+    });
+    // BBB fails RS20; DDD could not be bought: neither costs a signal.
     expect(resolved).toEqual(["AAA", "CCC"]);
     // No signal on these screens, so nothing qualifies.
     expect(ranked).toEqual({ candidates: [], qualifying: 0, fillable: 0 });

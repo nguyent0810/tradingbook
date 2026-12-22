@@ -107,6 +107,6 @@ Gate 1 is not the only place the market enters a manager's decision. With Gate 1
 - Not run against a database. The session path is covered by unit tests with an in-memory stand-in for the tables it reads.
 - Corporate actions on held positions are reported, not applied (above).
 - The whole-market read is about 300,000 rows per session. Its time and memory on the production database have not been measured. In a dry run with the rows already in memory, reading and screening a session took about 2 s.
-- The early-entry signal costs about 10 ms a symbol. It is computed only for the candidates of the agent that trades on it and for the bundles built, not for the whole market.
+- The early-entry signal costs about 0.1 s a symbol (measured on ten liquid stocks with 200 bars). It is computed last and only for Early Bird: for stocks that pass the rest of its rule and could be bought, and for what it holds. Its `qualifying` count therefore equals its `fillable` count. Bundles of the other managers carry `earlyEntry: null`; their rules do not read it.
 - An agent's decisions for a session are made on all its bundles at once; orders are then tried in order. A buy refused for volume does not count toward the day's new positions, so the next candidate is tried.
 - Whether finfo keeps the history of delisted symbols was not checked.

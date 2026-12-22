@@ -45,9 +45,9 @@ export type SymbolScreen = {
   /** See adjustmentStepOnSession. */
   adjustmentStep: number | null;
   /**
-   * Fills in `view.earlyEntry`, once. The signal costs about 10 ms a symbol,
-   * fifteen seconds for the whole market, and is read for few symbols: the
-   * candidates of the agent that trades on it, and the bundles actually built.
+   * Fills in `view.earlyEntry`, once. The signal costs about a tenth of a
+   * second a symbol, minutes for the whole market, and is read for few symbols:
+   * the candidates and holdings of the one manager whose rules use it.
    * Until called, `view.earlyEntry` is null. A no-op when the signal is off.
    */
   resolveEarlyEntry: () => void;

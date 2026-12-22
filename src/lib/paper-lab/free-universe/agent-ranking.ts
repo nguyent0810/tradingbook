@@ -104,7 +104,11 @@ function compare(a: SymbolScreen, b: SymbolScreen, keys: readonly Key[]): number
 export type AgentCandidates = {
   /** Best first, cut to the limit. */
   candidates: RankedCandidate[];
-  /** Symbols that passed the agent's rule, shown or not. */
+  /**
+   * Symbols that passed the agent's rule, shown or not. For an agent that
+   * trades on the early-entry signal this counts only symbols that could also
+   * be bought (it equals `fillable`): the signal is not computed for the rest.
+   */
   qualifying: number;
   /** Of those, the ones the session could have filled the agent's largest order in. */
   fillable: number;
@@ -127,8 +131,29 @@ export function rankCandidatesForAgent(
 ): AgentCandidates {
   const order = AGENT_CANDIDATE_ORDER[slug];
   if (!order) return { candidates: [], qualifying: 0, fillable: 0 };
-  const qualifying = screens.filter((s) => passesRule(s, dna));
-  const fillable = options.canFill ? qualifying.filter(options.canFill) : qualifying;
+  const canFill = options.canFill ?? (() => true);
+  let qualifying: SymbolScreen[];
+  let fillable: SymbolScreen[];
+  if (dnaReadsEarlyEntry(dna) && dna.strategy.entry.customTrigger === "early_entry_ready") {
+    // The signal costs about a tenth of a second a symbol, a minute for half
+    // the market. It is computed last: only for symbols that pass the rest of
+    // the rule and that could be bought at all.
+    const rest: FundManagerDna = {
+      ...dna,
+      strategy: { ...dna.strategy, entry: { ...dna.strategy.entry, customTrigger: null } },
+    };
+    fillable = screens
+      .filter((s) => setupPasses(s.view, rest))
+      .filter(canFill)
+      .filter((s) => {
+        s.resolveEarlyEntry();
+        return setupPasses(s.view, dna);
+      });
+    qualifying = fillable;
+  } else {
+    qualifying = screens.filter((s) => setupPasses(s.view, dna));
+    fillable = options.canFill ? qualifying.filter(canFill) : qualifying;
+  }
   fillable.sort((a, b) => compare(a, b, order.keys));
   return {
     candidates: fillable.slice(0, options.limit ?? FREE_UNIVERSE_CANDIDATES_PER_AGENT).map((s, i) => ({
@@ -143,19 +168,7 @@ export function rankCandidatesForAgent(
   };
 }
 
-/**
- * The agent's rule. For an agent that trades on the early-entry signal the
- * rest of its rule is checked first: the signal is the costly part and is then
- * computed only for the symbols that could still qualify.
- */
-function passesRule(screen: SymbolScreen, dna: FundManagerDna): boolean {
-  const entry = dna.strategy.entry;
-  if (entry.customTrigger !== "early_entry_ready") return setupPasses(screen.view, dna);
-  const rest: FundManagerDna = {
-    ...dna,
-    strategy: { ...dna.strategy, entry: { ...entry, customTrigger: null } },
-  };
-  if (!setupPasses(screen.view, rest)) return false;
-  screen.resolveEarlyEntry();
-  return setupPasses(screen.view, dna);
+/** Whether the agent's rules read the early-entry signal at all (its trigger, or its stop). */
+export function dnaReadsEarlyEntry(dna: FundManagerDna): boolean {
+  return dna.strategy.entry.customTrigger === "early_entry_ready" || dna.position.stop.model === "early_entry";
 }

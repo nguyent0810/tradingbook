@@ -45,6 +45,7 @@ import {
 import { screenSymbol, type SymbolScreen } from "@/lib/paper-lab/free-universe/screen-symbol";
 import {
   AGENT_CANDIDATE_ORDER,
+  dnaReadsEarlyEntry,
   rankCandidatesForAgent,
   type RankedCandidate,
 } from "@/lib/paper-lab/free-universe/agent-ranking";
@@ -316,8 +317,12 @@ export async function buildAgentSessionView(
       heldWithoutScreen.push(symbol);
       continue;
     }
-    screen.resolveEarlyEntry();
-    const { view } = screen;
+    // The early-entry signal is costly and read by one manager's rules only.
+    // That manager's bundles carry it; every other bundle says null, whatever
+    // was computed for the same symbol on behalf of someone else.
+    const readsEarlyEntry = dna != null && dnaReadsEarlyEntry(dna);
+    if (readsEarlyEntry) screen.resolveEarlyEntry();
+    const view = readsEarlyEntry ? screen.view : { ...screen.view, earlyEntry: null };
     const signature = computeSetupSignature({
       gate2Quality: view.gate2Setup?.quality ?? null,
       rsBucket: classifyRsBucketForSignature(extractRs20SpreadPct(view.relativeStrength)),
