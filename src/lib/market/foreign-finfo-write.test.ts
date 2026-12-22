@@ -93,4 +93,24 @@ describe("writeFinfoImport", () => {
     });
     expect(state.rows.find((r) => r.symbolId === "id-BBB")).toMatchObject({ buyVolume: 200 });
   });
+
+  it("does not overwrite a row another feed took between the read and the write", async () => {
+    // Read as a finfo row; by the time of the update it is a price-board row.
+    const { prisma, state } = makeFakeForeignDb([stored("AAA", "VNDIRECT_FINFO_EOD", 1), stored("BBB", "VNDIRECT_FINFO_EOD", 2)], {
+      afterRead: (rows) => {
+        const row = rows.find((r) => r.symbolId === "id-AAA")!;
+        row.captureMethod = "PRICE_BOARD_EOD_SNAPSHOT";
+        row.source = "vnstock:VCI";
+        row.buyVolume = 7;
+      },
+    });
+    const result = await writeFinfoImport(prisma, plan([planRow("AAA", 100), planRow("BBB", 200)]));
+    expect(result).toEqual({ created: 0, updated: 1, keptFromOtherFeed: ["AAA"] });
+    expect(state.rows.find((r) => r.symbolId === "id-AAA")).toMatchObject({
+      buyVolume: 7,
+      source: "vnstock:VCI",
+      captureMethod: "PRICE_BOARD_EOD_SNAPSHOT",
+    });
+    expect(state.rows.find((r) => r.symbolId === "id-BBB")).toMatchObject({ buyVolume: 200 });
+  });
 });
