@@ -272,6 +272,9 @@ export async function processPaperLabSession(
  * left a log row saying "completed" for a session whose ledger row was still
  * STARTED.
  *
+ * Returns null, or a warning when the ledger row was completed but the log row
+ * could not be written.
+ *
  * `contextJson.sessionDate` is what the ops page and lab telemetry look for;
  * the message says plainly when nothing was evaluated.
  */
@@ -280,18 +283,27 @@ export async function recordSessionCompleted(
   session: string,
   summary: PaperLabSessionSummary,
   now: Date
-): Promise<void> {
+): Promise<string | null> {
   await completeSession(prisma, session, summary, now, summary.contextSchemaVersion);
-  await prisma.systemLog.create({
-    data: {
-      jobName: PAPER_LAB_DAILY_JOB_NAME,
-      level: "info",
-      message: summary.empty
-        ? `Paper lab daily job completed with nothing to evaluate (${summary.emptyReason})`
-        : "Paper lab daily job completed",
-      contextJson: summary as unknown as object,
-    },
-  });
+  // From here the session IS completed. A log row that cannot be written must
+  // not turn it into a failure: the runner would report "failed, will be
+  // resumed" for a session the ledger already holds as COMPLETED.
+  try {
+    await prisma.systemLog.create({
+      data: {
+        jobName: PAPER_LAB_DAILY_JOB_NAME,
+        level: "info",
+        message: summary.empty
+          ? `Paper lab daily job completed with nothing to evaluate (${summary.emptyReason})`
+          : "Paper lab daily job completed",
+        contextJson: summary as unknown as object,
+      },
+    });
+    return null;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return `Session ${session} completed, but its job log row could not be written: ${reason}`;
+  }
 }
 
 /**
@@ -309,6 +321,8 @@ export async function runPaperLabDailyJob(
     return { ok: false, error: readiness.error };
   }
 
+  const logWarnings: string[] = [];
+
   const outcomes = await runPendingSessions<PaperLabSessionSummary>({
     clock: () => now().getTime(),
     pendingSessions: () => listPendingSessions(prisma),
@@ -316,7 +330,10 @@ export async function runPaperLabDailyJob(
     stateAhead: (session) => simulationStateAhead(prisma, session),
     claim: (session) => claimSession(prisma, session, now()),
     process: (session, ctx) => processPaperLabSession(prisma, parseSessionDateUtc(session), ctx),
-    complete: (session, summary) => recordSessionCompleted(prisma, session, summary, now()),
+    complete: async (session, summary) => {
+      const warning = await recordSessionCompleted(prisma, session, summary, now());
+      if (warning) logWarnings.push(warning);
+    },
     skip: (session, reason, detail) => skipSession(prisma, session, reason, detail, now()),
   });
 
@@ -333,7 +350,14 @@ export async function runPaperLabDailyJob(
     return { ok: false, error: `Session ${failed.session} failed: ${failed.error}` };
   }
 
-  return { ok: true, summary: summarizeRun(outcomes, readiness) };
+  return {
+    ok: true,
+    summary: {
+      ...summarizeRun(outcomes, readiness),
+      // Sessions that completed but left no row in the job log (the ops page reads that log).
+      ...(logWarnings.length > 0 ? { logWarnings } : {}),
+    },
+  };
 }
 
 /**

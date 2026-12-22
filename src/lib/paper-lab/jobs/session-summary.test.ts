@@ -179,4 +179,34 @@ describe("recordSessionCompleted", () => {
       "log 2026-12-22: Paper lab daily job completed with nothing to evaluate (no_bundles_built)",
     ]);
   });
+
+  it("does not fail a completed session because its log row could not be written", async () => {
+    const { recordSessionCompleted } = await import("@/lib/paper-lab/jobs/run-paper-lab-daily-job");
+    const ledger: string[] = [];
+    const prisma = {
+      paperLabSessionRun: {
+        updateMany: async ({ data }: { data: { status: string } }) => {
+          ledger.push(data.status);
+          return { count: 1 };
+        },
+      },
+      systemLog: {
+        create: async () => {
+          throw new Error("connection closed");
+        },
+      },
+    };
+
+    // It used to throw here: the runner then recorded the session as failed and
+    // "to be resumed" although the ledger already said COMPLETED.
+    const warning = await recordSessionCompleted(
+      prisma as never,
+      "2026-12-22",
+      summary({}),
+      new Date("2026-12-22T14:20:00.000Z")
+    );
+
+    expect(ledger).toEqual(["COMPLETED"]);
+    expect(warning).toMatch(/2026-12-22 completed, but its job log row could not be written: connection closed/);
+  });
 });
