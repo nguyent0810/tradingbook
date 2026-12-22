@@ -7,6 +7,7 @@ import {
 import {
   applyCorporateActions,
   type AppliedCorporateAction,
+  type NotAdjustedPosition,
   type CorporateActionStep,
 } from "@/lib/paper-lab/engine/corporate-actions";
 import type { SessionBar } from "@/lib/paper-lab/engine/fill-constraints";
@@ -144,6 +145,12 @@ export type PaperLabSessionSummary = {
     heldWithAdjustment: { symbol: string; factor: number; source: CorporateActionStep["source"] }[];
     /** Positions rescaled for those adjustments before the session was traded. */
     corporateActionsApplied: AppliedCorporateAction[];
+    /**
+     * Held positions an adjustment could NOT be put on. They stayed in the old
+     * price and the session did not trade them: no decision of the agent on the
+     * symbol was executed and no stop or target was checked.
+     */
+    positionsNotAdjusted: Pick<NotAdjustedPosition, "agentSlug" | "symbol" | "positionId" | "factor" | "why">[];
     /** Active agents the free universe cannot serve (no DNA or no candidate order). */
     agentsWithoutOrder: string[];
   };
@@ -188,6 +195,11 @@ async function executeAgentDecisions(
     barMarks: Map<string, SessionBar>;
     closeMarks: Map<string, number>;
     free?: { scannerView: (symbol: string) => ScannerView | null };
+    /**
+     * Symbols this agent holds in the price of before an adjustment that could
+     * not be put on the position: nothing is traded on them this session.
+     */
+    notAdjustedSymbols?: ReadonlySet<string>;
   }
 ): Promise<void> {
   const { agent, sessionDate, bundles, barMarks, closeMarks } = p;
@@ -202,6 +214,7 @@ async function executeAgentDecisions(
 
   for (const dec of decisions) {
     if (dec.order) continue;
+    if (p.notAdjustedSymbols?.has(dec.symbol)) continue;
 
     const raw = dec.output?.payload;
     const parsed = AgentDecisionOutputSchema.safeParse(raw);
@@ -270,6 +283,7 @@ async function closeOutSession(
     barMarks: Map<string, SessionBar>;
     closeMarks: Map<string, number>;
     errors: string[];
+    skipPositionIds?: ReadonlySet<string>;
   }
 ): Promise<{ exitsClosed: number; blockedExits: BlockedExit[] }> {
   const blockedExits: BlockedExit[] = [];
@@ -279,7 +293,8 @@ async function closeOutSession(
     p.sessionDate,
     p.barMarks,
     p.errors,
-    blockedExits
+    blockedExits,
+    { skipPositionIds: p.skipPositionIds }
   );
   await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks);
 
@@ -434,7 +449,12 @@ async function processFreeUniverseSession(
     const step = session.screens.get(symbol)?.corporateAction;
     if (step) heldSteps.set(symbol, step);
   }
-  const corporateActionsApplied = await applyCorporateActions(prisma, sessionDate, heldSteps, errors);
+  const corporate = await applyCorporateActions(prisma, sessionDate, heldSteps, errors);
+  const corporateActionsApplied = corporate.applied;
+  // A position the adjustment could not be put on is not traded this session.
+  const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
+  const notAdjustedSymbols = (portfolioId: string) =>
+    new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
 
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
@@ -473,6 +493,7 @@ async function processFreeUniverseSession(
       barMarks: session.bars,
       closeMarks: session.closeMarks,
       free: { scannerView: (symbol) => scannerViewFor(session, symbol, view.ranked.get(symbol)) },
+      notAdjustedSymbols: notAdjustedSymbols(agent.portfolio.id),
     });
   }
 
@@ -482,6 +503,7 @@ async function processFreeUniverseSession(
     barMarks: session.bars,
     closeMarks: session.closeMarks,
     errors,
+    skipPositionIds: notAdjustedIds,
   });
 
   const emptyReason: EmptySessionReason | null =
@@ -515,6 +537,7 @@ async function processFreeUniverseSession(
       agents: perAgent,
       heldWithAdjustment: [...heldSteps].map(([symbol, step]) => ({ symbol, factor: step.factor, source: step.source })),
       corporateActionsApplied,
+      positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => ({ agentSlug, symbol, positionId, factor, why })),
       agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),
     },
   };

@@ -460,7 +460,15 @@ export async function markPositionsAndDetectExits(
   /** Receives one line per exit that was due and could not be written. */
   issues?: string[],
   /** Receives every exit that was due and that the session did not allow. */
-  blocked?: BlockedExit[]
+  blocked?: BlockedExit[],
+  options?: {
+    /**
+     * Positions the session must not touch: not checked, not sold, not marked
+     * (corporate-actions.ts, `notAdjusted`: still in the price of before an
+     * adjustment the session's bar already contains).
+     */
+    skipPositionIds?: ReadonlySet<string>;
+  }
 ): Promise<number> {
   const dnaEnabled = isDnaEngineEnabled();
   const open = await prisma.paperPosition.findMany({
@@ -480,6 +488,7 @@ export async function markPositionsAndDetectExits(
     if (pos.lastMarkedSession && pos.lastMarkedSession.getTime() >= sessionDate.getTime()) {
       continue;
     }
+    if (options?.skipPositionIds?.has(pos.id)) continue;
     const bar = marks.get(pos.symbol);
     if (!bar) continue;
 

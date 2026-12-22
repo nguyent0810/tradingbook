@@ -102,7 +102,8 @@ describe("applyCorporateActions", () => {
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
     const prisma = makeFakePrisma(state);
     const issues: string[] = [];
-    const applied = await applyCorporateActions(prisma, SESSION, steps(split), issues);
+    const { applied, notAdjusted } = await applyCorporateActions(prisma, SESSION, steps(split), issues);
+    expect(notAdjusted).toEqual([]);
     expect(applied).toEqual([
       { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", factor: 0.5, source: "adjusted_prices", quantityBefore: 1000, quantityAfter: 2000, cashVnd: 0 },
     ]);
@@ -115,7 +116,7 @@ describe("applyCorporateActions", () => {
 
   it("pays the fraction of a share in cash", async () => {
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
-    const applied = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.95, source: "adjusted_prices", exPriceKvnd: 19 }));
+    const { applied } = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor: 0.95, source: "adjusted_prices", exPriceKvnd: 19 }));
     expect(applied[0]).toMatchObject({ quantityBefore: 1000, quantityAfter: 1052, cashVnd: 12_000 });
     expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + BigInt(12_000));
   });
@@ -125,13 +126,13 @@ describe("applyCorporateActions", () => {
     const prisma = makeFakePrisma(state);
     await applyCorporateActions(prisma, SESSION, steps(split));
     const again = await applyCorporateActions(prisma, SESSION, steps(split));
-    expect(again).toEqual([]);
+    expect(again).toEqual({ applied: [], notAdjusted: [] });
     expect(state.positions[0]).toMatchObject({ quantity: 2000, avgEntryKvnd: 10 });
   });
 
   it("uses the reference-price factor when the stored series has not been reloaded, and says so", async () => {
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
-    const applied = await applyCorporateActions(
+    const { applied } = await applyCorporateActions(
       makeFakePrisma(state),
       SESSION,
       steps({ factor: 0.8, source: "reference_price", exPriceKvnd: 16.8 })
@@ -146,7 +147,7 @@ describe("applyCorporateActions", () => {
       position({ id: "closed", symbol: "AAA", status: "CLOSED" }),
       position({ id: "other", symbol: "BBB" }),
     ]);
-    expect(await applyCorporateActions(makeFakePrisma(state), SESSION, steps(split))).toEqual([]);
+    expect(await applyCorporateActions(makeFakePrisma(state), SESSION, steps(split))).toEqual({ applied: [], notAdjusted: [] });
     for (const p of state.positions) expect(p).toMatchObject({ quantity: 1000, avgEntryKvnd: 20, corporateActionSession: null });
   });
 
@@ -154,27 +155,102 @@ describe("applyCorporateActions", () => {
     for (const factor of [0.01, 25, Number.NaN]) {
       const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
       const issues: string[] = [];
-      const applied = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor, source: "adjusted_prices", exPriceKvnd: 10 }), issues);
+      const { applied, notAdjusted } = await applyCorporateActions(makeFakePrisma(state), SESSION, steps({ factor, source: "adjusted_prices", exPriceKvnd: 10 }), issues);
       expect(applied).toEqual([]);
+      // Still in the old price: the session must not trade it.
+      expect(notAdjusted).toMatchObject([{ positionId: "pos-a", symbol: "AAA", portfolioId: "pf-1", why: "factor_out_of_range" }]);
       expect(state.positions[0]).toMatchObject({ quantity: 1000, corporateActionSession: null });
       expect(issues).toHaveLength(1);
       expect(issues[0]).toContain("NOT applied");
     }
   });
 
-  it("does not write over a position an order changed meanwhile, and reports it", async () => {
+  /** Changes the position's quantity behind the adjustment's back, `times` times. */
+  function changingPosition(state: ReturnType<typeof freshState>, times: number) {
+    const prisma = makeFakePrisma(state);
+    let left = times;
+    const change = () => {
+      if (left <= 0) return;
+      left -= 1;
+      state.positions[0]!.quantity = (state.positions[0]!.quantity as number) - 100;
+    };
+    const table = prisma.paperPosition as unknown as Record<string, (args: never) => Promise<unknown>>;
+    const realFindMany = table.findMany!.bind(table);
+    const realFindFirst = table.findFirst!.bind(table);
+    // After each read, an order of another writer lands.
+    table.findMany = async (args) => { const rows = await realFindMany(args); change(); return rows; };
+    table.findFirst = async (args) => { const row = await realFindFirst(args); change(); return row; };
+    return prisma;
+  }
+
+  it("takes the portfolio row before the position row, also when no cash is due", async () => {
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
     const prisma = makeFakePrisma(state);
-    const realFindMany = prisma.paperPosition.findMany.bind(prisma.paperPosition);
-    (prisma.paperPosition as unknown as { findMany: unknown }).findMany = async (args: never) => {
+    const writes: string[] = [];
+    for (const name of ["paperPortfolio", "paperPosition"] as const) {
+      const table = prisma[name] as unknown as Record<string, (args: never) => Promise<unknown>>;
+      for (const method of ["update", "updateMany"]) {
+        const real = table[method]!.bind(table);
+        table[method] = async (args) => { writes.push(name); return real(args); };
+      }
+    }
+    const { applied } = await applyCorporateActions(prisma, SESSION, steps(split));
+    expect(applied[0]).toMatchObject({ cashVnd: 0 });
+    expect(writes).toEqual(["paperPortfolio", "paperPosition"]);
+  });
+
+  it("a position an order changed meanwhile is read again and adjusted as it is now", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const issues: string[] = [];
+    const { applied, notAdjusted } = await applyCorporateActions(changingPosition(state, 1), SESSION, steps(split), issues);
+    // 1,000 when first read, 900 when written.
+    expect(applied).toMatchObject([{ positionId: "pos-a", quantityBefore: 900, quantityAfter: 1800, cashVnd: 0 }]);
+    expect(notAdjusted).toEqual([]);
+    expect(issues).toEqual([]);
+    expect(state.positions[0]).toMatchObject({ quantity: 1800, avgEntryKvnd: 10, stopLossKvnd: 9.5, corporateActionSession: SESSION });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+  });
+
+  it("a position that changes twice is left in the old price, reported, and not traded on the session", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const issues: string[] = [];
+    const cashStep: CorporateActionStep = { factor: 0.95, source: "adjusted_prices", exPriceKvnd: 19 };
+    const prisma = changingPosition(state, 2);
+    const { applied, notAdjusted } = await applyCorporateActions(prisma, SESSION, steps(cashStep), issues);
+    expect(applied).toEqual([]);
+    expect(notAdjusted).toEqual([
+      { agentSlug: "swing_trader", symbol: "AAA", positionId: "pos-a", portfolioId: "pf-1", factor: 0.95, why: "position_kept_changing" },
+    ]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("not written, the position changed twice");
+    expect(issues[0]).toContain("not traded this session");
+    // Nothing of either attempt stayed: no cash for a fraction, the old levels.
+    expect(state.positions[0]).toMatchObject({ quantity: 800, avgEntryKvnd: 20, stopLossKvnd: 19, corporateActionSession: null });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+
+    // The session's bar is in the new price, below the old stop of 19. Skipped,
+    // the position is neither sold nor marked; not skipped, it would be stopped out.
+    const bar = new Map([["AAA", { open: 18.9, low: 18.7, high: 19.2, close: 19.1 }]]);
+    const skip = { skipPositionIds: new Set(notAdjusted.map((n) => n.positionId)) };
+    expect(await markPositionsAndDetectExits(prisma, SESSION, bar, [], [], skip)).toBe(0);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", quantity: 800, lastMarkedSession: null });
+    expect(state.trades).toHaveLength(0);
+    expect(await markPositionsAndDetectExits(prisma, SESSION, bar)).toBe(1);
+  });
+
+  it("a position closed while it was being adjusted is left alone without a report", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePrisma(state);
+    const table = prisma.paperPosition as unknown as Record<string, (args: never) => Promise<unknown>>;
+    const realFindMany = table.findMany!.bind(table);
+    table.findMany = async (args) => {
       const rows = await realFindMany(args);
-      state.positions[0]!.quantity = 600;
+      Object.assign(state.positions[0]!, { quantity: 0, status: "CLOSED" });
       return rows;
     };
     const issues: string[] = [];
-    expect(await applyCorporateActions(prisma, SESSION, steps(split), issues)).toEqual([]);
-    expect(state.positions[0]).toMatchObject({ quantity: 600, avgEntryKvnd: 20, corporateActionSession: null });
-    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
-    expect(issues[0]).toContain("not written, the position changed");
+    expect(await applyCorporateActions(prisma, SESSION, steps(split), issues)).toEqual({ applied: [], notAdjusted: [] });
+    expect(issues).toEqual([]);
   });
 });

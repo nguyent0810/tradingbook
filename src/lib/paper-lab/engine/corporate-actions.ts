@@ -94,80 +94,162 @@ export type AppliedCorporateAction = {
   cashVnd: number;
 };
 
+/** A held position whose price adjustment could not be put on it. */
+export type NotAdjustedPosition = {
+  agentSlug: string;
+  symbol: string;
+  positionId: string;
+  portfolioId: string;
+  factor: number;
+  why: "factor_out_of_range" | "less_than_one_share" | "position_kept_changing";
+};
+
+export type CorporateActionsResult = {
+  applied: AppliedCorporateAction[];
+  /**
+   * Positions still in the OLD price on a session whose bar is in the new one.
+   * The session must not trade them: their stop would be "hit" by the
+   * adjustment itself. The caller skips every decision and every exit check on
+   * them for the session (engine: `skipPositionIds`).
+   */
+  notAdjusted: NotAdjustedPosition[];
+};
+
+/** The position, as the step lookup needs it. */
+export type HeldPosition = {
+  id: string;
+  symbol: string;
+  portfolioId: string;
+  openedAt: Date;
+  corporateActionSession: Date | null;
+};
+
+/** No step, a step, or "there may be one and it cannot be told" (reported, nothing applied). */
+export type StepLookup = CorporateActionStep | { issue: string } | null;
+export type StepSource =
+  | ReadonlyMap<string, CorporateActionStep>
+  | ((position: HeldPosition) => Promise<StepLookup>);
+
+class PositionChangedWhileAdjusting extends Error {}
+
 /**
- * Rescales every position held INTO the session whose symbol has a step on it.
- * Called before any agent decides and before stops are checked.
+ * Rescales every position held INTO the session that has a step on it. Called
+ * before any agent decides and before stops are checked.
  *
  * Once per position per session: the session is written on the position in the
  * same transaction, so a resumed session does not apply the action again.
+ *
+ * Row order inside the transaction is the engine's: the portfolio first, the
+ * position second (see PositionChanged in paper-trading-engine.ts). The
+ * portfolio row is written even when no cash is due, so the order holds for
+ * every adjustment.
  */
 export async function applyCorporateActions(
   prisma: PrismaClient,
   sessionDate: Date,
-  steps: ReadonlyMap<string, CorporateActionStep>,
+  steps: StepSource,
   issues?: string[]
-): Promise<AppliedCorporateAction[]> {
-  if (steps.size === 0) return [];
+): Promise<CorporateActionsResult> {
+  const result: CorporateActionsResult = { applied: [], notAdjusted: [] };
+  if (typeof steps !== "function" && steps.size === 0) return result;
   const held = await prisma.paperPosition.findMany({
     // Opened on the session itself: bought at the new price already.
-    where: { status: { in: ["OPEN", "PARTIAL"] }, openedAt: { lt: sessionDate }, symbol: { in: [...steps.keys()] } },
+    where: {
+      status: { in: ["OPEN", "PARTIAL"] },
+      openedAt: { lt: sessionDate },
+      ...(typeof steps === "function" ? {} : { symbol: { in: [...steps.keys()] } }),
+    },
     include: { portfolio: { include: { agent: true } } },
   });
 
-  const applied: AppliedCorporateAction[] = [];
   for (const pos of held) {
-    const step = steps.get(pos.symbol);
-    if (!step) continue;
     if (pos.corporateActionSession && pos.corporateActionSession.getTime() >= sessionDate.getTime()) continue;
     const who = `${pos.portfolio.agent.slug}: ${pos.symbol}`;
+    const found: StepLookup = typeof steps === "function" ? await steps(pos) : (steps.get(pos.symbol) ?? null);
+    if (!found) continue;
+    if ("issue" in found) {
+      issues?.push(`${who} ${found.issue}`);
+      continue;
+    }
+    const step = found;
+    const left = (why: NotAdjustedPosition["why"]) =>
+      result.notAdjusted.push({
+        agentSlug: pos.portfolio.agent.slug,
+        symbol: pos.symbol,
+        positionId: pos.id,
+        portfolioId: pos.portfolioId,
+        factor: step.factor,
+        why,
+      });
     if (
       !Number.isFinite(step.factor) ||
       step.factor < CORPORATE_ACTION_FACTOR_MIN ||
       step.factor > CORPORATE_ACTION_FACTOR_MAX ||
       !(step.exPriceKvnd > 0)
     ) {
-      issues?.push(`${who} price adjustment of factor ${step.factor} on the session was NOT applied to the position: outside what a corporate action does`);
+      issues?.push(`${who} price adjustment of factor ${step.factor} on the session was NOT applied to the position: outside what a corporate action does. The position is not traded this session`);
+      left("factor_out_of_range");
       continue;
     }
-    const next = adjustHolding(pos, step);
-    if (next.holding.quantity <= 0) {
-      issues?.push(`${who} price adjustment of factor ${step.factor} leaves less than one share; the position was left as it is`);
-      continue;
-    }
-    const written = await prisma.$transaction(async (tx) => {
-      // Only the position that was read: an order that changed it meanwhile wins.
-      const updated = await tx.paperPosition.updateMany({
-        where: {
-          id: pos.id,
-          status: { in: ["OPEN", "PARTIAL"] },
-          quantity: pos.quantity,
-          corporateActionSession: pos.corporateActionSession,
-        },
-        data: { ...next.holding, corporateActionSession: sessionDate },
-      });
-      if (updated.count !== 1) return false;
-      if (next.cashVnd > 0) {
-        await tx.paperPortfolio.update({
-          where: { id: pos.portfolioId },
-          data: { cashVnd: { increment: BigInt(next.cashVnd) } },
+
+    /** One attempt against the position as just read. Null: it is no longer what was read. */
+    const attempt = async (current: HoldingLevels & { corporateActionSession: Date | null }) => {
+      const next = adjustHolding(current, step);
+      if (next.holding.quantity <= 0) return "less_than_one_share" as const;
+      return prisma
+        .$transaction(async (tx) => {
+          await tx.paperPortfolio.update({
+            where: { id: pos.portfolioId },
+            data: { cashVnd: { increment: BigInt(next.cashVnd) } },
+          });
+          // Only the position that was read: an order that changed it meanwhile wins.
+          const updated = await tx.paperPosition.updateMany({
+            where: {
+              id: pos.id,
+              status: { in: ["OPEN", "PARTIAL"] },
+              quantity: current.quantity,
+              corporateActionSession: current.corporateActionSession,
+            },
+            data: { ...next.holding, corporateActionSession: sessionDate },
+          });
+          // Throwing takes the cash back with it.
+          if (updated.count !== 1) throw new PositionChangedWhileAdjusting();
+          return { before: current.quantity, ...next };
+        })
+        .catch((error: unknown) => {
+          if (error instanceof PositionChangedWhileAdjusting) return null;
+          throw error;
         });
-      }
-      return true;
-    });
-    if (!written) {
-      issues?.push(`${who} price adjustment of factor ${step.factor} not written, the position changed while it was being adjusted`);
+    };
+
+    let written = await attempt(pos);
+    if (written === null) {
+      // Read it again and try once more on what it is now.
+      const again = await prisma.paperPosition.findFirst({ where: { id: pos.id } });
+      if (!again || !["OPEN", "PARTIAL"].includes(again.status)) continue; // closed meanwhile: nothing to adjust
+      if (again.corporateActionSession && again.corporateActionSession.getTime() >= sessionDate.getTime()) continue;
+      written = await attempt(again);
+    }
+    if (written === "less_than_one_share") {
+      issues?.push(`${who} price adjustment of factor ${step.factor} leaves less than one share; the position was left as it is and is not traded this session`);
+      left("less_than_one_share");
       continue;
     }
-    applied.push({
+    if (written === null) {
+      issues?.push(`${who} price adjustment of factor ${step.factor} not written, the position changed twice while it was being adjusted; it is still in the old price and is not traded this session`);
+      left("position_kept_changing");
+      continue;
+    }
+    result.applied.push({
       agentSlug: pos.portfolio.agent.slug,
       symbol: pos.symbol,
       positionId: pos.id,
       factor: step.factor,
       source: step.source,
-      quantityBefore: pos.quantity,
-      quantityAfter: next.holding.quantity,
-      cashVnd: next.cashVnd,
+      quantityBefore: written.before,
+      quantityAfter: written.holding.quantity,
+      cashVnd: written.cashVnd,
     });
   }
-  return applied;
+  return result;
 }
