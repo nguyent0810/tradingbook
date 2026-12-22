@@ -61,22 +61,20 @@ print(json.dumps({
 }, indent=2))
 PY
 
+# Tolerance lives in scripts/lib/fetch-failure-threshold.mjs (tested): a share of
+# the universe, never less than FETCH_FAIL_MIN_ALLOWED symbols. The old rule used
+# the fetch's own target list as denominator, so one dead symbol as the only
+# stale target (1/1 = 100%) failed the whole run.
+UNIVERSE_SIZE="$(python3 -c "import json; print(len(json.load(open('$SYMBOLS_JSON')).get('symbols',[])))" 2>/dev/null || echo "")"
+
 fail_if_over_threshold() {
   local failed="$1"
   local total="$2"
   local shard_label="$3"
-  if [ "$total" -le 0 ]; then
-    return 0
-  fi
-  local pct=$((failed * 100 / total))
-  if [ "$pct" -gt "$FAIL_THRESHOLD_PCT" ]; then
-    echo "Shard $shard_label: failed symbols $failed / $total (${pct}%) exceeds threshold ${FAIL_THRESHOLD_PCT}%" >&2
-    return 1
-  fi
-  if [ "$failed" -gt 0 ]; then
-    echo "Shard $shard_label: $failed failed symbol(s) (within ${FAIL_THRESHOLD_PCT}% threshold)."
-  fi
-  return 0
+  echo "Shard $shard_label:" >&2
+  node scripts/lib/fetch-failure-threshold.mjs \
+    --failed="$failed" --targets="$total" --universe="$UNIVERSE_SIZE" \
+    --shards="$SHARD_COUNT" --pct="$FAIL_THRESHOLD_PCT" --min-allowed="${FETCH_FAIL_MIN_ALLOWED:-3}"
 }
 
 append_shard_manifest() {
@@ -149,7 +147,9 @@ fetch_and_import_shard() {
     --output "$stock_json" \
     --sleep 3.2 \
     --calendar-days 200 \
-    --end-date "$END_DATE"
+    --end-date "$END_DATE" \
+    --retry-errored-passes 2 \
+    --retry-wait 45
 
   local retry_file="${RUNNER_TEMP}/fetch-retry-queue-${label}.json"
   local retry_meta
