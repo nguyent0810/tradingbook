@@ -49,10 +49,14 @@ function fakeDb(seed: {
       },
       findUnique: async ({ where }: { where: { sessionDate: Date } }) =>
         runs.find((r) => sameDay(r.sessionDate, where.sessionDate)) ?? null,
-      findFirst: async () =>
-        runs
-          .filter((r) => r.status !== "STARTED")
-          .sort((a, b) => b.sessionDate.getTime() - a.sessionDate.getTime())[0] ?? null,
+      findFirst: async ({ where }: { where: { status: string | { in: string[] } } }) => {
+        const wanted = typeof where.status === "string" ? [where.status] : where.status.in;
+        const hit = runs
+          .filter((r) => wanted.includes(r.status))
+          .sort((a, b) => a.sessionDate.getTime() - b.sessionDate.getTime());
+        // The ledger asks for the newest finished row and the oldest STARTED row.
+        return (typeof where.status === "string" ? hit[0] : hit.at(-1)) ?? null;
+      },
       updateMany: async ({
         where,
         data,
@@ -90,11 +94,15 @@ function fakeDb(seed: {
         const newest = [...(seed.indexDays ?? [])].sort().at(-1);
         return newest ? { date: day(newest) } : null;
       },
-      findMany: async ({ where }: { where: { date: { gt: Date } } }) =>
+      findMany: async ({ where }: { where: { date: { gt?: Date; gte?: Date } } }) =>
         [...(seed.indexDays ?? [])]
           .sort()
           .map((d) => ({ date: day(d) }))
-          .filter((b) => b.date.getTime() > where.date.gt.getTime()),
+          .filter((b) =>
+            where.date.gte
+              ? b.date.getTime() >= where.date.gte.getTime()
+              : b.date.getTime() > where.date.gt!.getTime()
+          ),
     },
     paperOrder: { count: async () => seed.later?.orders ?? 0 },
     paperPosition: {
@@ -231,6 +239,31 @@ describe("pending sessions", () => {
 
     expect(await resolveFrontier(db.prisma)).toBe("2026-12-18");
     expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-21", "2026-12-22"]);
+  });
+
+  it("resume at a STARTED session the log already calls done, on the first runs with the ledger", async () => {
+    // First run after the ledger was introduced: 12-21 was claimed, processed,
+    // its log row written, and the run died before the row became COMPLETED.
+    const db = fakeDb({
+      indexDays,
+      logs: [
+        { level: "info", contextJson: { sessionDate: "2026-12-18" } },
+        { level: "info", contextJson: { sessionDate: "2026-12-21" } },
+      ],
+    });
+    await claimSession(db.prisma, "2026-12-21", T0);
+
+    // Going by the log alone, 12-21 was stepped over and stayed STARTED for good.
+    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-21", "2026-12-22"]);
+  });
+
+  it("do not go back to a STARTED session once the ledger has a later finished one", async () => {
+    const db = fakeDb({ indexDays });
+    await claimSession(db.prisma, "2026-12-18", T0);
+    await claimSession(db.prisma, "2026-12-21", T0);
+    await completeSession(db.prisma, "2026-12-21", {}, T0);
+
+    expect(await listPendingSessions(db.prisma)).toEqual(["2026-12-22"]);
   });
 
   it("are only the newest session on an install with no history", async () => {

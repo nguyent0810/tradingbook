@@ -120,3 +120,35 @@ describe("summarizeRun", () => {
     expect(result).not.toHaveProperty("decisionsCreated");
   });
 });
+
+describe("recordSessionCompleted", () => {
+  it("marks the ledger row before it writes the job log", async () => {
+    const { recordSessionCompleted } = await import("@/lib/paper-lab/jobs/run-paper-lab-daily-job");
+    const writes: string[] = [];
+    const prisma = {
+      paperLabSessionRun: {
+        updateMany: async ({ data }: { data: { status: string } }) => {
+          writes.push(`ledger ${data.status}`);
+          return { count: 1 };
+        },
+      },
+      systemLog: {
+        create: async ({ data }: { data: { message: string; contextJson: { sessionDate: string } } }) => {
+          writes.push(`log ${data.contextJson.sessionDate}: ${data.message}`);
+        },
+      },
+    };
+
+    await recordSessionCompleted(
+      prisma as never,
+      "2026-12-22",
+      summary({ empty: true, emptyReason: "no_bundles_built" }),
+      new Date("2026-12-22T14:20:00.000Z")
+    );
+
+    expect(writes).toEqual([
+      "ledger COMPLETED",
+      "log 2026-12-22: Paper lab daily job completed with nothing to evaluate (no_bundles_built)",
+    ]);
+  });
+});

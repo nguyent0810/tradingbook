@@ -242,20 +242,36 @@ export async function processPaperLabSession(
     errors,
   };
 
-  // `contextJson.sessionDate` is what the ops page, lab telemetry and the lab
-  // analytics job look for; the message says plainly when nothing was evaluated.
+  return summary;
+}
+
+/**
+ * Marks the session COMPLETED in the ledger, THEN writes its row in the job
+ * log. In that order a run that dies between the two leaves a finished session
+ * with no log row, which costs the ops page one line. The other way round it
+ * left a log row saying "completed" for a session whose ledger row was still
+ * STARTED.
+ *
+ * `contextJson.sessionDate` is what the ops page and lab telemetry look for;
+ * the message says plainly when nothing was evaluated.
+ */
+export async function recordSessionCompleted(
+  prisma: PrismaClient,
+  session: string,
+  summary: PaperLabSessionSummary,
+  now: Date
+): Promise<void> {
+  await completeSession(prisma, session, summary, now);
   await prisma.systemLog.create({
     data: {
       jobName: PAPER_LAB_DAILY_JOB_NAME,
       level: "info",
       message: summary.empty
-        ? `Paper lab daily job completed with nothing to evaluate (${emptyReason})`
+        ? `Paper lab daily job completed with nothing to evaluate (${summary.emptyReason})`
         : "Paper lab daily job completed",
       contextJson: summary as unknown as object,
     },
   });
-
-  return summary;
 }
 
 /**
@@ -280,7 +296,7 @@ export async function runPaperLabDailyJob(
     stateAhead: (session) => simulationStateAhead(prisma, session),
     claim: (session) => claimSession(prisma, session, now()),
     process: (session, ctx) => processPaperLabSession(prisma, parseSessionDateUtc(session), ctx),
-    complete: (session, summary) => completeSession(prisma, session, summary, now()),
+    complete: (session, summary) => recordSessionCompleted(prisma, session, summary, now()),
     skip: (session, reason, detail) => skipSession(prisma, session, reason, detail, now()),
   });
 

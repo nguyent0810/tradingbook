@@ -31,12 +31,33 @@ function isUniqueViolation(error: unknown): boolean {
  * run with the ledger does not go back over sessions already handled.
  */
 export async function resolveFrontier(prisma: PrismaClient): Promise<string | null> {
+  return (await resolveStart(prisma)).frontier;
+}
+
+/**
+ * Where the pending sessions begin: after `frontier`, or, when `resumeFrom` is
+ * set, at that session itself.
+ *
+ * `resumeFrom` covers the one case in which the log is ahead of the ledger. On
+ * the first runs after the ledger was introduced it has no finished row, and the
+ * frontier is read from the log. If a run then dies after a session's log row is
+ * written but before its ledger row is marked COMPLETED, the log says the
+ * session is done while its row is still STARTED. Going by the log alone would
+ * step over that row and leave it STARTED for good. A STARTED row with no
+ * finished row in the ledger is therefore always where work resumes.
+ *
+ * Once the ledger has a finished row the log is not read, and a STARTED row can
+ * only lie after the frontier (sessions are taken strictly in order).
+ */
+async function resolveStart(
+  prisma: PrismaClient
+): Promise<{ frontier: string | null; resumeFrom: string | null }> {
   const last = await prisma.paperLabSessionRun.findFirst({
     where: { status: { in: ["COMPLETED", "SKIPPED"] } },
     orderBy: { sessionDate: "desc" },
     select: { sessionDate: true },
   });
-  if (last) return isoDayUtc(last.sessionDate);
+  if (last) return { frontier: isoDayUtc(last.sessionDate), resumeFrom: null };
 
   const logs = await prisma.systemLog.findMany({
     where: { jobName: PAPER_LAB_DAILY_JOB_NAME, level: "info" },
@@ -51,16 +72,27 @@ export async function resolveFrontier(prisma: PrismaClient): Promise<string | nu
       newest = day;
     }
   }
-  return newest;
+
+  const oldestStarted = await prisma.paperLabSessionRun.findFirst({
+    where: { status: "STARTED" },
+    orderBy: { sessionDate: "asc" },
+    select: { sessionDate: true },
+  });
+  const started = oldestStarted ? isoDayUtc(oldestStarted.sessionDate) : null;
+  return {
+    frontier: newest,
+    resumeFrom: started != null && newest != null && started <= newest ? started : null,
+  };
 }
 
 /**
- * Sessions with a VNINDEX bar after the frontier, oldest first. With no
- * frontier at all (a fresh install) only the newest session is pending: there
- * is no earlier state to catch up from.
+ * Sessions with a VNINDEX bar after the frontier, oldest first (see
+ * {@link resolveStart} for the one case that starts at a session instead of
+ * after it). With no frontier at all (a fresh install) only the newest session
+ * is pending: there is no earlier state to catch up from.
  */
 export async function listPendingSessions(prisma: PrismaClient): Promise<string[]> {
-  const frontier = await resolveFrontier(prisma);
+  const { frontier, resumeFrom } = await resolveStart(prisma);
   if (frontier == null) {
     const newest = await prisma.indexDailyBar.findFirst({
       where: { symbol: "VNINDEX" },
@@ -70,7 +102,12 @@ export async function listPendingSessions(prisma: PrismaClient): Promise<string[
     return newest ? [isoDayUtc(newest.date)] : [];
   }
   const bars = await prisma.indexDailyBar.findMany({
-    where: { symbol: "VNINDEX", date: { gt: parseSessionDateUtc(frontier) } },
+    where: {
+      symbol: "VNINDEX",
+      date: resumeFrom
+        ? { gte: parseSessionDateUtc(resumeFrom) }
+        : { gt: parseSessionDateUtc(frontier) },
+    },
     orderBy: { date: "asc" },
     select: { date: true },
   });
