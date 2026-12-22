@@ -17,14 +17,18 @@ import {
 } from "@/lib/scanner/early-entry/bar-metrics";
 import { evaluateEarlyEntrySession } from "@/lib/scanner/early-entry/evaluate-early-entry";
 import { isEarlyEntryV1Enabled } from "@/lib/scanner/early-entry/feature-flag";
-import { evaluateTradabilityForSymbolId } from "@/lib/scanner/tradability";
+import { evaluateTradability } from "@/lib/scanner/tradability";
+import type { TradabilityResult } from "@/lib/scanner/tradability-types";
+import {
+  isSmokeDailyScanRunNotes,
+  isSmokeSetupCandidateRow,
+} from "@/lib/scanner/production-smoke-markers";
 import { computeDailyTradingDecision } from "@/lib/scanner/trading-decision";
 import { computePortfolioState } from "@/lib/paper-lab/portfolio/portfolio-service";
 import { classifyRegimeForSession } from "@/lib/lab/regime/classify-regime";
 import { computeSetupSignature, loadAgentMemoryRecall } from "@/lib/lab/memory/build-memory";
 import type { RegimeDimensions } from "@/lib/lab/types/regime";
 import {
-  PAPER_LAB_MAX_CANDIDATES,
   composeUniverse,
   type ComposedUniverse,
 } from "@/lib/paper-lab/context/session-universe";
@@ -82,6 +86,91 @@ export function rawRangeHighLow(
     if (b.low < lo) lo = b.low;
   }
   return { high: hi, low: lo };
+}
+
+/**
+ * Tradability of a symbol as it stood at the close of `sessionDate`.
+ *
+ * Only bars up to the session are read. The scanner's single-symbol helper
+ * reads every bar the symbol has: for a session processed after a later one
+ * has bars, it reported STALE_DATA (latest bar is not the session) and averaged
+ * liquidity over days that had not happened yet.
+ */
+export async function evaluateTradabilityAsOf(
+  prisma: PrismaClient,
+  symbolId: string,
+  sessionDate: Date
+): Promise<TradabilityResult> {
+  const rows = await prisma.stockDailyBar.findMany({
+    where: { symbolId, date: { lte: sessionDate } },
+    orderBy: { date: "asc" },
+    select: { date: true, close: true, volume: true },
+  });
+  return evaluateTradability(rows, sessionDate);
+}
+
+export type SessionScanRun = {
+  id: string;
+  /** Session the scan evaluated, or null on rows older than that column. */
+  session: string | null;
+  /** True when the scan is not the session's own (an earlier one stands in). */
+  borrowed: boolean;
+  candidateCountA: number;
+  candidateCountB: number;
+};
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * The scan whose candidates a session's agents are shown: the completed scan of
+ * that session, or failing that the most recent completed scan BEFORE it.
+ * Never a later one, which would show the agents setups from the future.
+ * Smoke scans are ignored.
+ */
+export async function resolveScanRunForSession(
+  prisma: PrismaClient,
+  sessionDate: Date
+): Promise<SessionScanRun | null> {
+  const session = iso(sessionDate);
+  const select = {
+    id: true,
+    expectedSessionDate: true,
+    notes: true,
+    candidateCountA: true,
+    candidateCountB: true,
+  } as const;
+
+  const dated = await prisma.dailyScanRun.findMany({
+    where: { status: "COMPLETED", expectedSessionDate: { lte: sessionDate } },
+    orderBy: [{ expectedSessionDate: "desc" }, { runAt: "desc" }],
+    take: 10,
+    select,
+  });
+  const run =
+    dated.find((r) => !isSmokeDailyScanRunNotes(r.notes)) ??
+    // Rows written before expectedSessionDate existed: judged by when they ran.
+    (
+      await prisma.dailyScanRun.findMany({
+        where: {
+          status: "COMPLETED",
+          expectedSessionDate: null,
+          runAt: { lt: new Date(sessionDate.getTime() + 86_400_000) },
+        },
+        orderBy: { runAt: "desc" },
+        take: 10,
+        select,
+      })
+    ).find((r) => !isSmokeDailyScanRunNotes(r.notes));
+  if (!run) return null;
+
+  const runSession = run.expectedSessionDate ? iso(run.expectedSessionDate) : null;
+  return {
+    id: run.id,
+    session: runSession,
+    borrowed: runSession !== session,
+    candidateCountA: run.candidateCountA,
+    candidateCountB: run.candidateCountB,
+  };
 }
 
 /** How many sessions of history a bundle is built from. */
@@ -169,7 +258,7 @@ export async function buildMarketContextBundle(
         sessionDate: params.sessionDate,
       })
     : null;
-  const tradability = await evaluateTradabilityForSymbolId(prisma, stock.id, params.sessionDate);
+  const tradability = await evaluateTradabilityAsOf(prisma, stock.id, params.sessionDate);
 
   const ctxDaily = await prisma.marketContextDaily.findUnique({
     where: { sessionDate: params.sessionDate },
@@ -205,10 +294,7 @@ export async function buildMarketContextBundle(
       };
 
   const gate1 = ctxDaily?.gate1Level ?? "WARNING";
-  const scanRun = await prisma.dailyScanRun.findFirst({
-    where: { runAt: { lte: new Date(params.sessionDate.getTime() + 86400000) } },
-    orderBy: { runAt: "desc" },
-  });
+  const scanRun = await resolveScanRunForSession(prisma, params.sessionDate);
 
   const dailyDecision = computeDailyTradingDecision({
     gate1Level: gate1,
@@ -367,36 +453,47 @@ export async function buildContextBundlesForUniverse(
   return bundles;
 }
 
+export type PaperLabUniverse = ComposedUniverse & {
+  /** The scan the candidates come from; null when there is none up to the session. */
+  scan: SessionScanRun | null;
+};
+
 /**
- * Held symbols and the latest scan's candidates for the session, held first.
- * See session-universe.ts for the ordering rule.
+ * Held symbols and the session's scan candidates, held first (ordering rule in
+ * session-universe.ts; choice of scan in {@link resolveScanRunForSession}).
+ *
+ * "Held" is read as of now. That is the state at the end of the previous
+ * session only because sessions are processed strictly in order
+ * (jobs/session-runner.ts).
  */
 export async function resolvePaperLabUniverse(
   prisma: PrismaClient,
   sessionDate: Date
-): Promise<ComposedUniverse> {
-  void sessionDate;
-  const scan = await prisma.dailyScanRun.findFirst({
-    orderBy: { runAt: "desc" },
-    include: {
-      candidates: {
+): Promise<PaperLabUniverse> {
+  const scan = await resolveScanRunForSession(prisma, sessionDate);
+  const candidates = scan
+    ? await prisma.setupCandidate.findMany({
+        where: { scanRunId: scan.id },
         // Best rank first; the symbol breaks ties so the cut is repeatable.
         orderBy: [{ rankScore: "desc" }, { symbol: { symbol: "asc" } }],
-        take: PAPER_LAB_MAX_CANDIDATES,
-        include: { symbol: true },
-      },
-    },
-  });
+        select: { reasons: true, symbol: { select: { symbol: true } } },
+      })
+    : [];
 
   const openPositions = await prisma.paperPosition.findMany({
     where: { status: { in: ["OPEN", "PARTIAL"] } },
     select: { symbol: true },
   });
 
-  return composeUniverse({
-    held: openPositions.map((p) => p.symbol),
-    candidates: scan?.candidates.map((c) => c.symbol.symbol) ?? [],
-  });
+  return {
+    ...composeUniverse({
+      held: openPositions.map((p) => p.symbol),
+      candidates: candidates
+        .filter((c) => !isSmokeSetupCandidateRow({ symbol: c.symbol.symbol, reasons: c.reasons }))
+        .map((c) => c.symbol.symbol),
+    }),
+    scan,
+  };
 }
 
 /** Every symbol of the session's universe (held first). */
