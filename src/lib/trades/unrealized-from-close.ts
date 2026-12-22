@@ -8,6 +8,9 @@ export type LatestCloseBar = {
 
 /**
  * Latest daily bar per symbol (by `StockDailyBar.date` desc). Symbols use exchange ticker keys (uppercase).
+ *
+ * Both queries in this file probe the unique `(symbol_id, date)` index once per
+ * symbol, backwards, instead of reading and sorting each symbol's whole history.
  */
 export async function fetchLatestCloseByTradeSymbols(
   prisma: PrismaClient,
@@ -32,10 +35,13 @@ export async function fetchLatestCloseByTradeSymbols(
   const rows = await prisma.$queryRaw<
     Array<{ symbol_id: string; date: Date; close: number }>
   >`
-    SELECT DISTINCT ON (symbol_id) symbol_id, date, close
-    FROM stock_daily_bars
-    WHERE symbol_id IN (${Prisma.join(ids)})
-    ORDER BY symbol_id, date DESC
+    SELECT s.symbol_id, b.date, b.close
+    FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) AS s(symbol_id)
+    CROSS JOIN LATERAL (
+      SELECT date, close FROM stock_daily_bars
+      WHERE symbol_id = s.symbol_id
+      ORDER BY date DESC LIMIT 1
+    ) b
   `;
 
   const idToSymbol = new Map(stocks.map((s) => [s.id, s.symbol] as const));
@@ -77,17 +83,16 @@ export async function fetchLatestTwoClosesByTradeSymbols(
   const rows = await prisma.$queryRaw<
     Array<{ symbol_id: string; date: Date; close: number; rn: bigint | number }>
   >`
-    SELECT symbol_id, date, close, rn
-    FROM (
-      SELECT
-        symbol_id,
-        date,
-        close,
-        ROW_NUMBER() OVER (PARTITION BY symbol_id ORDER BY date DESC) AS rn
-      FROM stock_daily_bars
-      WHERE symbol_id IN (${Prisma.join(ids)})
-    ) ranked
-    WHERE rn <= 2
+    SELECT s.symbol_id, b.date, b.close, b.rn
+    FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) AS s(symbol_id)
+    CROSS JOIN LATERAL (
+      SELECT date, close, ROW_NUMBER() OVER (ORDER BY date DESC) AS rn
+      FROM (
+        SELECT date, close FROM stock_daily_bars
+        WHERE symbol_id = s.symbol_id
+        ORDER BY date DESC LIMIT 2
+      ) newest
+    ) b
   `;
 
   const idToSymbol = new Map(stocks.map((s) => [s.id, s.symbol] as const));

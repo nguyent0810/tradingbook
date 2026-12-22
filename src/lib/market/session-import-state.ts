@@ -41,6 +41,11 @@ export type ImportStateFacts = {
    * It is the same evidence the scan's own idempotency guard reads.
    */
   scanCompletedForSession: boolean;
+  /**
+   * Rows of market_daily_bars (the whole-market table Paper Lab's free universe
+   * reads) dated S. Left out by callers that do not ask about that table.
+   */
+  marketBarsOnSession?: number;
 };
 
 export type ImportState = {
@@ -62,6 +67,11 @@ export type ImportState = {
   complete: boolean;
   /** The daily scan finished for S (see ImportStateFacts). */
   scanCompleted: boolean;
+  /**
+   * market_daily_bars holds S. A session is written to that table whole, in one
+   * transaction, so any row means all of it. null: not asked.
+   */
+  marketBarsStored: boolean | null;
 };
 
 export function evaluateImportState(session: string, facts: ImportStateFacts): ImportState {
@@ -83,10 +93,19 @@ export function evaluateImportState(session: string, facts: ImportStateFacts): I
     equityCurrent,
     complete: benchmarkCurrent && equityCurrent,
     scanCompleted: facts.scanCompletedForSession,
+    marketBarsStored: facts.marketBarsOnSession == null ? null : facts.marketBarsOnSession > 0,
   };
 }
 
-export type GateDecision = { redundant: boolean; reason: string };
+export type GateDecision = {
+  redundant: boolean;
+  reason: string;
+  /**
+   * Everything this run would do is done, EXCEPT the session's whole-market
+   * bars. The run then loads those and stops: it does not import again.
+   */
+  onlyMarketBars: boolean;
+};
 
 /** Says so when the newest stored VNINDEX bar is dated after S. */
 function aheadNote(state: ImportState): string {
@@ -107,6 +126,13 @@ export type GateOptions = {
    * idempotent, so running again costs only time.
    */
   requireScan: boolean;
+  /**
+   * This run would load the session's whole-market bars (its last step). Then
+   * a session that lacks them is not done: the earlier run may have reached
+   * that step too late to start it, and cancelling here would leave the session
+   * without them until the next day's run, after that evening's Paper Lab run.
+   */
+  requireMarketBars?: boolean;
 };
 
 /**
@@ -117,19 +143,33 @@ export type GateOptions = {
  */
 export function gateDecision(state: ImportState | null, options: GateOptions): GateDecision {
   const { force, requireScan } = options;
-  if (force) return { redundant: false, reason: "force=true: running regardless of stored data" };
-  if (!state) return { redundant: false, reason: "import state unreadable: running the import" };
+  const onlyMarketBars = false;
+  if (force) return { redundant: false, onlyMarketBars, reason: "force=true: running regardless of stored data" };
+  if (!state) return { redundant: false, onlyMarketBars, reason: "import state unreadable: running the import" };
   if (state.complete && requireScan && !state.scanCompleted) {
     return {
       redundant: false,
+      onlyMarketBars,
       reason:
         `bars for session ${state.session} are stored but no completed daily scan exists for it: ` +
         `running again (the import is idempotent)`,
     };
   }
+  // Only a known "no rows" counts: when the table was not asked about, the
+  // decision is the one from before this table existed.
+  if (state.complete && options.requireMarketBars && state.marketBarsStored === false) {
+    return {
+      redundant: false,
+      onlyMarketBars: true,
+      reason:
+        `session ${state.session} is imported${requireScan ? " and scanned" : ""}, but market_daily_bars has no row for it: ` +
+        `loading the whole-market bars only`,
+    };
+  }
   if (state.complete) {
     return {
       redundant: true,
+      onlyMarketBars,
       reason:
         `session ${state.session} is already imported (VNINDEX bar present, ` +
         `${state.missingSymbols} symbol(s) without its bar, allowed ${state.missingAllowed}` +
@@ -140,7 +180,7 @@ export function gateDecision(state: ImportState | null, options: GateOptions): G
   const why = !state.benchmarkCurrent
     ? `VNINDEX has no bar for session ${state.session} (latest stored: ${state.benchmarkSession ?? "none"})${aheadNote(state)}`
     : `${state.missingSymbols} symbol(s) lack the ${state.session} bar (allowed ${state.missingAllowed})`;
-  return { redundant: false, reason: `${why}: running the import` };
+  return { redundant: false, onlyMarketBars, reason: `${why}: running the import` };
 }
 
 export type AssertOutcome =

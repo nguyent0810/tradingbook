@@ -43,7 +43,7 @@ After a history load nearly every symbol's stalest rows share one session, so th
 ```bash
 npx tsx scripts/reconcile-market-bars.ts                 # dry run: what would be reloaded
 npx tsx scripts/reconcile-market-bars.ts --apply
-npx tsx scripts/reconcile-market-bars.ts --exact --apply # one request per stored session, about 3 minutes for 300
+npx tsx scripts/reconcile-market-bars.ts --exact --apply # one request per stored session, about 9 minutes for 300
 ```
 
 Limits:
@@ -78,7 +78,13 @@ In order, each run:
 
 One session failing does not stop the others. A session that is still missing afterwards is named in `::warning title=market_daily_bars sessions::...` and the step exits 1. Paper Lab's free universe waits for a session with no bars, so this warning means it is waiting.
 
-**Time.** `continue-on-error` does not cover the job's timeout, and a job that times out is not `success`: `prospective-recorder.yml` runs only after a successful import, so the prospective record of that session would not be written by that run. The job took 27 to 36 minutes in the eight successful runs from 8 to 21 December 2026 (before the foreign-trade and market-bars steps existed). The step therefore stops itself: it starts no new session and no new symbol reload after 240 seconds, or after minute 41 of the job, whichever is earlier, and does not start at all past minute 41. Its own timeout is 6 minutes, as a backstop: an operation already in progress at the deadline is not interrupted by the deadline, only by that timeout. The job's limit is therefore 55 minutes (it was 45): minute 41 is counted from a step that runs after checkout, and 41 + 6 plus those first minutes has to fit, or a step that started late would time the job out and cost the prospective record after all. A reload in progress is finished (one transaction per symbol). What was not started is named in a warning and done by the next run, which works from what is stored.
+**Time.** `continue-on-error` does not cover the job's timeout, and a job that times out is not `success`: `prospective-recorder.yml` runs only after a successful import, so the prospective record of that session would not be written by that run. The job took 27 to 36 minutes in the eight successful runs from 8 to 21 December 2026 (before the foreign-trade and market-bars steps existed). The step therefore stops itself: it starts no new session and no new symbol reload after 240 seconds, or after minute 48 of the job, whichever is earlier, and does not start at all past minute 48. Its own timeout is 6 minutes, as a backstop: an operation already in progress at the deadline is not interrupted by the deadline, only by that timeout. The job's limit is therefore 60 minutes (it was 45, then 55): minute 48 is counted from a step that runs after checkout, and 48 + 6 plus those first minutes has to fit with five minutes to spare, or a step that started late would time the job out and cost the prospective record after all. A reload in progress is finished (one transaction per symbol). What was not started is named in a warning and done by the next run that gets as far as this step, which works from what is stored.
+
+**Why minute 48.** The limit was minute 41 until 22 December 2026. On that day, the first run with every step in place, the steps before this one took 39 minutes (the equity fetch alone 30 min 27 s) and the step began two minutes before its limit; it then needed 36 seconds. Minute 48 leaves nine. 
+
+**A session the step missed.** The later scheduled run of the same day used to be cancelled by its gate as soon as the session was imported and scanned, whether or not `market_daily_bars` had it, so a missed session waited for the next day's run, after that evening's Paper Lab run. The gate now also asks for the session's rows in `market_daily_bars` (`--require-market-bars`, under the same condition as this step). When they are the only thing missing, the run loads them in a step of its own right after the gate ("Load only the whole-market bars") and is then cancelled like a redundant run: nothing is imported or scanned again, and the prospective recorder is not triggered a second time. If that load fails too, the next day's run catches the session up.
+
+The alternative, a workflow of its own started when the import completes (as `prospective-recorder.yml` is), was not taken: it would repeat the checkout, the installs and the production-target checks for a step of 36 seconds, it could only be tried once it is on the default branch, and it would add a third workflow to the chain. It becomes the better choice if the steps before this one come to need more than about 45 minutes.
 
 Exit 0 stored (or already stored) and the adjustment check complete; exit 3 nothing storable (the session is today and it is before 15:30 ICT, no rows, or fewer than 100 HOSE instruments traded), with `refusal=<reason>`; exit 1 error, or the session is stored and the adjustment check was not completed.
 
@@ -95,6 +101,16 @@ npx tsx scripts/backfill-market-bars.ts --sessions 300            # dry run
 npx tsx scripts/backfill-market-bars.ts --sessions 300 --apply
 npx tsx scripts/backfill-market-bars.ts --from 2026-12-01 --to 2026-12-21 --apply
 ```
+
+**Measured on production, 22 December 2026** (300 sessions, 8 October 2025 to 21 December 2026, 469,496 rows, 1,642 symbols):
+
+| Run | Time |
+|---|---|
+| `backfill --sessions 300`, dry run | 4 min 31 s |
+| `backfill --sessions 300 --apply` | 23 min 10 s: writing is about five times the reading |
+| `reconcile --exact`, dry run | 8 min 41 s |
+
+The table then held 121 MB (heap 101, indexes 19), about 258 bytes a row. The Saturday `--exact` job has 30 minutes; at 300 sessions it uses about a third of that, setup included. The stored history grows by about 21 sessions a month and the check reads every one, so the job's limit has to be looked at again before the table holds about 800 sessions.
 
 Dry run by default. Only trading sessions (a VNINDEX bar in the database). A session that already has any row is skipped whole; one transaction per session; 0.4 s between sessions; can be run again. Rows carry `source = "vndirect:finfo:backfill"`. Every call, also one that stores nothing, ends with the full adjustment check; with `--apply` the symbols found are reloaded.
 
