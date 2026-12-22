@@ -219,13 +219,23 @@ export type DecisionWriteGate = {
    * recording them). Only ever non-empty on the last try.
    */
   givenUp: string[];
+  /**
+   * The ledger row's `attempts` when this run read it, right after claiming
+   * the session. A run that takes the session over raises it (claimSession),
+   * so a write conditional on it is refused once this run no longer owns the
+   * session. null: there was no row.
+   */
+  claimAttempts: number | null;
 };
 
 /** Kept on the session's ledger row while it is STARTED (its summary column is not used until it completes). */
 type WaitingForDecisions = { decisionWriteFailures?: number; gaveUp?: boolean; decisionsNotWritten?: string[] };
 
 export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: Date): Promise<DecisionWriteGate> {
-  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { status: true, summaryJson: true } });
+  const row = await prisma.paperLabSessionRun.findUnique({
+    where: { sessionDate },
+    select: { status: true, summaryJson: true, attempts: true },
+  });
   const kept = row?.status === "STARTED" ? ((row.summaryJson ?? {}) as WaitingForDecisions) : {};
   const failuresBefore =
     typeof kept.decisionWriteFailures === "number" && kept.decisionWriteFailures > 0 ? kept.decisionWriteFailures : 0;
@@ -233,7 +243,44 @@ export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: D
     kept.gaveUp === true && Array.isArray(kept.decisionsNotWritten)
       ? kept.decisionsNotWritten.filter((n): n is string => typeof n === "string")
       : [];
-  return { failuresBefore, lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES, givenUp };
+  return {
+    failuresBefore,
+    lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES,
+    givenUp,
+    claimAttempts: typeof row?.attempts === "number" ? row.attempts : null,
+  };
+}
+
+/**
+ * Writes what the session is waiting on to its ledger row, but only while this
+ * run still owns the session.
+ *
+ * The whole value is written from this run's memory. A run that was slow enough
+ * to be taken over (15 minutes) and then carried on would otherwise overwrite
+ * what the run that took over had recorded, and the other way round. So the
+ * update also asks for the `attempts` this run read after its claim; the
+ * take-over raised it. No row matched means this run has lost the session: it
+ * stops here, before it executes or closes out anything more.
+ */
+async function writeWaitingState(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  gate: DecisionWriteGate,
+  value: WaitingForDecisions
+): Promise<void> {
+  const written = await prisma.paperLabSessionRun.updateMany({
+    where: {
+      sessionDate,
+      status: "STARTED",
+      ...(gate.claimAttempts == null ? {} : { attempts: gate.claimAttempts }),
+    },
+    data: { summaryJson: value },
+  });
+  if (written.count === 0) {
+    throw new Error(
+      `the session's ledger row is no longer this run's (it was taken over by another run, or finished): this run stops without recording or executing anything more`
+    );
+  }
 }
 
 /**
@@ -260,11 +307,10 @@ export async function recordGivingUp(
   const others = gate.givenUp.filter((n) => !n.startsWith(`${agentSlug}: `));
   if (notWritten.length === 0 && others.length === gate.givenUp.length) return;
   gate.givenUp = [...others, ...notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`)];
-  await prisma.paperLabSessionRun.updateMany({
-    where: { sessionDate, status: "STARTED" },
-    data: {
-      summaryJson: { decisionWriteFailures: gate.failuresBefore, gaveUp: true, decisionsNotWritten: gate.givenUp },
-    },
+  await writeWaitingState(prisma, sessionDate, gate, {
+    decisionWriteFailures: gate.failuresBefore,
+    gaveUp: true,
+    decisionsNotWritten: gate.givenUp,
   });
 }
 
@@ -306,10 +352,7 @@ export async function stopForUnwrittenDecisions(
   if (names.length === 0) return { decisionsNotWritten: [], decisionWriteFailures: gate.failuresBefore };
   const failures = gate.failuresBefore + 1;
   if (unwrittenDecisionsVerdict(failures, names.length) === "resume") {
-    await prisma.paperLabSessionRun.updateMany({
-      where: { sessionDate, status: "STARTED" },
-      data: { summaryJson: { decisionWriteFailures: failures, decisionsNotWritten: names } },
-    });
+    await writeWaitingState(prisma, sessionDate, gate, { decisionWriteFailures: failures, decisionsNotWritten: names });
     throw new Error(
       `${names.length} decision(s) could not be stored (${names.join(", ")}; first error: ${notWritten[0]?.message ?? "unknown"}). ` +
         `Nothing of those agents was executed; the session is not closed out and stays STARTED ` +

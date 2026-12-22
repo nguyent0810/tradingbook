@@ -335,14 +335,14 @@ describe("a session killed part-way and run again", () => {
     const prisma = { paperLabSessionRun: { findUnique: async () => row } } as unknown as PrismaClient;
 
     // A session started five times for other reasons has had no such failure.
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [] });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [], claimAttempts: null });
     row.summaryJson = { decisionWriteFailures: 1, decisionsNotWritten: ["x: BBB"] };
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 1, lastTry: false, givenUp: [] });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 1, lastTry: false, givenUp: [], claimAttempts: null });
     row.summaryJson = { decisionWriteFailures: 2 };
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [] });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [], claimAttempts: null });
     // A completed session's summary is not that counter.
     row.status = "COMPLETED";
-    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [] });
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false, givenUp: [], claimAttempts: null });
 
     expect(unwrittenDecisionsVerdict(1, 0)).toBe("none");
     expect(unwrittenDecisionsVerdict(1, 1)).toBe("resume");
@@ -375,7 +375,7 @@ describe("a session killed part-way and run again", () => {
     // Fourth run: the agent has begun executing, so it decides nothing and this
     // run sees no decision fail. The list comes back from the row.
     const fourth = await readDecisionWriteGate(ledger, SESSION);
-    expect(fourth).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`] });
+    expect(fourth).toEqual({ failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`], claimAttempts: null });
     const errors: string[] = [];
     const end = await stopForUnwrittenDecisions(ledger, SESSION, [], fourth, errors);
     expect(end).toEqual({ decisionsNotWritten: [`${AGENT.slug}: BBB`], decisionWriteFailures: MAX_DECISION_WRITE_FAILURES });
@@ -390,13 +390,13 @@ describe("a session killed part-way and run again", () => {
     } as unknown as PrismaClient;
 
     // Not the last try: nothing is written, the session will simply be resumed.
-    const early = { failuresBefore: 0, lastTry: false, givenUp: [] as string[] };
+    const early = { failuresBefore: 0, lastTry: false, givenUp: [] as string[], claimAttempts: 1 };
     await recordGivingUp(ledger, SESSION, early, AGENT.slug, [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }]);
     expect(writes).toEqual([]);
 
     // Last try, resumed after a run that had given up on BBB and on another
     // agent's ZZZ but died before this agent executed: BBB is stored this time.
-    const gate = { failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`, "other_agent: ZZZ"] };
+    const gate = { failuresBefore: 2, lastTry: true, givenUp: [`${AGENT.slug}: BBB`, "other_agent: ZZZ"], claimAttempts: 3 };
     await recordGivingUp(ledger, SESSION, gate, AGENT.slug, []);
     expect(gate.givenUp).toEqual(["other_agent: ZZZ"]);
     expect(writes).toEqual([{ decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: ["other_agent: ZZZ"] }]);
@@ -404,6 +404,44 @@ describe("a session killed part-way and run again", () => {
     // An agent with nothing missing and nothing recorded writes nothing.
     await recordGivingUp(ledger, SESSION, gate, "third_agent", []);
     expect(writes).toHaveLength(1);
+  });
+
+  it("a run that was taken over cannot overwrite what the run that took over recorded, and stops", async () => {
+    // A ledger row that applies an update only when every condition matches.
+    const row = { status: "STARTED", attempts: 3, summaryJson: { decisionWriteFailures: 2 } as unknown };
+    const ledger = {
+      paperLabSessionRun: {
+        findUnique: async () => ({ ...row }),
+        updateMany: async (args: { where: { status?: string; attempts?: number }; data: { summaryJson: unknown } }) => {
+          if (args.where.status !== row.status) return { count: 0 };
+          if (args.where.attempts !== undefined && args.where.attempts !== row.attempts) return { count: 0 };
+          row.summaryJson = args.data.summaryJson;
+          return { count: 1 };
+        },
+      },
+    } as unknown as PrismaClient;
+
+    // The slow run read the row on its claim (attempts 3) ...
+    const slow = await readDecisionWriteGate(ledger, SESSION);
+    expect(slow.claimAttempts).toBe(3);
+    // ... was taken over 15 minutes later (attempts 4), and the new run gave up on ZZZ.
+    row.attempts = 4;
+    const fresh = await readDecisionWriteGate(ledger, SESSION);
+    await recordGivingUp(ledger, SESSION, fresh, "other_agent", [{ agentSlug: "other_agent", symbol: "ZZZ", message: "x" }]);
+    const recorded = { decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: ["other_agent: ZZZ"] };
+    expect(row.summaryJson).toEqual(recorded);
+
+    // The slow run is still going. Its write is refused, it throws, and the row is untouched.
+    await expect(
+      recordGivingUp(ledger, SESSION, slow, AGENT.slug, [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }])
+    ).rejects.toThrow(/no longer this run's/);
+    expect(row.summaryJson).toEqual(recorded);
+    // The same holds for the "wait and resume" write of a run that is not on its last try.
+    const waiting = { failuresBefore: 0, lastTry: false, givenUp: [] as string[], claimAttempts: 3 };
+    await expect(
+      stopForUnwrittenDecisions(ledger, SESSION, [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }], waiting, [])
+    ).rejects.toThrow(/no longer this run's/);
+    expect(row.summaryJson).toEqual(recorded);
   });
 
   it("a decision an older run left without its output is decided again, not kept as 'decided'", async () => {
