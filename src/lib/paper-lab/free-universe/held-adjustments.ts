@@ -11,6 +11,10 @@
  * between, on whichever day, is in that ratio, once.
  *
  * The database is passed in as three reads.
+ *
+ * Two things are multiplied: what the stored adjusted prices show since the
+ * position's basis, and a step on the session itself that they do not show yet
+ * (read from the exchange's reference price). Either can be absent.
  */
 import type { HeldPosition, StepLookup } from "@/lib/paper-lab/engine/corporate-actions";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -49,64 +53,102 @@ export function heldAdjustmentLookup(deps: HeldAdjustmentDeps): (position: HeldP
       deps.previousRow(position.symbol),
     ]);
 
+    // 1. What the stored adjusted prices say happened since the position's basis.
+    let stored = 1;
     if (basis && basis.close > 0 && basis.adClose > 0) {
-      const factor = basis.adClose / basis.close / (session.adClose / session.close);
-      if (differs(factor)) {
+      const span = basis.adClose / basis.close / (session.adClose / session.close);
+      if (differs(span)) stored = span;
+    }
+
+    // 2. What they may not say yet. On the evening of an ex-date the reload may
+    // not have run: the stored ratio then does not move between the previous
+    // row and the session's, while the exchange's reference price is already
+    // below the previous close. That step is ON TOP of whatever (1) found: a
+    // position that had missed an older adjustment and meets a new ex-date on
+    // the same session needs both, or the new one is stamped away for good.
+    let today = 1;
+    if (REFERENCE_IS_PREVIOUS_CLOSE.has(session.floor) && session.basicPrice > 0) {
+      if (!previous || !(previous.close > 0)) {
         return {
-          factor,
-          source: "adjusted_prices",
-          // The last close before the session, in the session's price.
-          exPriceKvnd:
-            previous && previous.adClose > 0
-              ? (previous.adClose * session.close) / session.adClose
-              : basis.close * factor,
+          issue: `has no stored bar before ${day(session.date)}: whether its price was adjusted on the session cannot be told, nothing was applied`,
         };
+      }
+      const storedStepToday =
+        previous.adClose > 0 ? previous.adClose / previous.close / (session.adClose / session.close) : 1;
+      // The stored series already shows a step on this session: it is in (1).
+      if (!differs(storedStepToday)) {
+        const fromReference = session.basicPrice / previous.close;
+        if (differs(fromReference)) {
+          const isPriorSession =
+            deps.previousSession != null && previous.date.getTime() === deps.previousSession.getTime();
+          if (!isPriorSession) {
+            // A reference price is the close of the session before. Against an older
+            // close the ratio is ordinary price movement, not an adjustment.
+            return {
+              issue:
+                `reference price ${session.basicPrice} differs from its last stored close ${previous.close} of ${day(previous.date)}, ` +
+                `which is not the session before ${day(session.date)}: no adjustment was inferred from it`,
+            };
+          }
+          today = fromReference;
+        }
       }
     }
 
-    // The stored adjusted prices show nothing. On the evening of an ex-date the
-    // reload may not have run yet; the exchange's reference price then says so,
-    // but only against the close of the session right before this one.
-    if (!REFERENCE_IS_PREVIOUS_CLOSE.has(session.floor) || !(session.basicPrice > 0)) return null;
-    if (!previous || !(previous.close > 0)) {
-      return {
-        issue: `has no stored bar before ${day(session.date)}: whether its price was adjusted on the session cannot be told, nothing was applied`,
-      };
+    if (today !== 1) {
+      return { factor: stored * today, source: "reference_price", exPriceKvnd: session.basicPrice };
     }
-    const fromReference = session.basicPrice / previous.close;
-    if (!differs(fromReference)) return null;
-    const isPriorSession = deps.previousSession != null && previous.date.getTime() === deps.previousSession.getTime();
-    if (!isPriorSession) {
-      // A reference price is the close of the session before. Against an older
-      // close the ratio is ordinary price movement, not an adjustment.
-      return {
-        issue:
-          `reference price ${session.basicPrice} differs from its last stored close ${previous.close} of ${day(previous.date)}, ` +
-          `which is not the session before ${day(session.date)}: no adjustment was inferred from it`,
-      };
-    }
-    return { factor: fromReference, source: "reference_price", exPriceKvnd: session.basicPrice };
+    if (stored === 1) return null;
+    return {
+      factor: stored,
+      source: "adjusted_prices",
+      // The last close before the session, in the session's price.
+      exPriceKvnd:
+        previous && previous.adClose > 0
+          ? (previous.adClose * session.close) / session.adClose
+          : (basis as PriceRow).close * stored,
+    };
   };
 }
 
-/** The three reads, on market_daily_bars. */
+/**
+ * The reads, on market_daily_bars: ONE query for every held symbol, made on the
+ * first lookup and shared by all positions of all agents (two agents holding
+ * the same stock do not read it twice). It covers the rows from the oldest
+ * basis among the open positions up to the session.
+ */
 export function heldAdjustmentReads(
   prisma: PrismaClient,
   sessionDate: Date
 ): Pick<HeldAdjustmentDeps, "basisRow" | "previousRow"> {
-  const select = { date: true, close: true, adClose: true } as const;
-  return {
-    basisRow: (symbol, from) =>
-      prisma.marketDailyBar.findFirst({
-        where: { symbol, date: { gte: from, lt: sessionDate } },
+  let loading: Promise<Map<string, PriceRow[]>> | null = null;
+  const rows = () =>
+    (loading ??= (async () => {
+      const bySymbol = new Map<string, PriceRow[]>();
+      const held = await prisma.paperPosition.findMany({
+        where: { status: { in: ["OPEN", "PARTIAL"] }, openedAt: { lt: sessionDate } },
+        select: { symbol: true, openedAt: true, corporateActionSession: true },
+      });
+      if (held.length === 0) return bySymbol;
+      const oldest = Math.min(...held.map((p) => (p.corporateActionSession ?? p.openedAt).getTime()));
+      const bars = await prisma.marketDailyBar.findMany({
+        where: {
+          symbol: { in: [...new Set(held.map((p) => p.symbol))] },
+          date: { gte: new Date(oldest), lt: sessionDate },
+        },
         orderBy: { date: "asc" },
-        select,
-      }),
-    previousRow: (symbol) =>
-      prisma.marketDailyBar.findFirst({
-        where: { symbol, date: { lt: sessionDate } },
-        orderBy: { date: "desc" },
-        select,
-      }),
+        select: { symbol: true, date: true, close: true, adClose: true },
+      });
+      for (const { symbol, ...row } of bars) {
+        const list = bySymbol.get(symbol);
+        if (list) list.push(row);
+        else bySymbol.set(symbol, [row]);
+      }
+      return bySymbol;
+    })());
+  return {
+    basisRow: async (symbol, from) =>
+      (await rows()).get(symbol)?.find((r) => r.date.getTime() >= from.getTime()) ?? null,
+    previousRow: async (symbol) => (await rows()).get(symbol)?.at(-1) ?? null,
   };
 }

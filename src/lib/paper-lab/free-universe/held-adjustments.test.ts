@@ -5,7 +5,7 @@ import {
   makeFakePaperPrisma,
   openPosition,
 } from "@/lib/paper-lab/engine/fake-paper-db.test-helper";
-import { heldAdjustmentLookup, type HeldAdjustmentDeps } from "@/lib/paper-lab/free-universe/held-adjustments";
+import { heldAdjustmentLookup, heldAdjustmentReads, type HeldAdjustmentDeps } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { corporateActionOnSession, type MarketSeriesRow, type MarketSessionRow } from "@/lib/paper-lab/free-universe/market-series";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -178,5 +178,120 @@ describe("corporateActionOnSession (the indicators of the session): the referenc
     expect(corporateActionOnSession(history.slice(0, 1), session, d("2026-12-15"))).toBeNull();
     // The previous session is not known.
     expect(corporateActionOnSession(history, session, null)).toBeNull();
+  });
+});
+
+describe("an adjustment the position missed AND an ex-date today that is not reloaded yet", () => {
+  /**
+   * Opened on the 14th at 50. The 15th was an ex-date of factor 0.8 and the
+   * stored rows show it. The 16th is an ex-date of factor 0.9: the reference
+   * price says so (36 against a close of 40), the stored rows do not yet.
+   */
+  const stale: Stored[] = [
+    { date: "2026-12-14", close: 50, adClose: 40 },
+    { date: "2026-12-15", close: 40, adClose: 40 },
+    { date: "2026-12-16", close: 36.5, adClose: 36.5, basicPrice: 36 },
+  ];
+  /** The same days after the reload, and the next session. */
+  const reloaded: Stored[] = [
+    { date: "2026-12-14", close: 50, adClose: 36 },
+    { date: "2026-12-15", close: 40, adClose: 36 },
+    { date: "2026-12-16", close: 36.5, adClose: 36.5, basicPrice: 36 },
+    { date: "2026-12-17", close: 37, adClose: 37 },
+  ];
+
+  it("both are applied, as one factor", async () => {
+    const step = await heldAdjustmentLookup(table(stale, "2026-12-16"))(held());
+    expect(step).toMatchObject({ source: "reference_price", exPriceKvnd: 36 });
+    expect((step as { factor: number }).factor).toBeCloseTo(0.72, 9);
+  });
+
+  it("the position ends on today's price and the reload adds nothing afterwards", async () => {
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA", quantity: 900, avgEntryKvnd: 50, stopLossKvnd: 45, takeProfitKvnd: 60, openedAt: d("2026-12-14") })]);
+    const prisma = makeFakePaperPrisma(state);
+    const issues: string[] = [];
+
+    const first = await applyCorporateActions(prisma, d("2026-12-16"), heldAdjustmentLookup(table(stale, "2026-12-16")), issues);
+    expect(first.applied).toMatchObject([{ positionId: "pos-a", source: "reference_price", quantityBefore: 900, quantityAfter: 1250 }]);
+    expect(state.positions[0]).toMatchObject({ quantity: 1250, avgEntryKvnd: 36, stopLossKvnd: 32.4, corporateActionSession: d("2026-12-16") });
+
+    // Had only the stored 0.8 been applied, the 0.9 would now be gone: the
+    // position is stamped with the 16th, and from the 16th on the rows agree.
+    const next = await applyCorporateActions(prisma, d("2026-12-17"), heldAdjustmentLookup(table(reloaded, "2026-12-17")), issues);
+    expect(next.applied).toEqual([]);
+    expect(next.notAdjusted).toEqual([]);
+    expect(issues).toEqual([]);
+    expect(state.positions[0]).toMatchObject({ quantity: 1250, avgEntryKvnd: 36 });
+  });
+
+  it("when the stored rows already show today's step, the reference price is not counted a second time", async () => {
+    const step = await heldAdjustmentLookup(table(reloaded, "2026-12-16"))(held());
+    expect(step).toMatchObject({ source: "adjusted_prices" });
+    expect((step as { factor: number }).factor).toBeCloseTo(0.72, 9);
+  });
+});
+
+describe("an adjustment that cannot be determined", () => {
+  it("keeps the position out of the session, like one whose adjustment could not be written", async () => {
+    // No row on the 15th: the reference price of the 16th cannot be read against the close of the 14th.
+    const gap: Stored[] = [
+      { date: "2026-12-14", close: 40, adClose: 40 },
+      { date: "2026-12-16", close: 21.4, adClose: 21.4, basicPrice: 21 },
+    ];
+    const state = freshPaperState([openPosition({ id: "pos-a", symbol: "AAA", avgEntryKvnd: 40, stopLossKvnd: 38, takeProfitKvnd: 48, openedAt: d("2026-12-14") })]);
+    const issues: string[] = [];
+    const result = await applyCorporateActions(makeFakePaperPrisma(state), d("2026-12-16"), heldAdjustmentLookup(table(gap, "2026-12-16")), issues);
+
+    expect(result.applied).toEqual([]);
+    expect(result.notAdjusted).toMatchObject([{ positionId: "pos-a", symbol: "AAA", portfolioId: "pf-1", factor: null, why: "adjustment_unknown" }]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toContain("no adjustment was inferred from it. The position is not traded this session");
+    expect(state.positions[0]).toMatchObject({ quantity: 1000, avgEntryKvnd: 40, corporateActionSession: null });
+  });
+});
+
+describe("heldAdjustmentReads", () => {
+  it("reads every held symbol in one query, however many positions and agents ask", async () => {
+    const queries: string[] = [];
+    const bars = [
+      { symbol: "AAA", date: d("2026-12-14"), close: 40, adClose: 20 },
+      { symbol: "AAA", date: d("2026-12-15"), close: 42, adClose: 21 },
+      { symbol: "BBB", date: d("2026-12-15"), close: 10, adClose: 10 },
+    ];
+    const prisma = {
+      paperPosition: {
+        findMany: async () => {
+          queries.push("positions");
+          return [
+            { symbol: "AAA", openedAt: d("2026-12-14"), corporateActionSession: null },
+            { symbol: "AAA", openedAt: d("2026-12-15"), corporateActionSession: null },
+            { symbol: "BBB", openedAt: d("2026-12-10"), corporateActionSession: d("2026-12-15") },
+          ];
+        },
+      },
+      marketDailyBar: {
+        findMany: async (args: { where: { symbol: { in: string[] }; date: { gte: Date; lt: Date } } }) => {
+          queries.push(`bars ${args.where.symbol.in.join(",")} from ${args.where.date.gte.toISOString().slice(0, 10)}`);
+          return bars;
+        },
+      },
+    } as unknown as Parameters<typeof heldAdjustmentReads>[0];
+
+    const reads = heldAdjustmentReads(prisma, d("2026-12-16"));
+    const [a, b, c, last, none] = await Promise.all([
+      reads.basisRow("AAA", d("2026-12-14")),
+      reads.basisRow("AAA", d("2026-12-15")),
+      reads.basisRow("BBB", d("2026-12-15")),
+      reads.previousRow("AAA"),
+      reads.previousRow("CCC"),
+    ]);
+
+    expect(a).toEqual({ date: d("2026-12-14"), close: 40, adClose: 20 });
+    expect(b).toEqual({ date: d("2026-12-15"), close: 42, adClose: 21 });
+    expect(c).toEqual({ date: d("2026-12-15"), close: 10, adClose: 10 });
+    expect(last).toEqual({ date: d("2026-12-15"), close: 42, adClose: 21 });
+    expect(none).toBeNull();
+    // The oldest basis among the three positions is the 14th.
+    expect(queries).toEqual(["positions", "bars AAA,BBB from 2026-12-14"]);
   });
 });

@@ -120,8 +120,15 @@ export type NotAdjustedPosition = {
   symbol: string;
   positionId: string;
   portfolioId: string;
-  factor: number;
-  why: "factor_out_of_range" | "less_than_one_share" | "position_kept_changing";
+  /** Null when the adjustment itself could not be determined. */
+  factor: number | null;
+  /**
+   * `adjustment_unknown`: whether the price was adjusted on the session cannot
+   * be told from what is stored (the lookup's reason is in the session's
+   * errors). The position may be in the old price, so it is treated like one
+   * that is.
+   */
+  why: "factor_out_of_range" | "less_than_one_share" | "position_kept_changing" | "adjustment_unknown";
 };
 
 export type CorporateActionsResult = {
@@ -188,7 +195,15 @@ export async function applyCorporateActions(
     const found: StepLookup = typeof steps === "function" ? await steps(pos) : (steps.get(pos.symbol) ?? null);
     if (!found) continue;
     if ("issue" in found) {
-      issues?.push(`${who} ${found.issue}`);
+      issues?.push(`${who} ${found.issue}. The position is not traded this session`);
+      result.notAdjusted.push({
+        agentSlug: pos.portfolio.agent.slug,
+        symbol: pos.symbol,
+        positionId: pos.id,
+        portfolioId: pos.portfolioId,
+        factor: null,
+        why: "adjustment_unknown",
+      });
       continue;
     }
     const step = found;
