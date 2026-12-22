@@ -30,7 +30,11 @@ vi.mock("@/lib/paper-lab/portfolio/portfolio-service", () => ({
 }));
 
 import { runMockAgentsForSession } from "@/lib/paper-lab/agents/agent-runner";
-import { executeAgentDecisions } from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
+import {
+  executeAgentDecisions,
+  MAX_ATTEMPTS_WAITING_FOR_DECISIONS,
+  unwrittenDecisionsVerdict,
+} from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
 
 const SESSION = new Date("2026-12-21T00:00:00.000Z");
 const SYMBOLS = ["AAA", "BBB", "CCC"];
@@ -97,8 +101,14 @@ function fakeDb() {
   const alive = () => {
     if (dead) throw new Killed("the run was killed");
   };
+  let failAt = -1;
   const write = () => {
     alive();
+    if (failAt === 0) {
+      failAt = -1;
+      throw new Error("connection reset");
+    }
+    if (failAt > 0) failAt -= 1;
     writesLeft -= 1;
     if (writesLeft < 0) {
       dead = true;
@@ -186,6 +196,10 @@ function fakeDb() {
     kill: (afterWrites: number) => {
       writesLeft = afterWrites;
     },
+    /** The write after the next `n` fails, once; the database is fine before and after. */
+    failOnce: (afterWrites: number) => {
+      failAt = afterWrites;
+    },
     /** A new invocation: the database is reachable again. */
     restart: () => {
       dead = false;
@@ -213,7 +227,11 @@ describe("a session killed part-way and run again", () => {
     // A decision is three writes (decision, input, output). The run dies on the fifth:
     // AAA is whole, BBB has its decision and input rows and no output.
     db.kill(4);
-    await expect(decide(db.prisma)).rejects.toThrow(Killed);
+    // In the fake the database stays unreachable instead of the process ending:
+    // every write after the fifth fails too, and each is reported.
+    const first = await decide(db.prisma);
+    expect(first.decisionsCreated).toBe(1);
+    expect(first.decisionsNotWritten.map((n) => n.symbol)).toEqual(["BBB", "CCC"]);
     // The half-written decision went with its transaction.
     expect([...db.state.decisions.values()].map((d) => d.symbol)).toEqual(["AAA"]);
     expect([...db.outputs.keys()]).toHaveLength(1);
@@ -221,7 +239,7 @@ describe("a session killed part-way and run again", () => {
     // Second invocation: the agent is not passed over because it "has decided".
     db.restart();
     const second = await decide(db.prisma);
-    expect(second).toEqual({ decisionsCreated: 2, errors: [] });
+    expect(second).toEqual({ decisionsCreated: 2, errors: [], decisionsNotWritten: [] });
     expect([...db.state.decisions.values()].map((d) => d.symbol).sort()).toEqual(SYMBOLS);
     expect(db.outputs.size).toBe(3);
 
@@ -231,7 +249,7 @@ describe("a session killed part-way and run again", () => {
     const cashAfter = db.state.portfolios.get("pf-1")!.cashVnd;
 
     // A third run of the same session changes nothing.
-    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 0, errors: [] });
+    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 0, errors: [], decisionsNotWritten: [] });
     await execute(db.prisma);
     expect(db.state.orders).toHaveLength(3);
     expect(db.state.positions).toHaveLength(3);
@@ -254,7 +272,7 @@ describe("a session killed part-way and run again", () => {
     expect(db.state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH - one);
 
     db.restart();
-    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 0, errors: [] });
+    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 0, errors: [], decisionsNotWritten: [] });
     await execute(db.prisma);
     expect(db.state.orders.map((o) => [o.symbol, o.status])).toEqual([["AAA", "FILLED"], ["BBB", "FILLED"], ["CCC", "FILLED"]]);
     expect(db.state.positions).toHaveLength(3);
@@ -263,13 +281,48 @@ describe("a session killed part-way and run again", () => {
     expect(new Set(db.state.orders.map((o) => o.decisionId)).size).toBe(3);
   });
 
+  it("one decision that cannot be stored does not cost the symbols after it, and is decided again by the next run", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "true");
+    const db = fakeDb();
+
+    // AAA is three writes. BBB's first write fails; nothing is wrong after that.
+    db.failOnce(3);
+    const first = await decide(db.prisma);
+    expect(first.decisionsCreated).toBe(2);
+    expect(first.decisionsNotWritten).toEqual([{ agentSlug: AGENT.slug, symbol: "BBB", message: "connection reset" }]);
+    expect(first.errors).toEqual([`${AGENT.slug}: decision on BBB not written: connection reset`]);
+    // CCC, after the failure, is stored whole.
+    expect([...db.state.decisions.values()].map((d) => d.symbol)).toEqual(["AAA", "CCC"]);
+    expect(db.outputs.size).toBe(2);
+
+    // What was stored is executed; BBB has nothing to execute yet.
+    await execute(db.prisma);
+    expect(db.state.orders.map((o) => o.symbol)).toEqual(["AAA", "CCC"]);
+
+    // The session was not completed (see unwrittenDecisionsVerdict), so it is run again.
+    const second = await decide(db.prisma);
+    expect(second).toEqual({ decisionsCreated: 1, errors: [], decisionsNotWritten: [] });
+    await execute(db.prisma);
+    expect(db.state.orders.map((o) => [o.symbol, o.status]).sort()).toEqual([["AAA", "FILLED"], ["BBB", "FILLED"], ["CCC", "FILLED"]]);
+    expect(new Set(db.state.orders.map((o) => o.decisionId)).size).toBe(3);
+    expect(db.state.positions).toHaveLength(3);
+  });
+
+  it("a session with a decision that was not stored is resumed, not completed; after three attempts it is completed and says so", () => {
+    expect(unwrittenDecisionsVerdict(1, 0)).toBe("none");
+    expect(unwrittenDecisionsVerdict(1, 1)).toBe("resume");
+    expect(unwrittenDecisionsVerdict(2, 4)).toBe("resume");
+    expect(unwrittenDecisionsVerdict(MAX_ATTEMPTS_WAITING_FOR_DECISIONS, 1)).toBe("give_up");
+    expect(unwrittenDecisionsVerdict(7, 1)).toBe("give_up");
+  });
+
   it("a decision an older run left without its output is decided again, not kept as 'decided'", async () => {
     vi.stubEnv("PAPER_LAB_DNA_ENGINE", "true");
     const db = fakeDb();
     // What the writes left behind before they were one transaction: the row, no output.
     db.state.decisions.set(buy("AAA").decision_id, { id: buy("AAA").decision_id, agentId: AGENT.id, sessionDate: SESSION, symbol: "AAA", createdAt: new Date(0) });
 
-    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 3, errors: [] });
+    expect(await decide(db.prisma)).toEqual({ decisionsCreated: 3, errors: [], decisionsNotWritten: [] });
     expect(db.outputs.size).toBe(3);
     await execute(db.prisma);
     expect(db.state.orders.filter((o) => o.status === "FILLED")).toHaveLength(3);

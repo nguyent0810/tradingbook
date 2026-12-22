@@ -100,6 +100,38 @@ export async function persistAgentDecisions(
  * rows were one transaction. It was never executed (execution needs the
  * output), so it is removed here and the symbol is decided again.
  */
+export type UnwrittenDecision = { agentSlug: string; symbol: string; message: string };
+
+export type AgentRunResult = {
+  decisionsCreated: number;
+  errors: string[];
+  /**
+   * Decisions that were made and could not be stored. One failed write does not
+   * stop the symbols after it. The session they belong to is not finished: the
+   * caller must leave it to be resumed (a resumed session decides again on
+   * exactly the symbols with no stored decision).
+   */
+  decisionsNotWritten: UnwrittenDecision[];
+};
+
+/** Records one decision that could not be stored, and goes on. */
+async function noteUnwritten(
+  prisma: PrismaClient,
+  agent: { id: string; slug: string },
+  symbol: string,
+  jobName: string,
+  error: unknown,
+  out: { errors: string[]; decisionsNotWritten: UnwrittenDecision[] }
+): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  out.decisionsNotWritten.push({ agentSlug: agent.slug, symbol, message });
+  out.errors.push(`${agent.slug}: decision on ${symbol} not written: ${message}`);
+  // Best effort: the database may be the thing that is failing.
+  await prisma.agentError
+    .create({ data: { agentId: agent.id, jobName, message: `decision on ${symbol} not written: ${message}` } })
+    .catch(() => undefined);
+}
+
 export async function decidedSymbols(
   prisma: PrismaClient,
   agentId: string,
@@ -122,7 +154,7 @@ export async function runMockAgentsForSession(
   sessionDate: Date,
   bundles: MarketContextBundle[],
   agentSlugs?: string[]
-): Promise<{ decisionsCreated: number; errors: string[] }> {
+): Promise<AgentRunResult> {
   // Phase 2: when the DNA engine flag is ON, decision generation is produced by
   // the deterministic Fund Manager evaluator instead of the legacy predicates.
   // When OFF (default), the legacy path below runs completely unchanged.
@@ -140,6 +172,7 @@ export async function runMockAgentsForSession(
 
   let decisionsCreated = 0;
   const errors: string[] = [];
+  const decisionsNotWritten: UnwrittenDecision[] = [];
 
   for (const agent of agents) {
     const decided = await decidedSymbols(prisma, agent.id, sessionDate);
@@ -159,18 +192,22 @@ export async function runMockAgentsForSession(
         if (decided.has(bundle.symbol)) continue;
         const symbolDecisions = decisions.filter((d) => d.symbol === bundle.symbol);
         if (symbolDecisions.length === 0) continue;
-        const ids = await persistAgentDecisions(prisma, {
-          agentDbId: agent.id,
-          agentVersion: "1.0.0",
-          sessionDate,
-          decisions: symbolDecisions,
-          inputBundle: bundle,
-          regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions
-            ? sessionDate
-            : null,
-          memorySnapshot: bundle.agentMemoryRecall ?? null,
-        });
-        decisionsCreated += ids.length;
+        try {
+          const ids = await persistAgentDecisions(prisma, {
+            agentDbId: agent.id,
+            agentVersion: "1.0.0",
+            sessionDate,
+            decisions: symbolDecisions,
+            inputBundle: bundle,
+            regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions
+              ? sessionDate
+              : null,
+            memorySnapshot: bundle.agentMemoryRecall ?? null,
+          });
+          decisionsCreated += ids.length;
+        } catch (err) {
+          await noteUnwritten(prisma, agent, bundle.symbol, "run-mock-agents", err, { errors, decisionsNotWritten });
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -185,7 +222,7 @@ export async function runMockAgentsForSession(
     }
   }
 
-  return { decisionsCreated, errors };
+  return { decisionsCreated, errors, decisionsNotWritten };
 }
 
 /**
@@ -198,7 +235,7 @@ export async function runDnaManagersForSession(
   sessionDate: Date,
   bundles: MarketContextBundle[],
   agentSlugs?: string[]
-): Promise<{ decisionsCreated: number; errors: string[] }> {
+): Promise<AgentRunResult> {
   const agents = await prisma.paperAgent.findMany({
     where: {
       active: true,
@@ -209,6 +246,7 @@ export async function runDnaManagersForSession(
 
   let decisionsCreated = 0;
   const errors: string[] = [];
+  const decisionsNotWritten: UnwrittenDecision[] = [];
   const sessionKey = sessionDate.toISOString().slice(0, 10);
   // Market memory dated <= S-1 (loaded once; same for all managers). No lookahead.
   const memory = (await loadMarketMemory(prisma, sessionDate)) ?? undefined;
@@ -261,16 +299,21 @@ export async function runDnaManagersForSession(
 
       for (const { bundle, decision } of toPersist) {
         if (decided.has(bundle.symbol)) continue;
-        const ids = await persistAgentDecisions(prisma, {
-          agentDbId: agent.id,
-          agentVersion: dna.versioning.dnaVersion,
-          sessionDate,
-          decisions: [decision],
-          inputBundle: bundle,
-          regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions ? sessionDate : null,
-          memorySnapshot: bundle.agentMemoryRecall ?? null,
-        });
-        decisionsCreated += ids.length;
+        try {
+          const ids = await persistAgentDecisions(prisma, {
+            agentDbId: agent.id,
+            agentVersion: dna.versioning.dnaVersion,
+            sessionDate,
+            decisions: [decision],
+            inputBundle: bundle,
+            regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions ? sessionDate : null,
+            memorySnapshot: bundle.agentMemoryRecall ?? null,
+          });
+          decisionsCreated += ids.length;
+        } catch (err) {
+          // The symbols after this one are still written.
+          await noteUnwritten(prisma, agent, bundle.symbol, "run-dna-managers", err, { errors, decisionsNotWritten });
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -281,7 +324,7 @@ export async function runDnaManagersForSession(
     }
   }
 
-  return { decisionsCreated, errors };
+  return { decisionsCreated, errors, decisionsNotWritten };
 }
 
 export { MOCK_AGENTS };

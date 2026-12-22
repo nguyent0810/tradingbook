@@ -28,6 +28,7 @@ function summary(overrides: Partial<PaperLabSessionSummary>): PaperLabSessionSum
     errors: [],
     errorCount: 0,
     agentsWithErrors: [],
+    decisionsNotWritten: [],
     blockedExits: [],
     ...overrides,
   };

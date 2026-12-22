@@ -32,7 +32,7 @@ import {
   computeAndPersistRankings,
   persistAgentPerformanceDaily,
 } from "@/lib/paper-lab/performance/metrics";
-import { runMockAgentsForSession } from "@/lib/paper-lab/agents/agent-runner";
+import { runMockAgentsForSession, type UnwrittenDecision } from "@/lib/paper-lab/agents/agent-runner";
 import {
   buildContextBundlesForUniverse,
   resolvePaperLabUniverse,
@@ -124,6 +124,14 @@ export type PaperLabSessionSummary = {
    */
   agentsWithErrors: string[];
   /**
+   * "<agent slug>: <symbol>" for every decision that was made and could not be
+   * stored. Empty on every session that was completed in the ordinary way: a
+   * session with such decisions is NOT completed, it is left to be resumed.
+   * Non-empty only when the session was completed anyway after
+   * MAX_ATTEMPTS_WAITING_FOR_DECISIONS attempts.
+   */
+  decisionsNotWritten: string[];
+  /**
    * Stop or target exits that were due and that the session did not allow (it
    * closed at the floor, or the holding was over a tenth of the matched volume).
    * Each stays on its position and is tried again on the next session.
@@ -159,6 +167,53 @@ export type PaperLabSessionSummary = {
 };
 
 /** The agents, in order and without repeats, that reported at least one error. */
+/**
+ * How many times a session is started while some decision cannot be stored
+ * before it is completed without it. The session blocks every later one while
+ * it waits, so a write that fails every time must not hold the lab for good.
+ */
+export const MAX_ATTEMPTS_WAITING_FOR_DECISIONS = 3;
+
+export function unwrittenDecisionsVerdict(attempts: number, notWritten: number): "none" | "resume" | "give_up" {
+  if (notWritten === 0) return "none";
+  return attempts < MAX_ATTEMPTS_WAITING_FOR_DECISIONS ? "resume" : "give_up";
+}
+
+/**
+ * Called after every agent has decided and executed what it could, and BEFORE
+ * the session is closed out. A decision that could not be stored was never
+ * executed; completing the session would drop it for good, because a completed
+ * session is not run again. So the session is failed here: its ledger row stays
+ * STARTED, the job answers ok: false, later sessions wait, and the next run
+ * (15 minutes or more later) resumes it. The resumed run decides on exactly the
+ * symbols with no stored decision, executes what has no order yet, and closes
+ * the session out, once.
+ *
+ * After MAX_ATTEMPTS_WAITING_FOR_DECISIONS attempts the session is completed
+ * without those decisions and names them in its summary.
+ */
+async function stopForUnwrittenDecisions(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  notWritten: UnwrittenDecision[],
+  errors: string[]
+): Promise<string[]> {
+  if (notWritten.length === 0) return [];
+  const names = notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`);
+  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { attempts: true } });
+  const attempts = row?.attempts ?? 1;
+  if (unwrittenDecisionsVerdict(attempts, notWritten.length) === "resume") {
+    throw new Error(
+      `${names.length} decision(s) could not be stored (${names.join(", ")}; first error: ${notWritten[0]!.message}). ` +
+        `The session is not closed out and stays STARTED (attempt ${attempts} of ${MAX_ATTEMPTS_WAITING_FOR_DECISIONS}); the next run resumes it`
+    );
+  }
+  errors.push(
+    `${names.length} decision(s) still could not be stored after ${attempts} attempts (${names.join(", ")}): the session was completed without them`
+  );
+  return names;
+}
+
 export function agentsLeftUnfinished(
   runs: readonly { slug: string; errors: readonly string[] }[]
 ): string[] {
@@ -375,6 +430,7 @@ export async function processPaperLabSession(
   let bundlesBuilt = 0;
   const errors: string[] = [];
   const agentRuns: { slug: string; errors: string[] }[] = [];
+  const notWritten: UnwrittenDecision[] = [];
 
   const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
 
@@ -391,6 +447,7 @@ export async function processPaperLabSession(
     decisionsCreated += run.decisionsCreated;
     errors.push(...run.errors);
     agentRuns.push({ slug: agent.slug, errors: run.errors });
+    notWritten.push(...run.decisionsNotWritten);
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
@@ -400,6 +457,8 @@ export async function processPaperLabSession(
       closeMarks,
     });
   }
+
+  const decisionsNotWritten = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, errors);
 
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
@@ -437,6 +496,7 @@ export async function processPaperLabSession(
     errors,
     errorCount: errors.length,
     agentsWithErrors: agentsLeftUnfinished(agentRuns),
+    decisionsNotWritten,
     blockedExits,
   };
 
@@ -517,6 +577,7 @@ async function processFreeUniverseSession(
   });
 
   const agentRuns: { slug: string; errors: string[] }[] = [];
+  const notWritten: UnwrittenDecision[] = [];
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
   const shown = new Set<string>();
   const candidates = new Set<string>();
@@ -545,6 +606,7 @@ async function processFreeUniverseSession(
     decisionsCreated += run.decisionsCreated;
     errors.push(...run.errors);
     agentRuns.push({ slug: agent.slug, errors: run.errors });
+    notWritten.push(...run.decisionsNotWritten);
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
@@ -556,6 +618,8 @@ async function processFreeUniverseSession(
       notAdjustedSymbols: notAdjustedSymbols(agent.portfolio.id),
     });
   }
+
+  const decisionsNotWritten = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, errors);
 
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
@@ -591,6 +655,7 @@ async function processFreeUniverseSession(
     errors,
     errorCount: errors.length,
     agentsWithErrors: agentsLeftUnfinished(agentRuns),
+    decisionsNotWritten,
     blockedExits,
     freeUniverse: {
       screenedSymbols: session.screens.size,
