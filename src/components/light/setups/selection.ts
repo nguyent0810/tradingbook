@@ -12,6 +12,19 @@ export function scopedValue<T>(state: Scoped<T> | null, requested: string | null
   return state && state.at === requested ? state.value : undefined;
 }
 
+/**
+ * Lựa chọn còn giữ được sau lần render này: chính nó nếu URL chưa đổi, `null`
+ * nếu đã đổi.
+ *
+ * `scopedValue` chỉ ẨN một lựa chọn cũ; nếu state vẫn còn đó thì khi URL quay
+ * về đúng giá trị lúc bấm (AAA → bấm BBB → sang CCC → lùi về AAA), lựa chọn cũ
+ * sống lại. Màn phải gọi hàm này mỗi lần render và ghi `null` vào state, để một
+ * lựa chọn mất hiệu lực VĨNH VIỄN ngay lần đầu URL đổi.
+ */
+export function keepWhileUrlUnchanged<T>(state: Scoped<T> | null, requested: string | null): Scoped<T> | null {
+  return state && state.at === requested ? state : null;
+}
+
 /** Mã hiện trong khung hồ sơ: mã vừa bấm → mã trên URL → dòng đầu bảng. */
 export function resolveSelected({
   picked,

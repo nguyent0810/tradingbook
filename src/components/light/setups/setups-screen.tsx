@@ -5,7 +5,7 @@ import type { SessionLagDto } from "@/lib/market/session-lag";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { resolveSelected, scopedValue, type Scoped } from "./selection";
+import { keepWhileUrlUnchanged, resolveSelected, scopedValue, type Scoped } from "./selection";
 import { SortableTh } from "../sortable-th";
 import { ariaSortFor, nextWatchSort, sortWatchRows, type WatchSort } from "@/lib/setups/terminal/sort-watch-rows";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
@@ -92,6 +92,11 @@ export function SetupsScreen({ model, stale, loadError, equityVnd, sessionLag = 
 
   const isWide = useIsWide();
   const [picked, setPicked] = useState<Scoped<string> | null>(null);
+  // URL đã đổi kể từ lúc bấm → xoá hẳn lựa chọn khỏi state (không chỉ ẩn), để nó
+  // không sống lại khi URL quay về giá trị cũ. Đặt state ngay trong lúc render là
+  // cách React khuyên cho "state phụ thuộc prop": render lại ngay, không qua effect.
+  if (keepWhileUrlUnchanged(openState, requested) !== openState) setOpenState(null);
+  if (keepWhileUrlUnchanged(picked, requested) !== picked) setPicked(null);
   const n = model.candidates.length;
   // Mã đang chọn cho khung hồ sơ: mã vừa bấm, không thì mã trên URL, không thì dòng đầu.
   const selected = resolveSelected({
