@@ -71,6 +71,33 @@ describe("production-bar-import.yml", () => {
     expect(body).not.toMatch(/import-stock-bars|import-bars\.ts/);
   });
 
+  it("a session that lacks only its whole-market bars gets them, and nothing else is run again", () => {
+    const gate = step("Decide whether this run is redundant");
+    // Asked for under the same condition as the step that loads them.
+    expect(gate).toContain(`if [ "\${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-market-bars); fi`);
+    expect(condition("Import whole-market bars (VNDirect finfo)")).toContain("env.SKIP_EQUITY != '1'");
+    expect(gate).toContain('echo "only_market_bars=true" >> "$GITHUB_OUTPUT"');
+    expect(gate).toContain('echo "session=$SESSION" >> "$GITHUB_OUTPUT"');
+
+    const load = step("Load only the whole-market bars");
+    expect(condition("Load only the whole-market bars")).toBe("steps.gate.outputs.only_market_bars == 'true'");
+    expect(load).toContain("continue-on-error: true");
+    expect(load).toContain("timeout-minutes: 6");
+    expect(load).toContain("scripts/import-market-bars.ts");
+    expect(load).toContain('--session-date "${{ steps.gate.outputs.session }}"');
+    expect(load).toContain("--budget-seconds 240");
+
+    // Then the run stops, exactly as a redundant one does: before any import step.
+    expect(condition("Cancel the redundant run")).toBe(
+      "steps.gate.outputs.redundant == 'true' || steps.gate.outputs.only_market_bars == 'true'"
+    );
+    const order = ["Decide whether this run is redundant", "Load only the whole-market bars", "Cancel the redundant run", "Pre-import health snapshot"].map(
+      (n) => yml.indexOf(`      - name: ${n}\n`)
+    );
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
   it("gates every event, and the assertion precedes the scan trigger", () => {
     expect(condition("Decide whether this run is redundant")).toBeNull();
     expect(condition("Assert the settled session was imported")).toBeNull();

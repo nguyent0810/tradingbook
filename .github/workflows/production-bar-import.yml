@@ -65,8 +65,8 @@ jobs:
     # Minute 48, not 41: on 22 December 2026 the steps before it took 39 minutes
     # (the equity fetch alone 30.5), two minutes short of the old limit. A
     # slightly slower source would have left the session's whole-market bars
-    # out, and the later scheduled run does not load them when it finds the
-    # session already imported (its gate cancels the run).
+    # out until the later scheduled run, which loads them and nothing else
+    # (see the gate).
     timeout-minutes: 60
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -155,6 +155,8 @@ jobs:
           if [ "$FORCE" = "1" ]; then ARGS+=(--force); fi
           # Same condition as the "Trigger production daily scan" step.
           if [ "${TRIGGER_SCAN}" = "1" ] && [ "${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-scan); fi
+          # Same condition as the "Import whole-market bars" step.
+          if [ "${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-market-bars); fi
           OUT="$(npx tsx scripts/check-session-import-state.ts "${ARGS[@]}" || true)"
           echo "$OUT"
           if echo "$OUT" | grep -qx 'redundant=true'; then
@@ -162,14 +164,41 @@ jobs:
           else
             echo "redundant=false" >> "$GITHUB_OUTPUT"
           fi
+          # Imported and scanned, but the session's whole-market bars are missing
+          # (the earlier run reached its last step too late, or that step failed).
+          SESSION="$(echo "$OUT" | sed -n 's/^session=//p' | head -n 1)"
+          if echo "$OUT" | grep -qx 'only_market_bars=true' && [ -n "$SESSION" ]; then
+            echo "only_market_bars=true" >> "$GITHUB_OUTPUT"
+            echo "session=$SESSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "only_market_bars=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The one thing left to do for a session that is otherwise done. The run
+      # is then cancelled like a redundant one: nothing is imported or scanned
+      # again, and the Prospective recorder is not triggered a second time.
+      # Best effort: if it fails, the next day's run loads the session.
+      - name: Load only the whole-market bars
+        if: steps.gate.outputs.only_market_bars == 'true'
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          npx tsx scripts/import-market-bars.ts \
+            --session-date "${{ steps.gate.outputs.session }}" \
+            --budget-seconds 240
 
       - name: Cancel the redundant run
-        if: steps.gate.outputs.redundant == 'true'
+        if: steps.gate.outputs.redundant == 'true' || steps.gate.outputs.only_market_bars == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY_MARKET_BARS: ${{ steps.gate.outputs.only_market_bars }}
         run: |
           set -euo pipefail
-          echo "::notice::Run cancelled: the settled session is already imported. Use the force input to run anyway."
+          if [ "${ONLY_MARKET_BARS}" = "true" ]; then
+            echo "::notice::Run cancelled after loading the whole-market bars: the settled session was already imported and scanned."
+          else
+            echo "::notice::Run cancelled: the settled session is already imported. Use the force input to run anyway."
+          fi
           gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
           # Wait for the cancellation to reach this job; never fall through to the import.
           sleep 120

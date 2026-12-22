@@ -69,6 +69,48 @@ describe("gateDecision", () => {
     expect(gateDecision(evaluateImportState(s, full("2026-12-21")), SCAN).redundant).toBe(false);
   });
 
+  describe("whole-market bars", () => {
+    const BARS = { force: false, requireScan: true, requireMarketBars: true };
+    const withMarket = (rows: number) => ({ ...full("2026-12-22"), marketBarsOnSession: rows });
+
+    it("imported and scanned but without its whole-market bars: not redundant, and only those are loaded", () => {
+      const s = (S = "2026-12-22");
+      const d = gateDecision(evaluateImportState(s, withMarket(0)), BARS);
+      expect(d).toMatchObject({ redundant: false, onlyMarketBars: true });
+      expect(d.reason).toContain("market_daily_bars has no row for it");
+    });
+
+    it("with them stored the run is redundant, as before", () => {
+      const s = (S = "2026-12-22");
+      expect(gateDecision(evaluateImportState(s, withMarket(1540)), BARS)).toMatchObject({ redundant: true, onlyMarketBars: false });
+    });
+
+    it("a run that would not load them (skip_equity) is not kept alive for them", () => {
+      const s = (S = "2026-12-22");
+      expect(gateDecision(evaluateImportState(s, withMarket(0)), SCAN)).toMatchObject({ redundant: true, onlyMarketBars: false });
+    });
+
+    it("when anything else is missing too, it is an ordinary full run", () => {
+      const s = (S = "2026-12-22");
+      // No scan yet.
+      const noScan = evaluateImportState(s, { ...withMarket(0), scanCompletedForSession: false });
+      expect(gateDecision(noScan, BARS)).toMatchObject({ redundant: false, onlyMarketBars: false });
+      // Equity bars missing.
+      const noBars = evaluateImportState(s, { ...full(s, 0), marketBarsOnSession: 0 });
+      expect(gateDecision(noBars, BARS)).toMatchObject({ redundant: false, onlyMarketBars: false });
+      // Forced, or the database could not be read.
+      expect(gateDecision(evaluateImportState(s, withMarket(0)), { ...BARS, force: true }).onlyMarketBars).toBe(false);
+      expect(gateDecision(null, BARS)).toMatchObject({ redundant: false, onlyMarketBars: false });
+    });
+
+    it("a caller that does not ask about the table gets the old decision", () => {
+      const s = (S = "2026-12-22");
+      const state = evaluateImportState(s, full(s));
+      expect(state.marketBarsStored).toBeNull();
+      expect(gateDecision(state, BARS)).toMatchObject({ redundant: true, onlyMarketBars: false });
+    });
+  });
+
   it("tolerates exactly what an accepted import can leave missing", () => {
     const s = (S = "2026-12-22");
     expect(gateDecision(evaluateImportState(s, full(s, U - 17)), SCAN).redundant).toBe(true);
