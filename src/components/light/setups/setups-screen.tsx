@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { resolveSelected, scopedValue, type Scoped } from "./selection";
 import { SortableTh } from "../sortable-th";
 import { ariaSortFor, nextWatchSort, sortWatchRows, type WatchSort } from "@/lib/setups/terminal/sort-watch-rows";
 import { OrderTicketModal } from "@/components/setups/terminal/order-ticket-modal";
@@ -77,21 +78,28 @@ export function SetupsScreen({ model, stale, loadError, equityVnd }: SetupsScree
     () => (requested && model.details[requested] ? { kind: "setup", symbol: requested } : null),
     [requested, model.details]
   );
-  const [open, setOpen] = useState<Open | undefined>(undefined);
-  const current = open === undefined ? initialOpen : open;
+  // Mọi lựa chọn của người dùng gắn với `?symbol=` lúc chọn; URL đổi thì theo URL mới.
+  const [openState, setOpenState] = useState<Scoped<Open> | null>(null);
+  const setOpen = (value: Open) => setOpenState({ value, at: requested });
+  const userOpen = scopedValue(openState, requested);
+  const current = userOpen === undefined ? initialOpen : userOpen;
   const [ticketFor, setTicketFor] = useState<F2Detail | null>(null);
   const close = () => setOpen(null);
 
   const isWide = useIsWide();
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Scoped<string> | null>(null);
   const n = model.candidates.length;
   // Mã đang chọn cho khung hồ sơ: mã vừa bấm, không thì mã trên URL, không thì dòng đầu.
-  const fallback = requested && model.details[requested] ? requested : (model.candidates[0]?.symbol ?? null);
-  const selected = picked && model.details[picked] ? picked : fallback;
+  const selected = resolveSelected({
+    picked,
+    requested,
+    has: (symbol) => Boolean(model.details[symbol]),
+    first: model.candidates[0]?.symbol ?? null,
+  });
   const paneDetail = selected ? (model.details[selected] ?? null) : null;
   const detail = current?.kind === "setup" ? (model.details[current.symbol] ?? null) : null;
   const pick = (symbol: string) => {
-    setPicked(symbol);
+    setPicked({ value: symbol, at: requested });
     setOpen(window.matchMedia(WIDE_QUERY).matches ? null : { kind: "setup", symbol });
   };
 
