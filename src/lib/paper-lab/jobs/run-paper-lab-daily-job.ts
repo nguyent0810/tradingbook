@@ -127,10 +127,17 @@ export type PaperLabSessionSummary = {
    * "<agent slug>: <symbol>" for every decision that was made and could not be
    * stored. Empty on every session that was completed in the ordinary way: a
    * session with such decisions is NOT completed, it is left to be resumed.
-   * Non-empty only when the session was completed anyway after
-   * MAX_ATTEMPTS_WAITING_FOR_DECISIONS attempts.
+   * Non-empty only when the session was completed anyway, on its
+   * MAX_DECISION_WRITE_FAILURES-th run that could not store them. `errors` then
+   * has a line starting "GAVE UP:".
    */
   decisionsNotWritten: string[];
+  /**
+   * Runs of this session that ended on a decision that could not be stored.
+   * 0 on an ordinary session; 1 or 2 when it took a resumed run to store them
+   * all; MAX_DECISION_WRITE_FAILURES when it gave up.
+   */
+  decisionWriteFailures: number;
   /**
    * Stop or target exits that were due and that the session did not allow (it
    * closed at the floor, or the holding was over a tenth of the matched volume).
@@ -168,50 +175,104 @@ export type PaperLabSessionSummary = {
 
 /** The agents, in order and without repeats, that reported at least one error. */
 /**
- * How many times a session is started while some decision cannot be stored
- * before it is completed without it. The session blocks every later one while
- * it waits, so a write that fails every time must not hold the lab for good.
+ * How many runs of a session may end on "a decision could not be stored"
+ * before the session is completed without it. The session blocks every later
+ * one while it waits, so a write that fails every time must not hold the lab
+ * for good. Counted on its own (`decisionWriteFailures`), not with the ledger's
+ * `attempts`, which also counts runs that died for any other reason.
  */
-export const MAX_ATTEMPTS_WAITING_FOR_DECISIONS = 3;
+export const MAX_DECISION_WRITE_FAILURES = 3;
 
-export function unwrittenDecisionsVerdict(attempts: number, notWritten: number): "none" | "resume" | "give_up" {
+/** `failures` includes the run that is asking. */
+export function unwrittenDecisionsVerdict(failures: number, notWritten: number): "none" | "resume" | "give_up" {
   if (notWritten === 0) return "none";
-  return attempts < MAX_ATTEMPTS_WAITING_FOR_DECISIONS ? "resume" : "give_up";
+  return failures < MAX_DECISION_WRITE_FAILURES ? "resume" : "give_up";
 }
 
 /**
- * Called after every agent has decided and executed what it could, and BEFORE
- * the session is closed out. A decision that could not be stored was never
- * executed; completing the session would drop it for good, because a completed
- * session is not run again. So the session is failed here: its ledger row stays
- * STARTED, the job answers ok: false, later sessions wait, and the next run
- * (15 minutes or more later) resumes it. The resumed run decides on exactly the
- * symbols with no stored decision, executes what has no order yet, and closes
- * the session out, once.
+ * An agent's decisions are executed only when ALL of them are stored.
  *
- * After MAX_ATTEMPTS_WAITING_FOR_DECISIONS attempts the session is completed
- * without those decisions and names them in its summary.
+ * Executing the ones that were stored and failing the session afterwards loses
+ * the others without a trace: the run that resumes the session builds the
+ * agent's view from a portfolio the fills have already changed, the symbol
+ * whose decision was not stored may no longer be in that view, nothing decides
+ * on it, and the session completes. So an agent with a decision missing
+ * executes nothing; the resumed run sees the portfolio the first run saw,
+ * stores what is missing, and executes then.
+ *
+ * The exception is the run that gives up (`lastTry`): it completes the session,
+ * so it executes what there is.
+ */
+export function mayExecute(run: { decisionsNotWritten: readonly unknown[] }, gate: { lastTry: boolean }): boolean {
+  return run.decisionsNotWritten.length === 0 || gate.lastTry;
+}
+
+export type DecisionWriteGate = {
+  /** Runs of this session that already ended on a decision that could not be stored. */
+  failuresBefore: number;
+  /** One more such failure and the session is completed without the decision. */
+  lastTry: boolean;
+};
+
+/** Kept on the session's ledger row while it is STARTED (its summary column is not used until it completes). */
+type WaitingForDecisions = { decisionWriteFailures?: number };
+
+export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: Date): Promise<DecisionWriteGate> {
+  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { status: true, summaryJson: true } });
+  const kept = row?.status === "STARTED" ? ((row.summaryJson ?? {}) as WaitingForDecisions).decisionWriteFailures : undefined;
+  const failuresBefore = typeof kept === "number" && kept > 0 ? kept : 0;
+  return { failuresBefore, lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES };
+}
+
+/**
+ * A new run of the session decides nothing more for an agent that has begun to
+ * execute: its decisions were complete when execution began (mayExecute), and
+ * its portfolio is no longer the one they were made on.
+ */
+export async function hasBegunExecuting(prisma: PrismaClient, portfolioId: string, sessionDate: Date): Promise<boolean> {
+  return (await prisma.paperOrder.count({ where: { portfolioId, sessionDate, decisionId: { not: null } } })) > 0;
+}
+
+const NOTHING_DECIDED = { decisionsCreated: 0, errors: [] as string[], decisionsNotWritten: [] as UnwrittenDecision[] };
+
+/**
+ * Called after every agent has decided, and BEFORE the session is closed out.
+ * A decision that could not be stored fails the session here: its ledger row
+ * stays STARTED (with the count of such failures on it), the job answers
+ * ok: false, later sessions wait, and the next run (15 minutes or more later)
+ * resumes it. The agents concerned have executed nothing (mayExecute); the
+ * resumed run stores what is missing, executes, and closes the session out,
+ * once.
+ *
+ * On the MAX_DECISION_WRITE_FAILURES-th such failure the session is completed
+ * without those decisions; its summary says so (`decisionsNotWritten`,
+ * `decisionWriteFailures`, and a line in `errors`).
  */
 async function stopForUnwrittenDecisions(
   prisma: PrismaClient,
   sessionDate: Date,
   notWritten: UnwrittenDecision[],
+  gate: DecisionWriteGate,
   errors: string[]
-): Promise<string[]> {
-  if (notWritten.length === 0) return [];
+): Promise<{ decisionsNotWritten: string[]; decisionWriteFailures: number }> {
+  if (notWritten.length === 0) return { decisionsNotWritten: [], decisionWriteFailures: gate.failuresBefore };
   const names = notWritten.map((n) => `${n.agentSlug}: ${n.symbol}`);
-  const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { attempts: true } });
-  const attempts = row?.attempts ?? 1;
-  if (unwrittenDecisionsVerdict(attempts, notWritten.length) === "resume") {
+  const failures = gate.failuresBefore + 1;
+  if (unwrittenDecisionsVerdict(failures, notWritten.length) === "resume") {
+    await prisma.paperLabSessionRun.updateMany({
+      where: { sessionDate, status: "STARTED" },
+      data: { summaryJson: { decisionWriteFailures: failures, decisionsNotWritten: names } },
+    });
     throw new Error(
       `${names.length} decision(s) could not be stored (${names.join(", ")}; first error: ${notWritten[0]!.message}). ` +
-        `The session is not closed out and stays STARTED (attempt ${attempts} of ${MAX_ATTEMPTS_WAITING_FOR_DECISIONS}); the next run resumes it`
+        `Nothing of those agents was executed; the session is not closed out and stays STARTED ` +
+        `(failure ${failures} of ${MAX_DECISION_WRITE_FAILURES}); the next run resumes it`
     );
   }
   errors.push(
-    `${names.length} decision(s) still could not be stored after ${attempts} attempts (${names.join(", ")}): the session was completed without them`
+    `GAVE UP: ${names.length} decision(s) could not be stored in ${failures} runs of the session (${names.join(", ")}); the session was completed WITHOUT them`
   );
-  return names;
+  return { decisionsNotWritten: names, decisionWriteFailures: failures };
 }
 
 export function agentsLeftUnfinished(
@@ -431,6 +492,7 @@ export async function processPaperLabSession(
   const errors: string[] = [];
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const notWritten: UnwrittenDecision[] = [];
+  const writeGate = await readDecisionWriteGate(prisma, sessionDate);
 
   const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
 
@@ -443,11 +505,15 @@ export async function processPaperLabSession(
       universe.bundleSymbols
     );
     bundlesBuilt = Math.max(bundlesBuilt, bundles.length);
-    const run = await runMockAgentsForSession(prisma, sessionDate, bundles, [agent.slug]);
+    const run = (await hasBegunExecuting(prisma, agent.portfolio.id, sessionDate))
+      ? NOTHING_DECIDED
+      : await runMockAgentsForSession(prisma, sessionDate, bundles, [agent.slug]);
     decisionsCreated += run.decisionsCreated;
     errors.push(...run.errors);
     agentRuns.push({ slug: agent.slug, errors: run.errors });
     notWritten.push(...run.decisionsNotWritten);
+    // All of the agent's decisions, or none of them (see mayExecute).
+    if (!mayExecute(run, writeGate)) continue;
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
@@ -458,7 +524,7 @@ export async function processPaperLabSession(
     });
   }
 
-  const decisionsNotWritten = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, errors);
+  const { decisionsNotWritten, decisionWriteFailures } = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, writeGate, errors);
 
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
@@ -497,6 +563,7 @@ export async function processPaperLabSession(
     errorCount: errors.length,
     agentsWithErrors: agentsLeftUnfinished(agentRuns),
     decisionsNotWritten,
+    decisionWriteFailures,
     blockedExits,
   };
 
@@ -578,6 +645,7 @@ async function processFreeUniverseSession(
 
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const notWritten: UnwrittenDecision[] = [];
+  const writeGate = await readDecisionWriteGate(prisma, sessionDate);
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
   const shown = new Set<string>();
   const candidates = new Set<string>();
@@ -602,11 +670,15 @@ async function processFreeUniverseSession(
     }
     bundlesBuilt = Math.max(bundlesBuilt, view.bundles.length);
 
-    const run = await runMockAgentsForSession(prisma, sessionDate, view.bundles, [agent.slug]);
+    const run = (await hasBegunExecuting(prisma, agent.portfolio.id, sessionDate))
+      ? NOTHING_DECIDED
+      : await runMockAgentsForSession(prisma, sessionDate, view.bundles, [agent.slug]);
     decisionsCreated += run.decisionsCreated;
     errors.push(...run.errors);
     agentRuns.push({ slug: agent.slug, errors: run.errors });
     notWritten.push(...run.decisionsNotWritten);
+    // All of the agent's decisions, or none of them (see mayExecute).
+    if (!mayExecute(run, writeGate)) continue;
 
     await executeAgentDecisions(prisma, {
       agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
@@ -619,7 +691,7 @@ async function processFreeUniverseSession(
     });
   }
 
-  const decisionsNotWritten = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, errors);
+  const { decisionsNotWritten, decisionWriteFailures } = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, writeGate, errors);
 
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
@@ -656,6 +728,7 @@ async function processFreeUniverseSession(
     errorCount: errors.length,
     agentsWithErrors: agentsLeftUnfinished(agentRuns),
     decisionsNotWritten,
+    decisionWriteFailures,
     blockedExits,
     freeUniverse: {
       screenedSymbols: session.screens.size,

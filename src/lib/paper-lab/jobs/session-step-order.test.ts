@@ -44,6 +44,10 @@ describe("the steps of a Paper Lab session", () => {
       expect(at).toEqual([...at].sort((a, b) => a - b));
       // Each exactly once.
       for (const step of STEPS) expect(text.split(step)).toHaveLength(2);
+      // Between deciding and executing: all of the agent's decisions, or none.
+      const gate = text.indexOf("if (!mayExecute(run, writeGate)) continue;");
+      expect(gate).toBeGreaterThan(at[1]!);
+      expect(gate).toBeLessThan(at[2]!);
     });
   }
 

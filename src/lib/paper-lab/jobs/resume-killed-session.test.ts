@@ -32,7 +32,10 @@ vi.mock("@/lib/paper-lab/portfolio/portfolio-service", () => ({
 import { runMockAgentsForSession } from "@/lib/paper-lab/agents/agent-runner";
 import {
   executeAgentDecisions,
-  MAX_ATTEMPTS_WAITING_FOR_DECISIONS,
+  hasBegunExecuting,
+  MAX_DECISION_WRITE_FAILURES,
+  mayExecute,
+  readDecisionWriteGate,
   unwrittenDecisionsVerdict,
 } from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
 
@@ -281,9 +284,10 @@ describe("a session killed part-way and run again", () => {
     expect(new Set(db.state.orders.map((o) => o.decisionId)).size).toBe(3);
   });
 
-  it("one decision that cannot be stored does not cost the symbols after it, and is decided again by the next run", async () => {
+  it("one decision cannot be stored: the symbols after it are stored, NOTHING of the agent is executed, and the next run stores the rest and executes all of it once", async () => {
     vi.stubEnv("PAPER_LAB_DNA_ENGINE", "true");
     const db = fakeDb();
+    const gate = { failuresBefore: 0, lastTry: false };
 
     // AAA is three writes. BBB's first write fails; nothing is wrong after that.
     db.failOnce(3);
@@ -295,25 +299,53 @@ describe("a session killed part-way and run again", () => {
     expect([...db.state.decisions.values()].map((d) => d.symbol)).toEqual(["AAA", "CCC"]);
     expect(db.outputs.size).toBe(2);
 
-    // What was stored is executed; BBB has nothing to execute yet.
-    await execute(db.prisma);
-    expect(db.state.orders.map((o) => o.symbol)).toEqual(["AAA", "CCC"]);
+    // The job's rule: with a decision missing, the agent executes nothing. Had AAA
+    // and CCC been filled here, the next run would build the agent's view from a
+    // portfolio that holds them, and BBB might not be in that view at all.
+    expect(mayExecute(first, gate)).toBe(false);
+    expect(db.state.orders).toHaveLength(0);
+    expect(db.state.positions).toHaveLength(0);
+    expect(db.state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(await hasBegunExecuting(db.prisma, "pf-1", SESSION)).toBe(false);
 
-    // The session was not completed (see unwrittenDecisionsVerdict), so it is run again.
+    // The resumed run: same portfolio, so the same view; BBB is decided now.
     const second = await decide(db.prisma);
     expect(second).toEqual({ decisionsCreated: 1, errors: [], decisionsNotWritten: [] });
+    expect(mayExecute(second, gate)).toBe(true);
     await execute(db.prisma);
     expect(db.state.orders.map((o) => [o.symbol, o.status]).sort()).toEqual([["AAA", "FILLED"], ["BBB", "FILLED"], ["CCC", "FILLED"]]);
     expect(new Set(db.state.orders.map((o) => o.decisionId)).size).toBe(3);
     expect(db.state.positions).toHaveLength(3);
+
+    // From here on the agent decides nothing more for the session.
+    expect(await hasBegunExecuting(db.prisma, "pf-1", SESSION)).toBe(true);
   });
 
-  it("a session with a decision that was not stored is resumed, not completed; after three attempts it is completed and says so", () => {
+  it("the run that gives up executes what there is, because it completes the session", () => {
+    const run = { decisionsNotWritten: [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }] };
+    expect(mayExecute(run, { lastTry: false })).toBe(false);
+    expect(mayExecute(run, { lastTry: true })).toBe(true);
+    expect(mayExecute({ decisionsNotWritten: [] }, { lastTry: false })).toBe(true);
+  });
+
+  it("failures to store a decision are counted on their own, on the session's ledger row", async () => {
+    const row: { status: string; summaryJson: unknown } = { status: "STARTED", summaryJson: null };
+    const prisma = { paperLabSessionRun: { findUnique: async () => row } } as unknown as PrismaClient;
+
+    // A session started five times for other reasons has had no such failure.
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false });
+    row.summaryJson = { decisionWriteFailures: 1, decisionsNotWritten: ["x: BBB"] };
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 1, lastTry: false });
+    row.summaryJson = { decisionWriteFailures: 2 };
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 2, lastTry: true });
+    // A completed session's summary is not that counter.
+    row.status = "COMPLETED";
+    expect(await readDecisionWriteGate(prisma, SESSION)).toEqual({ failuresBefore: 0, lastTry: false });
+
     expect(unwrittenDecisionsVerdict(1, 0)).toBe("none");
     expect(unwrittenDecisionsVerdict(1, 1)).toBe("resume");
     expect(unwrittenDecisionsVerdict(2, 4)).toBe("resume");
-    expect(unwrittenDecisionsVerdict(MAX_ATTEMPTS_WAITING_FOR_DECISIONS, 1)).toBe("give_up");
-    expect(unwrittenDecisionsVerdict(7, 1)).toBe("give_up");
+    expect(unwrittenDecisionsVerdict(MAX_DECISION_WRITE_FAILURES, 1)).toBe("give_up");
   });
 
   it("a decision an older run left without its output is decided again, not kept as 'decided'", async () => {
