@@ -11,6 +11,7 @@ import { loadEffectiveScanUniverse } from "@/lib/tactical-universe";
 import {
   PAPER_BAR_WINDOW_FIXED_VERSION,
   PAPER_CONTEXT_SCHEMA_VERSION,
+  PAPER_FREE_UNIVERSE_VERSION,
   contextVersionAtLeast,
 } from "@/lib/paper-lab/constants";
 import {
@@ -212,15 +213,28 @@ function bundlesBuiltIn(summaryJson: unknown): number {
 }
 
 export async function resolveBarWindowFixedFromSession(prisma: PrismaClient): Promise<string | null> {
+  return firstSessionOnVersion(prisma, PAPER_BAR_WINDOW_FIXED_VERSION);
+}
+
+/**
+ * The first session processed in the free universe (context version 2.2.0 or
+ * later) that built a bundle, or null. From it on the agents chose from the
+ * whole market under other rules; results on either side of it are not
+ * comparable. The switch can be turned off again, so a LATER session is not
+ * necessarily a free-universe one: each ledger row's own version says.
+ */
+export async function resolveFreeUniverseFromSession(prisma: PrismaClient): Promise<string | null> {
+  return firstSessionOnVersion(prisma, PAPER_FREE_UNIVERSE_VERSION);
+}
+
+async function firstSessionOnVersion(prisma: PrismaClient, minimum: string): Promise<string | null> {
   const rows = await prisma.paperLabSessionRun.findMany({
     where: { status: "COMPLETED", contextSchemaVersion: { not: null } },
     orderBy: { sessionDate: "asc" },
     select: { sessionDate: true, contextSchemaVersion: true, summaryJson: true },
   });
   const first = rows.find(
-    (r) =>
-      contextVersionAtLeast(r.contextSchemaVersion, PAPER_BAR_WINDOW_FIXED_VERSION) &&
-      bundlesBuiltIn(r.summaryJson) > 0
+    (r) => contextVersionAtLeast(r.contextSchemaVersion, minimum) && bundlesBuiltIn(r.summaryJson) > 0
   );
   return first ? isoDayUtc(first.sessionDate) : null;
 }

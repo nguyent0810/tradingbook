@@ -59,3 +59,15 @@ export function describeFillBlock(block: FillBlock, bar: SessionBar, quantity: n
       return `exceeds_volume_cap: ${quantity} shares is more than ${PAPER_MAX_SHARE_OF_SESSION_VOLUME * 100}% of the session's matched volume ${bar.matchedVolume}`;
   }
 }
+
+/**
+ * Whether the session could have filled a buy of `notionalVnd`: it did not
+ * close at the ceiling, and a tenth of its matched value covers the order.
+ * Used to choose what an agent is shown; the order itself is still checked by
+ * {@link buyFillBlock} with its real quantity.
+ */
+export function sessionCouldFillBuy(bar: SessionBar, notionalVnd: number): boolean {
+  if (bar.ceilingKvnd != null && bar.close >= bar.ceilingKvnd - PRICE_EPSILON) return false;
+  if (bar.matchedVolume == null) return true;
+  return bar.matchedVolume * bar.close * 1000 * PAPER_MAX_SHARE_OF_SESSION_VOLUME >= notionalVnd;
+}

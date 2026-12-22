@@ -4,10 +4,10 @@ import type { EarlyEntryEvaluationResult } from "@/lib/scanner/early-entry/types
 import type { TradabilityResult } from "@/lib/scanner/tradability-types";
 import type { DailyTradingDecision } from "@/lib/scanner/trading-decision";
 import type { AgentMemoryRecall, RegimeDimensions } from "@/lib/lab/types/regime";
-import { PAPER_CONTEXT_SCHEMA_VERSION } from "@/lib/paper-lab/constants";
+import { PAPER_CONTEXT_SCHEMA_VERSION, PAPER_FREE_UNIVERSE_VERSION } from "@/lib/paper-lab/constants";
 
 export type MarketContextBundle = {
-  schemaVersion: typeof PAPER_CONTEXT_SCHEMA_VERSION;
+  schemaVersion: typeof PAPER_CONTEXT_SCHEMA_VERSION | typeof PAPER_FREE_UNIVERSE_VERSION;
   generatedAt: string;
   sessionDate: string;
   symbol: string;

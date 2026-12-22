@@ -142,6 +142,27 @@ describe("the screen of one symbol", () => {
     expect(screen.adjustmentStep).toBeNull();
   });
 
+  it("leaves the early-entry signal out until it is asked for, and then computes it once", () => {
+    const { rows, index } = history(30);
+    const make = (earlyEntryEnabled: boolean) =>
+      screenSymbol({
+        history: rows.slice(0, -1),
+        session: { ...rows.at(-1)!, symbol: "AAA", floor: "HOSE", type: "STOCK", ceilingPrice: 32.1, floorPrice: 27.9 },
+        indexBars: index, sessionDate, earlyEntryEnabled,
+      });
+    const on = make(true);
+    expect(on.view.earlyEntry).toBeNull();
+    on.resolveEarlyEntry();
+    const first = on.view.earlyEntry;
+    expect(first).not.toBeNull();
+    on.resolveEarlyEntry();
+    expect(on.view.earlyEntry).toBe(first);
+
+    const off = make(false);
+    off.resolveEarlyEntry();
+    expect(off.view.earlyEntry).toBeNull();
+  });
+
   it("gives the same indicators whether or not the feed re-adjusted the history afterwards", () => {
     const plain = history(30);
     // Same stock, read after a later 20% adjustment of EVERY row including the session's.
@@ -175,6 +196,7 @@ describe("the order an agent is shown its candidates in", () => {
       tradability: { passed: true, reasons: [] },
       avgValueVnd20: v.value ?? 5e9,
       adjustmentStep: null,
+      resolveEarlyEntry: () => {},
       view: {
         price: { closeKVnd: close, openKVnd: close, highKVnd: close, lowKVnd: close, prevCloseKVnd: close, changePct: 0, barsAvailable: 200 },
         volume: { volume: 1, volMa20: 1, volRatioMa20: v.vol ?? 2, avgValueVnd20: v.value ?? 5e9 },
@@ -224,7 +246,7 @@ describe("the order an agent is shown its candidates in", () => {
     ];
     const ranked = rankCandidatesForAgent("aggressive_investor", dna("aggressive_investor"), screens);
     expect(ranked.map((c) => c.symbol)).toEqual(["CCC", "AAA", "BBB", "DDD"]);
-    expect(ranked[0]).toMatchObject({ rank: 1, qualifying: 4, keys: [{ name: "gate2.rankScore", value: 80 }, { name: "volRatioMa20", value: 3 }] });
+    expect(ranked[0]).toMatchObject({ rank: 1, qualifying: 4, fillable: 4, keys: [{ name: "gate2.rankScore", value: 80 }, { name: "volRatioMa20", value: 3 }] });
   });
 
   it("orders the RS Rotator by RS50 and Mean-Reversion Dip by how far below MA20", () => {
@@ -242,9 +264,38 @@ describe("the order an agent is shown its candidates in", () => {
   it("cuts to the limit after ordering, and tells how many qualified", () => {
     const screens = Array.from({ length: 40 }, (_, i) => screen(`S${String(i).padStart(2, "0")}`, { rank: i }));
     const ranked = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens);
+    expect(rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, { limit: 3 })).toHaveLength(3);
     expect(ranked).toHaveLength(15);
     expect(ranked[0]!.symbol).toBe("S39");
     expect(ranked.every((c) => c.qualifying === 40)).toBe(true);
+  });
+
+  it("leaves out what the session could not have filled, and counts both", () => {
+    const screens = [screen("AAA", { rank: 90 }), screen("BBB", { rank: 80 }), screen("CCC", { rank: 70 })];
+    const ranked = rankCandidatesForAgent("safe_investor", dna("safe_investor"), screens, {
+      canFill: (s) => s.symbol !== "AAA",
+    });
+    // AAA ranks first by the rule and is not shown: it could not have been bought.
+    expect(ranked.map((c) => c.symbol)).toEqual(["BBB", "CCC"]);
+    expect(ranked[0]).toMatchObject({ rank: 1, qualifying: 3, fillable: 2 });
+  });
+
+  it("computes the early-entry signal only for symbols that pass the rest of the rule", () => {
+    // Early Bird: early-entry signal acceptable AND RS20 >= 0.
+    const resolved: string[] = [];
+    const withSpy = (symbol: string, rs20: number) => {
+      const s = screen(symbol, { rs20 });
+      s.resolveEarlyEntry = () => void resolved.push(symbol);
+      return s;
+    };
+    const ranked = rankCandidatesForAgent("devils_advocate", dna("devils_advocate"), [withSpy("AAA", 4), withSpy("BBB", -3), withSpy("CCC", 1)]);
+    expect(resolved).toEqual(["AAA", "CCC"]);
+    // No signal on these screens, so nothing qualifies.
+    expect(ranked).toEqual([]);
+    // An agent that does not trade on the signal never asks for it.
+    resolved.length = 0;
+    rankCandidatesForAgent("safe_investor", dna("safe_investor"), [withSpy("AAA", 4)]);
+    expect(resolved).toEqual([]);
   });
 
   it("gives an unknown agent nothing rather than an order nobody chose", () => {

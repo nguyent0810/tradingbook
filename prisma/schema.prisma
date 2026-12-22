@@ -1212,6 +1212,12 @@ model AgentDecision {
   battleId         String?                       @map("battle_id") @db.Uuid
   promptVersionId  String?                       @map("prompt_version_id") @db.Uuid
   memorySnapshotJson Json?                       @map("memory_snapshot_json")
+  /// Free universe only, BUY and ADD only: what the scanner knew or would have
+  /// said about the symbol when the agent bought it (in its universe or not,
+  /// tradability, gate2 tier, Gate 1 level, trend regime) and where the symbol
+  /// stood in the agent's own order. Recorded, never applied. Shape: ScannerView
+  /// in free-universe-session.ts. Null on every other decision.
+  scannerView      Json?                         @map("scanner_view")
   createdAt        DateTime                      @default(now()) @map("created_at")
 
   regimeSnapshot MarketRegimeSnapshot? @relation(fields: [regimeSnapshotSessionDate], references: [sessionDate], onDelete: SetNull)

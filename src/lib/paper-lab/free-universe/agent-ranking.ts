@@ -1,11 +1,18 @@
 /**
  * Which symbols of the whole market an agent is shown on a session.
  *
- * Two steps, both the agent's own:
- * 1. keep the symbols that pass its stock-picking rule (`setupPasses`, the same
- *    function the evaluator uses, so this never disagrees with it);
- * 2. order them by a quantity that rule already reads, and take the first few.
+ * Three steps:
+ * 1. keep the symbols that pass the agent's stock-picking rule (`setupPasses`,
+ *    the same function the evaluator uses, so this never disagrees with it);
+ * 2. drop those the session could not have filled the agent's largest order in
+ *    (`canFill`). Measured on 20 real sessions without this step: the RS
+ *    Rotator had about 430 qualifying stocks a session, its first 15 were
+ *    almost all illiquid, and 176 of its 195 buys were refused for volume. An
+ *    agent shown only what cannot be bought learns nothing;
+ * 3. order the rest by a quantity the rule already reads, and take the first few.
  *
+ * Step 2 is not the scanner's tradability: its threshold is the agent's own
+ * order against the session's own trading, not a fixed liquidity floor.
  * Step 2 is an addition. The DNA says which symbols qualify, not which of two
  * qualifying symbols comes first, and an agent cannot be handed a thousand
  * bundles. The order of each agent is written out below so that it can be read
@@ -77,6 +84,8 @@ export type RankedCandidate = {
   rank: number;
   /** How many symbols passed the agent's rule on the session. */
   qualifying: number;
+  /** How many of those the session could have filled the agent's largest order in. */
+  fillable: number;
   keys: { name: string; value: number | null }[];
 };
 
@@ -100,16 +109,39 @@ export function rankCandidatesForAgent(
   slug: string,
   dna: FundManagerDna,
   screens: readonly SymbolScreen[],
-  limit: number = FREE_UNIVERSE_CANDIDATES_PER_AGENT
+  options: {
+    limit?: number;
+    /** Whether the session could have filled the agent's largest order in the symbol. */
+    canFill?: (screen: SymbolScreen) => boolean;
+  } = {}
 ): RankedCandidate[] {
   const order = AGENT_CANDIDATE_ORDER[slug];
   if (!order) return [];
-  const qualifying = screens.filter((s) => setupPasses(s.view, dna));
-  qualifying.sort((a, b) => compare(a, b, order.keys));
-  return qualifying.slice(0, limit).map((s, i) => ({
+  const qualifying = screens.filter((s) => passesRule(s, dna));
+  const fillable = options.canFill ? qualifying.filter(options.canFill) : qualifying;
+  fillable.sort((a, b) => compare(a, b, order.keys));
+  return fillable.slice(0, options.limit ?? FREE_UNIVERSE_CANDIDATES_PER_AGENT).map((s, i) => ({
     symbol: s.symbol,
     rank: i + 1,
     qualifying: qualifying.length,
+    fillable: fillable.length,
     keys: order.keys.map((k) => ({ name: k.name, value: k.value(s) })),
   }));
+}
+
+/**
+ * The agent's rule. For an agent that trades on the early-entry signal the
+ * rest of its rule is checked first: the signal is the costly part and is then
+ * computed only for the symbols that could still qualify.
+ */
+function passesRule(screen: SymbolScreen, dna: FundManagerDna): boolean {
+  const entry = dna.strategy.entry;
+  if (entry.customTrigger !== "early_entry_ready") return setupPasses(screen.view, dna);
+  const rest: FundManagerDna = {
+    ...dna,
+    strategy: { ...dna.strategy, entry: { ...entry, customTrigger: null } },
+  };
+  if (!setupPasses(screen.view, rest)) return false;
+  screen.resolveEarlyEntry();
+  return setupPasses(screen.view, dna);
 }

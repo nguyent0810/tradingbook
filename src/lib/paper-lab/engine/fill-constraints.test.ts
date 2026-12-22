@@ -7,6 +7,7 @@ import {
 import {
   buyFillBlock,
   sellFillBlock,
+  sessionCouldFillBuy,
   type SessionBar,
 } from "@/lib/paper-lab/engine/fill-constraints";
 import { validateAgentDecisionForExecution } from "@/lib/paper-lab/engine/order-validator";
@@ -103,6 +104,25 @@ describe("what a session allows to be filled", () => {
     const bar = { low: 19, high: 20, close: 20 };
     expect(buyFillBlock(bar, 1_000_000)).toBeNull();
     expect(sellFillBlock(bar, 1_000_000)).toBeNull();
+  });
+});
+
+describe("whether a session could have filled an order of a given size", () => {
+  // 50,000 shares at 20 = 1 bn matched; a tenth is 100 m.
+  const bar = { low: 19.5, high: 20.2, close: 20, ceilingKvnd: 21.4, floorKvnd: 18.6, matchedVolume: 50_000 };
+
+  it("needs a tenth of the session's matched value to cover the order", () => {
+    expect(sessionCouldFillBuy(bar, 100_000_000)).toBe(true);
+    expect(sessionCouldFillBuy(bar, 100_000_001)).toBe(false);
+    expect(sessionCouldFillBuy({ ...bar, matchedVolume: 0 }, 1)).toBe(false);
+  });
+
+  it("is false for a session that closed at the ceiling, however much traded", () => {
+    expect(sessionCouldFillBuy({ ...bar, close: 21.4, matchedVolume: 9_000_000 }, 100_000_000)).toBe(false);
+  });
+
+  it("does not judge a bar that carries no volume", () => {
+    expect(sessionCouldFillBuy({ low: 19.5, high: 20.2, close: 20 }, 1e12)).toBe(true);
   });
 });
 

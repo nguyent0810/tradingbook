@@ -1,5 +1,23 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { executeValidatedDecision, markPositionsAndDetectExits } from "@/lib/paper-lab/engine/paper-trading-engine";
+import {
+  executeValidatedDecision,
+  markPositionsAndDetectExits,
+  type BlockedExit,
+} from "@/lib/paper-lab/engine/paper-trading-engine";
+import type { SessionBar } from "@/lib/paper-lab/engine/fill-constraints";
+import type { MarketContextBundle } from "@/lib/paper-lab/types/market-context-bundle";
+import { isDnaEngineEnabled, DNA_ENGINE_ENV } from "@/lib/paper-lab/dna/dna-engine-flag";
+import { paperLabMarketGates } from "@/lib/paper-lab/dna/market-gates";
+import {
+  FREE_UNIVERSE_ENV,
+  agentsWithoutCandidateOrder,
+  buildAgentSessionView,
+  isFreeUniverseEnabled,
+  loadFreeUniverseSession,
+  marketBarCoverage,
+  scannerViewFor,
+  type ScannerView,
+} from "@/lib/paper-lab/free-universe/free-universe-session";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
 import {
@@ -15,7 +33,7 @@ import {
 import { classifyRegimeForSession, persistRegimeSnapshot } from "@/lib/lab/regime/classify-regime";
 import { assertSessionReady } from "@/lib/paper-lab/job-guards";
 import { getPaperLabExecutionMode } from "@/lib/paper-lab/llm-config";
-import { PAPER_CONTEXT_SCHEMA_VERSION } from "@/lib/paper-lab/constants";
+import { PAPER_CONTEXT_SCHEMA_VERSION, PAPER_FREE_UNIVERSE_VERSION } from "@/lib/paper-lab/constants";
 import { parseSessionDateUtc } from "@/lib/market/session-date";
 import { runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
 import {
@@ -53,12 +71,19 @@ async function loadSessionBars(
 export type EmptySessionReason =
   | "no_scan_run_on_or_before_session"
   | "scan_has_no_candidates_and_no_open_positions"
-  | "no_bundles_built";
+  | "no_bundles_built"
+  /** Free universe: no stock passed any agent's own rule and nothing was held. */
+  | "no_symbol_passed_any_agent_rule";
 
 /** What one processed session did. Stored on its ledger row and in the job log. */
 export type PaperLabSessionSummary = {
   sessionDate: string;
-  /** Symbols looked at: held first, then scan candidates. */
+  /**
+   * "scan": the agents chose from the scanner's candidates. "free": from every
+   * stock with a bar on the session (free-universe-session.ts).
+   */
+  universeMode: "scan" | "free";
+  /** Symbols looked at: held first, then candidates. */
   symbols: number;
   heldSymbols: number;
   candidateSymbols: number;
@@ -91,6 +116,31 @@ export type PaperLabSessionSummary = {
    * COMPLETED and that agent is not run again for it.
    */
   agentsWithErrors: string[];
+  /**
+   * Stop or target exits that were due and that the session did not allow (it
+   * closed at the floor, or the holding was over a tenth of the matched volume).
+   * Each stays on its position and is tried again on the next session.
+   */
+  blockedExits: BlockedExit[];
+  /** Free universe only. */
+  freeUniverse?: {
+    /** Stocks with a bar on the session: what every agent chose from. */
+    screenedSymbols: number;
+    marketGates: { gate1BlocksEntries: boolean; trendRegimeGates: boolean };
+    /**
+     * Per agent: stocks that passed its rule, how many of those the session
+     * could have filled its largest order in, candidates it was shown, symbols it held.
+     */
+    agents: Record<string, { qualifying: number; fillable: number; shown: number; held: number }>;
+    /**
+     * Held symbols whose price was adjusted on the session (ex-rights, split).
+     * Their entry, stop and target are still in the old price: a stop hit on
+     * such a session may be the adjustment and not a fall.
+     */
+    heldWithAdjustment: { symbol: string; factor: number }[];
+    /** Active agents the free universe cannot serve (no DNA or no candidate order). */
+    agentsWithoutOrder: string[];
+  };
 };
 
 /** The agents, in order and without repeats, that reported at least one error. */
@@ -115,6 +165,131 @@ export function emptySessionReason(input: {
   return "no_bundles_built";
 }
 
+type SessionAgent = { id: string; slug: string; portfolio: { id: string } };
+
+/**
+ * Turns one agent's decisions of the session into orders, oldest first.
+ *
+ * @param free free universe only: tradability is recorded, not applied, and
+ *             what the scanner would have said is stored with each buy.
+ */
+async function executeAgentDecisions(
+  prisma: PrismaClient,
+  p: {
+    agent: SessionAgent;
+    sessionDate: Date;
+    bundles: MarketContextBundle[];
+    barMarks: Map<string, SessionBar>;
+    closeMarks: Map<string, number>;
+    free?: { scannerView: (symbol: string) => ScannerView | null };
+  }
+): Promise<void> {
+  const { agent, sessionDate, bundles, barMarks, closeMarks } = p;
+  const decisions = await prisma.agentDecision.findMany({
+    where: { agentId: agent.id, sessionDate },
+    include: { output: true, order: true },
+    // Deterministic insertion order so rotation's laggard REDUCE/EXIT executes
+    // before its funding BUY. Insertion order is what the legacy path already
+    // relied on implicitly, so this does not change legacy behavior.
+    orderBy: { createdAt: "asc" },
+  });
+
+  for (const dec of decisions) {
+    if (dec.order) continue;
+
+    const raw = dec.output?.payload;
+    const parsed = AgentDecisionOutputSchema.safeParse(raw);
+    if (!parsed.success) continue;
+    if (["HOLD"].includes(parsed.data.action)) continue;
+
+    if (p.free && ["BUY", "ADD"].includes(parsed.data.action) && dec.scannerView == null) {
+      const view = p.free.scannerView(dec.symbol);
+      if (view) {
+        await prisma.agentDecision.update({ where: { id: dec.id }, data: { scannerView: view } });
+      }
+    }
+
+    const bar = barMarks.get(dec.symbol);
+    if (!bar) continue;
+
+    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks);
+    const newToday = await prisma.paperOrder.count({
+      where: {
+        portfolioId: agent.portfolio.id,
+        sessionDate,
+        side: "BUY",
+        status: "FILLED",
+      },
+    });
+    const hasOpen = await prisma.paperPosition.findFirst({
+      where: {
+        portfolioId: agent.portfolio.id,
+        symbol: dec.symbol,
+        status: { in: ["OPEN", "PARTIAL"] },
+      },
+    });
+
+    const bundle = bundles.find((b) => b.symbol === dec.symbol);
+
+    await executeValidatedDecision(prisma, {
+      portfolioId: agent.portfolio.id,
+      agentDbId: agent.id,
+      decisionDbId: dec.id,
+      decision: parsed.data,
+      sessionDate,
+      bar,
+      validationCtx: {
+        navVnd: state.navVnd,
+        cashVnd: state.cashVnd,
+        currentExposureVnd: state.investedVnd,
+        openPositionCount: state.openPositionCount,
+        newPositionsToday: newToday,
+        hasOpenPositionOnSymbol: !!hasOpen,
+        tradable: p.free ? true : (bundle?.liquidity.tradable ?? true),
+        prevCloseKVnd: bundle?.price.prevCloseKVnd ?? null,
+        sessionCloseKVnd: bar.close,
+        ceilingKVnd: bar.ceilingKvnd ?? null,
+        floorKVnd: bar.floorKvnd ?? null,
+      },
+    });
+  }
+}
+
+/** Stops and targets, snapshots, metrics and rankings: the same for both universes. */
+async function closeOutSession(
+  prisma: PrismaClient,
+  p: {
+    sessionDate: Date;
+    agents: { id: string; portfolio: { id: string } | null }[];
+    barMarks: Map<string, SessionBar>;
+    closeMarks: Map<string, number>;
+    errors: string[];
+  }
+): Promise<{ exitsClosed: number; blockedExits: BlockedExit[] }> {
+  const blockedExits: BlockedExit[] = [];
+  // An exit that was due and could not be written is an error of the session.
+  const exitsClosed = await markPositionsAndDetectExits(
+    prisma,
+    p.sessionDate,
+    p.barMarks,
+    p.errors,
+    blockedExits
+  );
+  await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks);
+
+  const metricsList = [];
+  for (const agent of p.agents) {
+    if (!agent.portfolio) continue;
+    const state = await computePortfolioState(prisma, agent.portfolio.id, p.closeMarks);
+    const metrics = await computeAgentPerformance(prisma, agent.id, p.sessionDate, state.navVnd);
+    await persistAgentPerformanceDaily(prisma, agent.id, p.sessionDate, metrics);
+    metricsList.push(metrics);
+  }
+
+  await computeAndPersistRankings(prisma, p.sessionDate, metricsList);
+  return { exitsClosed, blockedExits };
+}
+
 /**
  * Processes ONE session, start to finish. Only called by the session runner,
  * which guarantees no later session has been processed: every read of "open
@@ -127,6 +302,10 @@ export async function processPaperLabSession(
 ): Promise<PaperLabSessionSummary> {
   const regimeSnapshot = await classifyRegimeForSession(prisma, sessionDate);
   await persistRegimeSnapshot(prisma, regimeSnapshot);
+
+  if (isFreeUniverseEnabled()) {
+    return processFreeUniverseSession(prisma, sessionDate, ctx, regimeSnapshot.labels);
+  }
 
   const universe = await resolvePaperLabUniverse(prisma, sessionDate);
   const symbols = universe.symbols;
@@ -158,81 +337,22 @@ export async function processPaperLabSession(
     errors.push(...run.errors);
     agentRuns.push({ slug: agent.slug, errors: run.errors });
 
-    const decisions = await prisma.agentDecision.findMany({
-      where: { agentId: agent.id, sessionDate },
-      include: { output: true, order: true },
-      // Deterministic insertion order so rotation's laggard REDUCE/EXIT executes
-      // before its funding BUY. Insertion order is what the legacy path already
-      // relied on implicitly, so this does not change legacy behavior.
-      orderBy: { createdAt: "asc" },
+    await executeAgentDecisions(prisma, {
+      agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
+      sessionDate,
+      bundles,
+      barMarks,
+      closeMarks,
     });
-
-    for (const dec of decisions) {
-      if (dec.order) continue;
-
-      const raw = dec.output?.payload;
-      const parsed = AgentDecisionOutputSchema.safeParse(raw);
-      if (!parsed.success) continue;
-      if (["HOLD"].includes(parsed.data.action)) continue;
-
-      const bar = barMarks.get(dec.symbol);
-      if (!bar) continue;
-
-      const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks);
-      const newToday = await prisma.paperOrder.count({
-        where: {
-          portfolioId: agent.portfolio.id,
-          sessionDate,
-          side: "BUY",
-          status: "FILLED",
-        },
-      });
-      const hasOpen = await prisma.paperPosition.findFirst({
-        where: {
-          portfolioId: agent.portfolio.id,
-          symbol: dec.symbol,
-          status: { in: ["OPEN", "PARTIAL"] },
-        },
-      });
-
-      const bundle = bundles.find((b) => b.symbol === dec.symbol);
-
-      await executeValidatedDecision(prisma, {
-        portfolioId: agent.portfolio.id,
-        agentDbId: agent.id,
-        decisionDbId: dec.id,
-        decision: parsed.data,
-        sessionDate,
-        bar,
-        validationCtx: {
-          navVnd: state.navVnd,
-          cashVnd: state.cashVnd,
-          currentExposureVnd: state.investedVnd,
-          openPositionCount: state.openPositionCount,
-          newPositionsToday: newToday,
-          hasOpenPositionOnSymbol: !!hasOpen,
-          tradable: bundle?.liquidity.tradable ?? true,
-          prevCloseKVnd: bundle?.price.prevCloseKVnd ?? null,
-          sessionCloseKVnd: bar.close,
-        },
-      });
-    }
   }
 
-  // An exit that was due and could not be written is an error of the session.
-  const exitsClosed = await markPositionsAndDetectExits(prisma, sessionDate, barMarks, errors);
-  await snapshotAllPortfolios(prisma, sessionDate, closeMarks);
-
-  const metricsList = [];
-  for (const agent of agents) {
-    if (!agent.portfolio) continue;
-    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks);
-    const metrics = await computeAgentPerformance(prisma, agent.id, sessionDate, state.navVnd);
-    await persistAgentPerformanceDaily(prisma, agent.id, sessionDate, metrics);
-    metricsList.push(metrics);
-  }
-
-  await computeAndPersistRankings(prisma, sessionDate, metricsList);
+  const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
+    sessionDate,
+    agents,
+    barMarks,
+    closeMarks,
+    errors,
+  });
 
   const emptyReason = emptySessionReason({
     hasScan: universe.scan != null,
@@ -242,6 +362,7 @@ export async function processPaperLabSession(
   });
   const summary: PaperLabSessionSummary = {
     sessionDate: sessionDate.toISOString().slice(0, 10),
+    universeMode: "scan",
     symbols: symbols.length,
     heldSymbols: universe.heldSymbols.length,
     candidateSymbols: universe.candidateSymbols.length,
@@ -260,9 +381,129 @@ export async function processPaperLabSession(
     errors,
     errorCount: errors.length,
     agentsWithErrors: agentsLeftUnfinished(agentRuns),
+    blockedExits,
   };
 
   return summary;
+}
+
+/**
+ * One session of the free universe: every agent chooses from all stocks with a
+ * bar on the session, in its own order (free-universe-session.ts). Same ledger,
+ * same engine, same close-out as the scan universe.
+ */
+async function processFreeUniverseSession(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  ctx: { resumed: boolean },
+  regimeLabels: unknown
+): Promise<PaperLabSessionSummary> {
+  const session = await loadFreeUniverseSession(prisma, sessionDate);
+
+  // Read before any agent acts: what was held INTO the session.
+  const heldSymbols = [
+    ...new Set(
+      (
+        await prisma.paperPosition.findMany({
+          where: { status: { in: ["OPEN", "PARTIAL"] }, openedAt: { lt: sessionDate } },
+          select: { symbol: true },
+        })
+      ).map((p) => p.symbol)
+    ),
+  ].sort();
+
+  const agents = await prisma.paperAgent.findMany({
+    where: { active: true, slug: { not: "cio" } },
+    include: { portfolio: true },
+  });
+
+  let decisionsCreated = 0;
+  let bundlesBuilt = 0;
+  const errors: string[] = [];
+  const agentRuns: { slug: string; errors: string[] }[] = [];
+  const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
+  const shown = new Set<string>();
+  const candidates = new Set<string>();
+
+  for (const agent of agents) {
+    if (!agent.portfolio) continue;
+    const view = await buildAgentSessionView(prisma, session, {
+      id: agent.id,
+      slug: agent.slug,
+      portfolioId: agent.portfolio.id,
+    });
+    const held = view.bundles.filter((b) => b.existingPosition != null).length;
+    perAgent[agent.slug] = {
+      qualifying: view.qualifying,
+      fillable: view.fillable,
+      shown: view.bundles.length - held,
+      held,
+    };
+    for (const b of view.bundles) {
+      shown.add(b.symbol);
+      if (b.existingPosition == null) candidates.add(b.symbol);
+    }
+    bundlesBuilt = Math.max(bundlesBuilt, view.bundles.length);
+
+    const run = await runMockAgentsForSession(prisma, sessionDate, view.bundles, [agent.slug]);
+    decisionsCreated += run.decisionsCreated;
+    errors.push(...run.errors);
+    agentRuns.push({ slug: agent.slug, errors: run.errors });
+
+    await executeAgentDecisions(prisma, {
+      agent: { id: agent.id, slug: agent.slug, portfolio: agent.portfolio },
+      sessionDate,
+      bundles: view.bundles,
+      barMarks: session.bars,
+      closeMarks: session.closeMarks,
+      free: { scannerView: (symbol) => scannerViewFor(session, symbol, view.ranked.get(symbol)) },
+    });
+  }
+
+  const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
+    sessionDate,
+    agents,
+    barMarks: session.bars,
+    closeMarks: session.closeMarks,
+    errors,
+  });
+
+  const emptyReason: EmptySessionReason | null =
+    bundlesBuilt > 0 || decisionsCreated > 0 ? null : "no_symbol_passed_any_agent_rule";
+
+  return {
+    sessionDate: sessionDate.toISOString().slice(0, 10),
+    universeMode: "free",
+    symbols: shown.size,
+    heldSymbols: heldSymbols.length,
+    candidateSymbols: candidates.size,
+    universeScanSession: null,
+    universeBorrowed: false,
+    heldWithoutBar: heldSymbols.filter((s) => !session.bars.has(s)),
+    bundlesBuilt,
+    decisionsCreated,
+    exitsClosed,
+    empty: emptyReason != null,
+    emptyReason,
+    resumed: ctx.resumed,
+    contextSchemaVersion: PAPER_FREE_UNIVERSE_VERSION,
+    regime: regimeLabels,
+    executionMode: getPaperLabExecutionMode(),
+    errors,
+    errorCount: errors.length,
+    agentsWithErrors: agentsLeftUnfinished(agentRuns),
+    blockedExits,
+    freeUniverse: {
+      screenedSymbols: session.screens.size,
+      marketGates: paperLabMarketGates(),
+      agents: perAgent,
+      heldWithAdjustment: heldSymbols.flatMap((symbol) => {
+        const factor = session.screens.get(symbol)?.adjustmentStep;
+        return factor != null ? [{ symbol, factor }] : [];
+      }),
+      agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),
+    },
+  };
 }
 
 /**
@@ -316,6 +557,11 @@ export async function runPaperLabDailyJob(
   options?: { now?: () => Date }
 ): Promise<PaperLabDailyJobResult> {
   const now = options?.now ?? (() => new Date());
+  const freeUniverse = isFreeUniverseEnabled();
+  if (freeUniverse && !isDnaEngineEnabled()) {
+    // The order an agent is shown its candidates in exists for the DNA managers only.
+    return { ok: false, error: `${FREE_UNIVERSE_ENV}=true needs ${DNA_ENGINE_ENV}=true` };
+  }
   const readiness = await assertSessionReady(prisma);
   if (!readiness.ok) {
     return { ok: false, error: readiness.error };
@@ -326,7 +572,11 @@ export async function runPaperLabDailyJob(
   const outcomes = await runPendingSessions<PaperLabSessionSummary>({
     clock: () => now().getTime(),
     pendingSessions: () => listPendingSessions(prisma),
-    coverage: (session) => sessionEquityCoverage(prisma, session, now()),
+    // The session's bars must be in, in the table this universe reads.
+    coverage: (session) =>
+      freeUniverse
+        ? marketBarCoverage(prisma, parseSessionDateUtc(session))
+        : sessionEquityCoverage(prisma, session, now()),
     stateAhead: (session) => simulationStateAhead(prisma, session),
     claim: (session) => claimSession(prisma, session, now()),
     process: (session, ctx) => processPaperLabSession(prisma, parseSessionDateUtc(session), ctx),
@@ -392,6 +642,8 @@ export function summarizeRun(
             exitsClosed: o.summary.exitsClosed,
             errorCount: o.summary.errorCount,
             agentsWithErrors: o.summary.agentsWithErrors,
+            universeMode: o.summary.universeMode,
+            blockedExits: o.summary.blockedExits.length,
           }
         : o
     ),

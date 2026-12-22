@@ -6,6 +6,7 @@ import {
   listPendingSessions,
   manualMarkBlocker,
   resolveBarWindowFixedFromSession,
+  resolveFreeUniverseFromSession,
   resolveFrontier,
   simulationStateAhead,
   skipSession,
@@ -313,6 +314,23 @@ describe("resolveBarWindowFixedFromSession", () => {
       await completeSession(db.prisma, session, { bundlesBuilt: 12 }, T0, version);
     }
     expect(await resolveBarWindowFixedFromSession(db.prisma)).toBe("2026-12-22");
+  });
+
+  it("the free universe starts at the first session completed on 2.2.0 that built a bundle", async () => {
+    const db = fakeDb({});
+    expect(await resolveFreeUniverseFromSession(db.prisma)).toBeNull();
+    for (const [session, version, bundlesBuilt] of [
+      ["2026-12-21", "2.1.0", 12],
+      ["2026-12-22", "2.2.0", 0],
+      ["2026-12-23", "2.2.0", 31],
+      ["2026-12-24", "2.1.0", 8],
+    ] as const) {
+      await claimSession(db.prisma, session, T0);
+      await completeSession(db.prisma, session, { bundlesBuilt }, T0, version);
+    }
+    expect(await resolveFreeUniverseFromSession(db.prisma)).toBe("2026-12-23");
+    // The bar-window marker is not moved by it.
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBe("2026-12-21");
   });
 
   it("is not a session that built no bundle", async () => {

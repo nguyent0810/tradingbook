@@ -44,6 +44,13 @@ export type SymbolScreen = {
   avgValueVnd20: number | null;
   /** See adjustmentStepOnSession. */
   adjustmentStep: number | null;
+  /**
+   * Fills in `view.earlyEntry`, once. The signal costs about 10 ms a symbol,
+   * fifteen seconds for the whole market, and is read for few symbols: the
+   * candidates of the agent that trades on it, and the bundles actually built.
+   * Until called, `view.earlyEntry` is null. A no-op when the signal is off.
+   */
+  resolveEarlyEntry: () => void;
 };
 
 /**
@@ -69,37 +76,43 @@ export function screenSymbol(input: {
   const volMa20 = volumeMa20AtIndex(bars, idx);
   const avgValueVnd20 = volMa20 != null ? session.close * 1000 * volMa20 : null;
 
+  let earlyEntryResolved = !input.earlyEntryEnabled;
+  const view: SymbolView = {
+    price: {
+      closeKVnd: session.close,
+      openKVnd: session.open,
+      highKVnd: session.high,
+      lowKVnd: session.low,
+      // The previous close on the session's price basis: equal to the close
+      // that traded unless the stock was adjusted on the session.
+      prevCloseKVnd: previous?.close ?? null,
+      changePct: previous ? (session.close / previous.close - 1) * 100 : null,
+      barsAvailable: bars.length,
+    },
+    volume: {
+      volume: session.nmVolume,
+      volMa20,
+      volRatioMa20: volMa20 != null && volMa20 > 0 ? session.nmVolume / volMa20 : null,
+      avgValueVnd20,
+    },
+    technicals: { ma20, ma50, atr14KVnd: computeAtr14(bars, idx), range20dHigh, range20dLow },
+    relativeStrength: computeRelativeStrengthDiagnostic(bars, indexBars, sessionDate),
+    earlyEntry: null,
+    gate2Setup: evaluateBreakoutPullbackCandidate(bars, sessionDate),
+  };
+
   return {
     symbol: session.symbol,
     floor: session.floor,
     session,
-    view: {
-      price: {
-        closeKVnd: session.close,
-        openKVnd: session.open,
-        highKVnd: session.high,
-        lowKVnd: session.low,
-        // The previous close on the session's price basis: equal to the close
-        // that traded unless the stock was adjusted on the session.
-        prevCloseKVnd: previous?.close ?? null,
-        changePct: previous ? (session.close / previous.close - 1) * 100 : null,
-        barsAvailable: bars.length,
-      },
-      volume: {
-        volume: session.nmVolume,
-        volMa20,
-        volRatioMa20: volMa20 != null && volMa20 > 0 ? session.nmVolume / volMa20 : null,
-        avgValueVnd20,
-      },
-      technicals: { ma20, ma50, atr14KVnd: computeAtr14(bars, idx), range20dHigh, range20dLow },
-      relativeStrength: computeRelativeStrengthDiagnostic(bars, indexBars, sessionDate),
-      earlyEntry: input.earlyEntryEnabled
-        ? evaluateEarlyEntrySession({ stockBars: bars, indexBars: [...indexBars], sessionDate })
-        : null,
-      gate2Setup: evaluateBreakoutPullbackCandidate(bars, sessionDate),
-    },
+    view,
     tradability: evaluateTradability(bars, sessionDate),
     avgValueVnd20,
     adjustmentStep: adjustmentStepOnSession(rows),
+    resolveEarlyEntry: () => {
+      if (earlyEntryResolved) return;
+      earlyEntryResolved = true;
+      view.earlyEntry = evaluateEarlyEntrySession({ stockBars: bars, indexBars: [...indexBars], sessionDate });
+    },
   };
 }
