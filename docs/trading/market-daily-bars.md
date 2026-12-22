@@ -43,7 +43,7 @@ After a history load nearly every symbol's stalest rows share one session, so th
 ```bash
 npx tsx scripts/reconcile-market-bars.ts                 # dry run: what would be reloaded
 npx tsx scripts/reconcile-market-bars.ts --apply
-npx tsx scripts/reconcile-market-bars.ts --exact --apply # one request per stored session, about 3 minutes for 300
+npx tsx scripts/reconcile-market-bars.ts --exact --apply # one request per stored session, about 9 minutes for 300
 ```
 
 Limits:
@@ -95,6 +95,16 @@ npx tsx scripts/backfill-market-bars.ts --sessions 300            # dry run
 npx tsx scripts/backfill-market-bars.ts --sessions 300 --apply
 npx tsx scripts/backfill-market-bars.ts --from 2026-12-01 --to 2026-12-21 --apply
 ```
+
+**Measured on production, 22 December 2026** (300 sessions, 8 October 2025 to 21 December 2026, 469,496 rows, 1,642 symbols):
+
+| Run | Time |
+|---|---|
+| `backfill --sessions 300`, dry run | 4 min 31 s |
+| `backfill --sessions 300 --apply` | 23 min 10 s: writing is about five times the reading |
+| `reconcile --exact`, dry run | 8 min 41 s |
+
+The table then held 121 MB (heap 101, indexes 19), about 258 bytes a row. The Saturday `--exact` job has 30 minutes; at 300 sessions it uses about a third of that, setup included. The stored history grows by about 21 sessions a month and the check reads every one, so the job's limit has to be looked at again before the table holds about 800 sessions.
 
 Dry run by default. Only trading sessions (a VNINDEX bar in the database). A session that already has any row is skipped whole; one transaction per session; 0.4 s between sessions; can be run again. Rows carry `source = "vndirect:finfo:backfill"`. Every call, also one that stores nothing, ends with the full adjustment check; with `--apply` the symbols found are reloaded.
 
