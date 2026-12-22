@@ -1,80 +1,64 @@
 /**
- * Weekdays on which the Vietnamese exchanges do not trade.
+ * Weekdays on which the Vietnamese exchanges do not trade, read from
+ * `data/trading-holidays.json` — a data file the owner maintains, so a newly
+ * announced closure is a data edit, not a code change.
  *
- * Why a static list: the app has no feed for the exchange calendar, and without
- * one a Tết closure (5 sessions) reads as "data stalled".
+ * Only CONFIRMED closures are applied: an official HOSE/HNX notice, or a past
+ * day on which both bar feeds hold no VNINDEX session. Expected-but-unannounced
+ * dates sit under `candidates` in that file and are never read here, because a
+ * wrong entry is not harmless: the import gate would treat a real trading day
+ * as closed and skip its import.
  *
- * Status of each entry:
- *  - "observed": the day has passed and BOTH bar feeds (VNDirect dchart, DNSE
- *    Entrade) hold no VNINDEX session for it — checked 2026-12-22. All fourteen
- *    2026 entries are of this kind; they match HOSE notice 2294/TB-SGDHCM
- *    (09/12/2025) plus the three closures added during the year (02/01, 24/11).
- *  - "expected": NOT announced by HOSE/HNX. Derived from the Labour Code fixed
- *    dates, Government Office letter 10065/VPCP-KGVX (02/10/2026) on the 2027
- *    civil-servant breaks, and Resolution 28/2026/QH16 (24/11). The exchanges
- *    publish their schedule in December and may differ, notably on which days
- *    around Tết and National Day are closed. Re-check when the 2027 notice is out.
- *
- * Outside {@link VN_MARKET_HOLIDAYS_FROM}..{@link VN_MARKET_HOLIDAYS_TO} nothing
- * is known: callers must treat the calendar as "weekdays only" and say so
- * (`SessionLagDto.holidaysKnown === false`).
+ * Outside `from`..`to` nothing is known. Callers then count Monday–Friday only
+ * and must say so (`SessionLagDto.holidaysKnown === false`); the import gate
+ * needs no calendar there, because a closed day ends as "no session at source".
  */
+import raw from "../../../data/trading-holidays.json";
 
-export type VnMarketHoliday = {
-  /** VN calendar day, `YYYY-MM-DD`. Always a weekday. */
-  day: string;
-  name: string;
-  status: "observed" | "expected";
+export type TradingHolidays = {
+  holidays: ReadonlySet<string>;
+  /** First and last day the list is complete for (`YYYY-MM-DD`). */
+  from: string;
+  to: string;
 };
 
-export const VN_MARKET_HOLIDAYS_FROM = "2026-01-01";
-export const VN_MARKET_HOLIDAYS_TO = "2027-12-31";
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-const TET_2026 = "Tết Nguyên đán Bính Ngọ";
-const TET_2027 = "Tết Nguyên đán Đinh Mùi";
-
-export const VN_MARKET_HOLIDAY_LIST: readonly VnMarketHoliday[] = [
-  { day: "2026-01-01", name: "Tết Dương lịch", status: "observed" },
-  { day: "2026-01-02", name: "Tết Dương lịch (hoán đổi)", status: "observed" },
-  { day: "2026-02-16", name: TET_2026, status: "observed" },
-  { day: "2026-02-17", name: TET_2026, status: "observed" },
-  { day: "2026-02-18", name: TET_2026, status: "observed" },
-  { day: "2026-02-19", name: TET_2026, status: "observed" },
-  { day: "2026-02-20", name: TET_2026, status: "observed" },
-  { day: "2026-04-27", name: "Giỗ Tổ Hùng Vương (nghỉ bù)", status: "observed" },
-  { day: "2026-04-30", name: "Ngày Chiến thắng 30/4", status: "observed" },
-  { day: "2026-05-01", name: "Quốc tế Lao động", status: "observed" },
-  { day: "2026-08-31", name: "Quốc khánh", status: "observed" },
-  { day: "2026-09-01", name: "Quốc khánh", status: "observed" },
-  { day: "2026-09-02", name: "Quốc khánh", status: "observed" },
-  { day: "2026-11-24", name: "Ngày Văn hóa Việt Nam", status: "observed" },
-
-  { day: "2027-01-01", name: "Tết Dương lịch", status: "expected" },
-  { day: "2027-02-04", name: TET_2027, status: "expected" },
-  { day: "2027-02-05", name: TET_2027, status: "expected" },
-  { day: "2027-02-08", name: TET_2027, status: "expected" },
-  { day: "2027-02-09", name: TET_2027, status: "expected" },
-  { day: "2027-02-10", name: TET_2027, status: "expected" },
-  { day: "2027-04-16", name: "Giỗ Tổ Hùng Vương", status: "expected" },
-  { day: "2027-04-30", name: "Ngày Chiến thắng 30/4", status: "expected" },
-  { day: "2027-05-03", name: "Quốc tế Lao động (nghỉ bù)", status: "expected" },
-  { day: "2027-09-02", name: "Quốc khánh", status: "expected" },
-  { day: "2027-09-03", name: "Quốc khánh", status: "expected" },
-  { day: "2027-11-24", name: "Ngày Văn hóa Việt Nam", status: "expected" },
-];
-
-export const VN_MARKET_HOLIDAYS: ReadonlySet<string> = new Set(
-  VN_MARKET_HOLIDAY_LIST.map((h) => h.day)
-);
-
-/** True when every day of [from, to] lies inside the range the list covers. */
-export function vnMarketHolidaysCover(from: string, to: string): boolean {
-  const lo = from <= to ? from : to;
-  const hi = from <= to ? to : from;
-  return lo >= VN_MARKET_HOLIDAYS_FROM && hi <= VN_MARKET_HOLIDAYS_TO;
+function isWeekday(day: string): boolean {
+  const d = new Date(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) return false;
+  const dow = d.getUTCDay();
+  return dow !== 0 && dow !== 6;
 }
 
-/** The holiday set with the range it is known for — the one entry point for callers. */
-export function loadTradingHolidays(): { holidays: ReadonlySet<string>; from: string; to: string } {
-  return { holidays: VN_MARKET_HOLIDAYS, from: VN_MARKET_HOLIDAYS_FROM, to: VN_MARKET_HOLIDAYS_TO };
+/**
+ * Validates the file's shape. A malformed file yields an EMPTY calendar with an
+ * empty range — "nothing known" — rather than a partial one that looks complete.
+ * Entries that are not real weekdays are dropped.
+ */
+export function parseTradingHolidays(doc: unknown): TradingHolidays {
+  const nothing: TradingHolidays = { holidays: new Set(), from: "9999-12-31", to: "0000-01-01" };
+  if (doc === null || typeof doc !== "object") return nothing;
+  const o = doc as Record<string, unknown>;
+  const from = o.coveredFrom;
+  const to = o.coveredTo;
+  if (typeof from !== "string" || typeof to !== "string" || !DAY.test(from) || !DAY.test(to) || from > to) {
+    return nothing;
+  }
+  if (!Array.isArray(o.holidays)) return nothing;
+  const holidays = new Set<string>();
+  for (const h of o.holidays) {
+    const day = (h as { day?: unknown } | null)?.day;
+    if (typeof day === "string" && DAY.test(day) && isWeekday(day) && day >= from && day <= to) {
+      holidays.add(day);
+    }
+  }
+  return { holidays, from, to };
+}
+
+const LOADED = parseTradingHolidays(raw);
+
+/** The confirmed holiday set with the range it is complete for. */
+export function loadTradingHolidays(): TradingHolidays {
+  return LOADED;
 }

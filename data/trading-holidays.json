@@ -1,0 +1,41 @@
+{
+  "_readme": [
+    "Weekdays on which the Vietnamese exchanges do not trade. Used to compute the expected session (import gate, session-lag banner).",
+    "To add a closure: append { \"day\": \"YYYY-MM-DD\", \"name\": \"...\", \"source\": \"...\" } to `holidays`, and move `coveredTo` forward only once EVERY closure up to that date is listed.",
+    "Add a day only when it is certain: an official HOSE/HNX notice, or (for the past) both bar feeds holding no VNINDEX session that day. A wrong entry makes the import gate treat a real trading day as closed and skip its import.",
+    "`candidates` is NOT read by the app. It lists dates expected from the Labour Code and Government Office letter 10065/VPCP-KGVX (02/10/2026) that HOSE/HNX had not announced as of 2026-12-22. Move an entry to `holidays` once the exchange confirms it.",
+    "Outside coveredFrom..coveredTo the app counts Monday-Friday only and its messages say a holiday may explain a gap."
+  ],
+  "coveredFrom": "2026-01-01",
+  "coveredTo": "2026-12-31",
+  "holidays": [
+    { "day": "2026-01-01", "name": "Tết Dương lịch", "source": "observed: no VNINDEX session at VNDirect or DNSE (checked 2026-12-22)" },
+    { "day": "2026-01-02", "name": "Tết Dương lịch (hoán đổi)", "source": "observed: no VNINDEX session at VNDirect or DNSE (checked 2026-12-22)" },
+    { "day": "2026-02-16", "name": "Tết Nguyên đán Bính Ngọ", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-02-17", "name": "Tết Nguyên đán Bính Ngọ", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-02-18", "name": "Tết Nguyên đán Bính Ngọ", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-02-19", "name": "Tết Nguyên đán Bính Ngọ", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-02-20", "name": "Tết Nguyên đán Bính Ngọ", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-04-27", "name": "Giỗ Tổ Hùng Vương (nghỉ bù)", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-04-30", "name": "Ngày Chiến thắng 30/4", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-05-01", "name": "Quốc tế Lao động", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-08-31", "name": "Quốc khánh", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-09-01", "name": "Quốc khánh", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-09-02", "name": "Quốc khánh", "source": "observed; HOSE 2294/TB-SGDHCM (09/12/2025)" },
+    { "day": "2026-11-24", "name": "Ngày Văn hóa Việt Nam", "source": "observed: no VNINDEX session at VNDirect or DNSE (checked 2026-12-22)" }
+  ],
+  "candidates": [
+    { "day": "2027-01-01", "name": "Tết Dương lịch" },
+    { "day": "2027-02-04", "name": "Tết Nguyên đán Đinh Mùi" },
+    { "day": "2027-02-05", "name": "Tết Nguyên đán Đinh Mùi" },
+    { "day": "2027-02-08", "name": "Tết Nguyên đán Đinh Mùi" },
+    { "day": "2027-02-09", "name": "Tết Nguyên đán Đinh Mùi" },
+    { "day": "2027-02-10", "name": "Tết Nguyên đán Đinh Mùi" },
+    { "day": "2027-04-16", "name": "Giỗ Tổ Hùng Vương" },
+    { "day": "2027-04-30", "name": "Ngày Chiến thắng 30/4" },
+    { "day": "2027-05-03", "name": "Quốc tế Lao động (nghỉ bù)" },
+    { "day": "2027-09-02", "name": "Quốc khánh" },
+    { "day": "2027-09-03", "name": "Quốc khánh" },
+    { "day": "2027-11-24", "name": "Ngày Văn hóa Việt Nam" }
+  ]
+}
