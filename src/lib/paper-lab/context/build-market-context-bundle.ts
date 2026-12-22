@@ -121,6 +121,28 @@ export type SessionScanRun = {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+const SCAN_PAGE = 10;
+/** How far back the search for a real scan goes before giving up. */
+const SCAN_SEARCH_LIMIT = 200;
+
+/**
+ * The first scan that is not a smoke scan, reading newest first, a page at a
+ * time. Smoke scans are told apart by their notes, which the query cannot
+ * filter on; taking one fixed page and filtering it afterwards lost the real
+ * scan whenever a page of smoke scans sat in front of it.
+ */
+async function newestRealScan<T extends { notes: unknown }>(
+  page: (skip: number) => Promise<T[]>
+): Promise<T | undefined> {
+  for (let skip = 0; skip < SCAN_SEARCH_LIMIT; skip += SCAN_PAGE) {
+    const rows = await page(skip);
+    const real = rows.find((r) => !isSmokeDailyScanRunNotes(r.notes));
+    if (real) return real;
+    if (rows.length < SCAN_PAGE) return undefined;
+  }
+  return undefined;
+}
+
 /**
  * The scan whose candidates a session's agents are shown: the completed scan of
  * that session, or failing that the most recent completed scan BEFORE it.
@@ -141,29 +163,33 @@ export async function resolveScanRunForSession(
     candidateCountB: true,
   } as const;
 
-  const dated = await prisma.dailyScanRun.findMany({
-    where: { status: "COMPLETED", expectedSessionDate: { lte: sessionDate } },
-    orderBy: [{ expectedSessionDate: "desc" }, { runAt: "desc" }],
-    take: 10,
-    select,
-  });
+  const bestDated = await newestRealScan((skip) =>
+    prisma.dailyScanRun.findMany({
+      where: { status: "COMPLETED", expectedSessionDate: { lte: sessionDate } },
+      orderBy: [{ expectedSessionDate: "desc" }, { runAt: "desc" }],
+      skip,
+      take: SCAN_PAGE,
+      select,
+    })
+  );
   // Rows written before expectedSessionDate existed carry no session: they are
   // placed by the day they ran.
-  const undated = await prisma.dailyScanRun.findMany({
-    where: {
-      status: "COMPLETED",
-      expectedSessionDate: null,
-      runAt: { lt: new Date(sessionDate.getTime() + 86_400_000) },
-    },
-    orderBy: { runAt: "desc" },
-    take: 10,
-    select,
-  });
+  const bestUndated = await newestRealScan((skip) =>
+    prisma.dailyScanRun.findMany({
+      where: {
+        status: "COMPLETED",
+        expectedSessionDate: null,
+        runAt: { lt: new Date(sessionDate.getTime() + 86_400_000) },
+      },
+      orderBy: { runAt: "desc" },
+      skip,
+      take: SCAN_PAGE,
+      select,
+    })
+  );
 
   // The nearest scan to the session wins, whichever kind it is. A dated row
   // used to win outright, so an old dated scan beat a more recent undated one.
-  const bestDated = dated.find((r) => !isSmokeDailyScanRunNotes(r.notes));
-  const bestUndated = undated.find((r) => !isSmokeDailyScanRunNotes(r.notes));
   const run =
     bestDated && bestUndated
       ? iso(bestUndated.runAt) > iso(bestDated.expectedSessionDate!)

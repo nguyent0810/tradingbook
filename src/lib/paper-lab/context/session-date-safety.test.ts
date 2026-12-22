@@ -46,7 +46,7 @@ function fakeDb(seed: {
 }) {
   const prisma = {
     dailyScanRun: {
-      findMany: async ({ where, take }: { where: Where; take: number }) =>
+      findMany: async ({ where, take, skip = 0 }: { where: Where; take: number; skip?: number }) =>
         (seed.scans ?? [])
           .filter((s) => s.status === where.status)
           .filter((s) =>
@@ -60,7 +60,7 @@ function fakeDb(seed: {
               (b.expectedSessionDate?.getTime() ?? 0) - (a.expectedSessionDate?.getTime() ?? 0) ||
               b.runAt.getTime() - a.runAt.getTime()
           )
-          .slice(0, take),
+          .slice(skip, skip + take),
     },
     setupCandidate: {
       findMany: async ({ where }: { where: { scanRunId: string } }) =>
@@ -119,6 +119,21 @@ describe("resolveScanRunForSession", () => {
       ],
     });
     expect((await resolveScanRunForSession(db, day("2026-12-21")))?.id).toBe("ok");
+  });
+
+  it("finds the real scan behind more smoke scans than one page holds", async () => {
+    // Twelve smoke scans of the session itself, all newer than the real one.
+    const smoke = Array.from({ length: 12 }, (_, i) =>
+      scan(`smoke-${i}`, "2026-12-21", {
+        notes: { demoSeed: true },
+        runAt: new Date(Date.UTC(2026, 11, 21, 12, i)),
+      })
+    );
+    const db = fakeDb({
+      scans: [...smoke, scan("real", "2026-12-21", { runAt: new Date(Date.UTC(2026, 11, 21, 9, 0)) })],
+    });
+    // Ten were taken and all ten were smoke: the session was left with no scan.
+    expect((await resolveScanRunForSession(db, day("2026-12-21")))?.id).toBe("real");
   });
 
   it("falls back to an undated old scan only if it ran by the end of the session day", async () => {
