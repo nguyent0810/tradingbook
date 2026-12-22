@@ -13,9 +13,15 @@
  * capturedAt of the load itself. It can be run again: sessions filled by an
  * earlier run are skipped as already stored.
  *
- * It does not rebuild market_context_daily. The 1-, 5- and 10-session market
- * totals of the filled sessions stay as they were until market context is
- * rebuilt for them.
+ * It does not touch market_context_daily, and build-market-context.ts cannot
+ * be pointed at an old session (it builds the latest VNINDEX session only).
+ * So after a backfill:
+ * - per-symbol 5- and 10-session totals are complete from the next build on,
+ *   because they are summed from foreign_trade_daily;
+ * - the market totals are not. They are summed from the stored market total
+ *   of each earlier session, which stays empty for the filled sessions. The
+ *   market 5-session total returns after 5 sessions built with foreign data,
+ *   the 10-session total after 10.
  *
  * Exit codes: 0 done (also when every session was skipped), 1 error.
  */

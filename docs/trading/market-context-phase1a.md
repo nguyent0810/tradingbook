@@ -10,7 +10,11 @@ Phase 1A persists **session-cumulative foreign flow** at each production bar imp
 
 **What the figures include.** All foreign trading of the day: order-matched trades **and put-through (negotiated) trades and odd lots**. Both feeds measure this same thing: they agree to the share on 1,197 of 1,216 symbol-days compared (HOSE, August to November 2026), and on 60 of 60 HNX/UPCOM symbol-days. The price board calls its fields `match_foreign_*`; that name is misleading. A large net value can be a single negotiated block. Anything shown to a user should say "gồm cả thoả thuận".
 
-**Backfilled sessions.** `scripts/backfill-foreign-finfo.ts --from D --to D` fills sessions that have no rows, from the same finfo endpoint. Without `--apply` it writes nothing and prints what it would store. It only adds: a session that already has any row is left as it is, existing rows are never changed or deleted, and a session finfo has no data for is skipped and listed. Its rows carry `source = "vndirect:finfo:backfill"` and a `captured_at` of the load itself, so they can always be told apart from rows captured on the evening of their session. It does not rebuild `market_context_daily`: the market totals of the filled sessions change only when market context is rebuilt for them.
+**Backfilled sessions.** `scripts/backfill-foreign-finfo.ts --from D --to D` fills sessions that have no rows, from the same finfo endpoint. Without `--apply` it writes nothing and prints what it would store. It only adds: a session that already has any row is left as it is, existing rows are never changed or deleted, and a session finfo has no data for is skipped and listed. Its rows carry `source = "vndirect:finfo:backfill"` and a `captured_at` of the load itself, so they can always be told apart from rows captured on the evening of their session. It does not touch `market_context_daily`.
+
+**After a backfill, what is complete and what is not.** `build-market-context.ts` builds the latest VNINDEX session only; it refuses any other `--session-date`. Per-symbol 5- and 10-session totals are summed from `foreign_trade_daily`, so they are complete from the next build on. The market 5- and 10-session totals are summed from the stored market total (`foreign_net_value_1d`) of each earlier session's `market_context_daily` row, and those rows stay empty for the filled sessions: the market 5-session total returns after 5 sessions built with foreign data, the 10-session total after 10. Old rows are not rebuilt on purpose. A rebuild would rewrite every column of the row, not only the foreign ones, from the universe and the bars as they are on the day of the rebuild, not as they were on the session.
+
+**The session calendar is the VNINDEX bars in the database.** "Consecutive sessions" means consecutive dates that have a VNINDEX bar. If a VNINDEX bar is missing in the middle, the window silently reaches one session further back; nothing reports it.
 
 **Missing days.** finfo sometimes has a trading day with every instrument at zero (known: 2025-01-24, 2026-08-28, 2026-11-23). Such a session is refused by the fetch and again by the import: it gets **no rows**, never zero rows.
 
@@ -52,7 +56,7 @@ After equity bar import in `production-bar-import.yml`:
 
 1. `print-expected-session-day.ts` → `sessionDate`
 2. `fetch-foreign-finfo.ts` (exits 3, writing no file, when the session is still open or the feed has no data for it)
-3. `import-foreign-finfo.ts` (only if step 2 wrote a file)
+3. `import-foreign-finfo.ts` (only if step 2 wrote a file). It stores the session in one transaction, all rows or none. It refuses a file whose `fetchedAt` is before 15:30 ICT of its session. It refreshes rows finfo itself stored and never changes a row of another feed (`PRICE_BOARD_EOD_SNAPSHOT`); those symbols are printed as `keptFromOtherFeed`.
 4. `build-market-context.ts`
 5. `verify-market-context-health.ts` (non-blocking: `|| true`)
 
