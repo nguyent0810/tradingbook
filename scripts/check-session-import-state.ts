@@ -44,7 +44,12 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 type Db = typeof import("../src/lib/prisma");
 let db: Db | null = null;
 
-async function readState(now: Date): Promise<ImportState> {
+/**
+ * @param marketBars also count the session's rows in market_daily_bars. Only
+ *   the gate of a run that would load them asks: an assert, or a skip_equity
+ *   run, must not depend on a table it has nothing to do with.
+ */
+async function readState(now: Date, marketBars: boolean): Promise<ImportState> {
   // Loaded here, not at the top: the client throws at import time without a
   // DATABASE_URL, and in gate mode that must read as "cannot tell", not a crash.
   db = await import("../src/lib/prisma");
@@ -67,7 +72,7 @@ async function readState(now: Date): Promise<ImportState> {
       orderBy: { runAt: "desc" },
       take: 10,
     }),
-    prisma.marketDailyBar.count({ where: { date: sessionDate } }),
+    marketBars ? prisma.marketDailyBar.count({ where: { date: sessionDate } }) : Promise.resolve(undefined),
   ]);
   // Same universe the import fetches (scripts/export-active-symbol-keys.ts).
   const ids = [
@@ -110,7 +115,7 @@ async function main(): Promise<number> {
   if (mode === "gate") {
     let state: ImportState | null = null;
     try {
-      state = await readState(now);
+      state = await readState(now, flag("require-market-bars"));
     } catch (e) {
       console.error("[check-session-import-state] database read failed:", e);
     }
@@ -126,7 +131,7 @@ async function main(): Promise<number> {
     return 0;
   }
   if (mode === "assert") {
-    const state = await readState(now);
+    const state = await readState(now, false);
     const d = assertDecision(state, feedLatestSession(value("vnindex-json")), flag("skip-equity"));
     console.error(JSON.stringify({ mode, now: now.toISOString(), state, ...d }, null, 2));
     console.log(`outcome=${d.outcome}`);

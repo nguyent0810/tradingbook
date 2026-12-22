@@ -79,6 +79,13 @@ describe("production-bar-import.yml", () => {
     expect(gate).toContain('echo "only_market_bars=true" >> "$GITHUB_OUTPUT"');
     expect(gate).toContain('echo "session=$SESSION" >> "$GITHUB_OUTPUT"');
 
+    // The table is read only for that question: not by the assert, not by a skip_equity gate.
+    const script = readFileSync(new URL("../check-session-import-state.ts", import.meta.url), "utf8");
+    expect(script).toContain('marketBars ? prisma.marketDailyBar.count({ where: { date: sessionDate } }) : Promise.resolve(undefined)');
+    expect(script).toContain('readState(now, flag("require-market-bars"))');
+    expect(script).toContain("readState(now, false)");
+    expect(script.split("prisma.marketDailyBar")).toHaveLength(2);
+
     const load = step("Load only the whole-market bars");
     expect(condition("Load only the whole-market bars")).toBe("steps.gate.outputs.only_market_bars == 'true'");
     expect(load).toContain("continue-on-error: true");
