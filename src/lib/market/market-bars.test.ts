@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
+  adjustedPriceDiffers,
   findReadjustedSymbols,
   planAdjustmentReload,
 } from "@/lib/market/market-bars-adjustment";
@@ -233,6 +234,26 @@ describe("toMarketBarRecords", () => {
     expect(record!.adjustedAsOf.toISOString()).toBe("2026-12-22T00:00:00.000Z");
     expect(record!.capturedAt).toBe(readAt);
     expect(record!.source).toBe("vndirect:finfo");
+  });
+});
+
+describe("adjustedPriceDiffers", () => {
+  it("needs the gap to be more than rounding in absolute AND in relative terms", () => {
+    // One rounding step, at any price: the same price.
+    expect(adjustedPriceDiffers(33.35, 33.351)).toBe(false);
+    expect(adjustedPriceDiffers(0.4, 0.401)).toBe(false);
+    // The old fixed 0.002 called this a re-adjustment: 3 dong on a 100,000-dong stock, 0.003%.
+    expect(adjustedPriceDiffers(100, 100.003)).toBe(false);
+    // 0.02% of 100 is 0.02.
+    expect(adjustedPriceDiffers(100, 100.02)).toBe(false);
+    expect(adjustedPriceDiffers(100, 100.03)).toBe(true);
+    // A low price: two steps are 0.5% of it.
+    expect(adjustedPriceDiffers(0.4, 0.402)).toBe(true);
+    // A real event (SSI, 15 Jan 2026), in either direction.
+    expect(adjustedPriceDiffers(33.35, 26.657)).toBe(true);
+    expect(adjustedPriceDiffers(26.657, 33.35)).toBe(true);
+    // A small cash dividend: 0.3%.
+    expect(adjustedPriceDiffers(20, 19.94)).toBe(true);
   });
 });
 
