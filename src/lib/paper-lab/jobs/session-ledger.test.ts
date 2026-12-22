@@ -310,9 +310,21 @@ describe("resolveBarWindowFixedFromSession", () => {
       ["2026-12-23", "2.2.0"],
     ] as const) {
       await claimSession(db.prisma, session, T0);
-      await completeSession(db.prisma, session, {}, T0, version);
+      await completeSession(db.prisma, session, { bundlesBuilt: 12 }, T0, version);
     }
     expect(await resolveBarWindowFixedFromSession(db.prisma)).toBe("2026-12-22");
+  });
+
+  it("is not a session that built no bundle", async () => {
+    const db = fakeDb({});
+    // 12-22 completed on 2.1.0 with nothing to evaluate; 12-23 built bundles.
+    await claimSession(db.prisma, "2026-12-22", T0);
+    await completeSession(db.prisma, "2026-12-22", { bundlesBuilt: 0, empty: true }, T0, "2.1.0");
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBeNull();
+
+    await claimSession(db.prisma, "2026-12-23", T0);
+    await completeSession(db.prisma, "2026-12-23", { bundlesBuilt: 9 }, T0, "2.1.0");
+    expect(await resolveBarWindowFixedFromSession(db.prisma)).toBe("2026-12-23");
   });
 
   it("a completed session records the current context version by default", async () => {

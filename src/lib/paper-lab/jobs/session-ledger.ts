@@ -201,17 +201,26 @@ export async function completeSession(
 /**
  * The first session whose bundles were built from the latest bars (context
  * version 2.1.0 or later), or null when no such session has completed yet.
+ * A session that built no bundle (nothing to evaluate) is not that session:
+ * it completed on the new version without producing a single figure.
  * Paper Lab decisions and results before this session were made on stale
  * figures and should not be compared with later ones.
  */
+function bundlesBuiltIn(summaryJson: unknown): number {
+  const built = (summaryJson as { bundlesBuilt?: unknown } | null)?.bundlesBuilt;
+  return typeof built === "number" ? built : 0;
+}
+
 export async function resolveBarWindowFixedFromSession(prisma: PrismaClient): Promise<string | null> {
   const rows = await prisma.paperLabSessionRun.findMany({
     where: { status: "COMPLETED", contextSchemaVersion: { not: null } },
     orderBy: { sessionDate: "asc" },
-    select: { sessionDate: true, contextSchemaVersion: true },
+    select: { sessionDate: true, contextSchemaVersion: true, summaryJson: true },
   });
-  const first = rows.find((r) =>
-    contextVersionAtLeast(r.contextSchemaVersion, PAPER_BAR_WINDOW_FIXED_VERSION)
+  const first = rows.find(
+    (r) =>
+      contextVersionAtLeast(r.contextSchemaVersion, PAPER_BAR_WINDOW_FIXED_VERSION) &&
+      bundlesBuiltIn(r.summaryJson) > 0
   );
   return first ? isoDayUtc(first.sessionDate) : null;
 }
