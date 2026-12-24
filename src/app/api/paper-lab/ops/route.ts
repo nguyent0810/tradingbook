@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { resolveBarWindowFixedFromSession } from "@/lib/paper-lab/jobs/session-ledger";
+import {
+  resolveBarWindowFixedFromSession,
+  resolveFreeUniverseFromSession,
+} from "@/lib/paper-lab/jobs/session-ledger";
 
 export async function GET() {
   try {
@@ -21,10 +24,14 @@ export async function GET() {
     // First session decided on bundles built from the latest bars; null until
     // one has completed. Results before it are not comparable with later ones.
     const barWindowFixedFromSession = await resolveBarWindowFixedFromSession(prisma);
+    // First session the agents chose from the whole market (docs/paper-lab/FREE_UNIVERSE.md);
+    // null while that has never run.
+    const freeUniverseFromSession = await resolveFreeUniverseFromSession(prisma);
 
     return NextResponse.json({
       ok: true,
       barWindowFixedFromSession,
+      freeUniverseFromSession,
       agentCount,
       openPositions,
       errorsLast24h: errors,

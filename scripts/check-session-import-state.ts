@@ -9,6 +9,10 @@
  *                  --force           never redundant (workflow input `force`).
  *                  --require-scan    this run would trigger the daily scan: it is
  *                                    redundant only if a COMPLETED scan exists for S too.
+ *                  --require-market-bars  this run would load the whole-market bars:
+ *                                    it is redundant only if market_daily_bars holds S too.
+ *                                    When that is all that is missing it also prints
+ *                                    `only_market_bars=true` and `session=S`.
  *   --mode=assert  after importing. Prints `outcome=ok|no_session_at_source|fail`.
  *                  Exit 1 on `fail` or when the check itself fails.
  *                  --vnindex-json=P  the index file this run fetched.
@@ -40,7 +44,12 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 type Db = typeof import("../src/lib/prisma");
 let db: Db | null = null;
 
-async function readState(now: Date): Promise<ImportState> {
+/**
+ * @param marketBars also count the session's rows in market_daily_bars. Only
+ *   the gate of a run that would load them asks: an assert, or a skip_equity
+ *   run, must not depend on a table it has nothing to do with.
+ */
+async function readState(now: Date, marketBars: boolean): Promise<ImportState> {
   // Loaded here, not at the top: the client throws at import time without a
   // DATABASE_URL, and in gate mode that must read as "cannot tell", not a crash.
   db = await import("../src/lib/prisma");
@@ -48,7 +57,7 @@ async function readState(now: Date): Promise<ImportState> {
   const { loadEffectiveScanUniverse } = await import("../src/lib/tactical-universe");
   const session = settledSession(now, loadTradingHolidays().holidays);
   const sessionDate = new Date(`${session}T00:00:00.000Z`);
-  const [benchmark, benchmarkOnSession, effective, completedScans] = await Promise.all([
+  const [benchmark, benchmarkOnSession, effective, completedScans, marketBarsOnSession] = await Promise.all([
     prisma.indexDailyBar.findFirst({
       where: { symbol: "VNINDEX" },
       orderBy: { date: "desc" },
@@ -63,6 +72,7 @@ async function readState(now: Date): Promise<ImportState> {
       orderBy: { runAt: "desc" },
       take: 10,
     }),
+    marketBars ? prisma.marketDailyBar.count({ where: { date: sessionDate } }) : Promise.resolve(undefined),
   ]);
   // Same universe the import fetches (scripts/export-active-symbol-keys.ts).
   const ids = [
@@ -78,6 +88,7 @@ async function readState(now: Date): Promise<ImportState> {
     universeSize: ids.length,
     universeWithBarOnSession: withBar,
     scanCompletedForSession: completedScans.some((r) => !isSmokeDailyScanRunNotes(r.notes)),
+    marketBarsOnSession,
   });
 }
 
@@ -104,17 +115,23 @@ async function main(): Promise<number> {
   if (mode === "gate") {
     let state: ImportState | null = null;
     try {
-      state = await readState(now);
+      state = await readState(now, flag("require-market-bars"));
     } catch (e) {
       console.error("[check-session-import-state] database read failed:", e);
     }
-    const d = gateDecision(state, { force: flag("force"), requireScan: flag("require-scan") });
+    const d = gateDecision(state, {
+      force: flag("force"),
+      requireScan: flag("require-scan"),
+      requireMarketBars: flag("require-market-bars"),
+    });
     console.error(JSON.stringify({ mode, now: now.toISOString(), state, ...d }, null, 2));
     console.log(`redundant=${d.redundant}`);
+    console.log(`only_market_bars=${d.onlyMarketBars}`);
+    if (d.onlyMarketBars && state) console.log(`session=${state.session}`);
     return 0;
   }
   if (mode === "assert") {
-    const state = await readState(now);
+    const state = await readState(now, false);
     const d = assertDecision(state, feedLatestSession(value("vnindex-json")), flag("skip-equity"));
     console.error(JSON.stringify({ mode, now: now.toISOString(), state, ...d }, null, 2));
     console.log(`outcome=${d.outcome}`);

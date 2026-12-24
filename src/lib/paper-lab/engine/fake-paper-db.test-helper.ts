@@ -21,6 +21,8 @@ function matchesCondition(value: unknown, cond: unknown): boolean {
   if (cond && typeof cond === "object" && !(cond instanceof Date)) {
     const c = cond as Row;
     if ("in" in c) return (c.in as unknown[]).includes(value);
+    if ("not" in c) return (value ?? null) !== (c.not ?? null);
+    if ("lt" in c) return (value as Date | bigint | number) < (c.lt as Date | bigint | number);
     if ("gte" in c) return (value as bigint | number) >= (c.gte as bigint | number);
     if ("lte" in c) return (value as bigint | number) <= (c.lte as bigint | number);
   }
@@ -40,8 +42,8 @@ function applyData(row: Row, data: Row): void {
       if (delta !== undefined) {
         row[key] =
           typeof delta === "bigint"
-            ? (row[key] as bigint) + delta
-            : (row[key] as number) + (delta as number);
+            ? ((row[key] as bigint | undefined) ?? BigInt(0)) + delta // a column default of 0
+            : ((row[key] as number | undefined) ?? 0) + (delta as number);
         continue;
       }
     }
@@ -171,6 +173,7 @@ export function openPosition(overrides: Row): Row {
     avgEntryKvnd: 20,
     stopLossKvnd: 19,
     takeProfitKvnd: 24,
+    corporateActionSession: null,
     trailingStopKvnd: null,
     highWaterMarkKvnd: null,
     initialRiskPerShareKvnd: 1,

@@ -25,6 +25,10 @@ import {
   type MarketMemory,
 } from "@/lib/paper-lab/dna/market-memory";
 import { isProductionPilotAcceptable } from "@/lib/scanner/early-entry/calibration";
+import {
+  gate1BlocksPaperLabEntries,
+  trendRegimeGatesPaperLab,
+} from "@/lib/paper-lab/dna/market-gates";
 
 export const ENGINE_VERSION = "arena-evaluator@1.0.0";
 export const RULE_VERSION = "rules@1.0.0";
@@ -72,21 +76,33 @@ export function deterministicUuid(key: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-function rs(bundle: MarketContextBundle, lookback: number): number | null {
+function rs(bundle: Pick<MarketContextBundle, "relativeStrength">, lookback: number): number | null {
   return bundle.relativeStrength?.returns.find((r) => r.lookbackSessions === lookback)?.rsSpreadPct ?? null;
 }
 
+/** Whether the market stops this manager from opening or adding (see market-gates.ts). */
 function regimeBlocksNew(bundle: MarketContextBundle, dna: FundManagerDna): boolean {
-  const g = bundle.marketRegime.gate1Level;
-  if (!dna.strategy.entry.allowedGate1.includes(g)) return true;
-  if (g === "WARNING" && dna.portfolio.riskOnRiskOff.haltNewInWarning) return true;
-  if (g === "FAIL" && dna.portfolio.riskOnRiskOff.haltNewInFail) return true;
-  const tr = bundle.marketRegime.regimeDimensions?.trendRegime;
-  if (tr && dna.identity.avoidedRegimes.includes(tr)) return true;
+  if (gate1BlocksPaperLabEntries()) {
+    const g = bundle.marketRegime.gate1Level;
+    if (!dna.strategy.entry.allowedGate1.includes(g)) return true;
+    if (g === "WARNING" && dna.portfolio.riskOnRiskOff.haltNewInWarning) return true;
+    if (g === "FAIL" && dna.portfolio.riskOnRiskOff.haltNewInFail) return true;
+  }
+  if (trendRegimeGatesPaperLab()) {
+    const tr = bundle.marketRegime.regimeDimensions?.trendRegime;
+    if (tr && dna.identity.avoidedRegimes.includes(tr)) return true;
+  }
   return false;
 }
 
-function setupPasses(bundle: MarketContextBundle, dna: FundManagerDna): boolean {
+/** The fields of a bundle the entry rule reads: all of them are about the symbol, none about the agent. */
+export type SetupInputs = Pick<
+  MarketContextBundle,
+  "gate2Setup" | "price" | "technicals" | "earlyEntry" | "relativeStrength" | "volume"
+>;
+
+/** The manager's own stock-picking rule: does this symbol qualify today. */
+export function setupPasses(bundle: SetupInputs, dna: FundManagerDna): boolean {
   const e = dna.strategy.entry;
   if (e.minGate2Quality) {
     const q = bundle.gate2Setup?.quality;
@@ -105,7 +121,14 @@ function setupPasses(bundle: MarketContextBundle, dna: FundManagerDna): boolean 
   if (e.customTrigger === "early_entry_ready") {
     if (!bundle.earlyEntry || !isProductionPilotAcceptable(bundle.earlyEntry)) return false;
   }
-  if (e.requireDualUptrend && bundle.relativeStrength?.dualUptrendMa50 !== true) return false;
+  if (e.requireDualUptrend) {
+    // "Dual uptrend" is two conditions. The stock's own (its close above its
+    // MA50) is a stock-picking rule and always applies. The market's (VNINDEX
+    // above its MA50) is a condition on the state of the market, like the trend
+    // regime, and applies only when those are switched on (market-gates.ts).
+    if (bundle.relativeStrength?.stockAboveMa50 !== true) return false;
+    if (trendRegimeGatesPaperLab() && bundle.relativeStrength?.dualUptrendMa50 !== true) return false;
+  }
   if (e.requireStockAboveMa50 && bundle.relativeStrength?.stockAboveMa50 !== true) return false;
   if (e.minRs20 != null) {
     const v = rs(bundle, 20);
@@ -135,7 +158,13 @@ function confirmationCount(bundle: MarketContextBundle, dna: FundManagerDna): nu
   }
   if (c.requireRegimeAlignment) {
     const tr = bundle.marketRegime.regimeDimensions?.trendRegime;
-    const aligned = tr ? dna.identity.preferredRegimes.includes(tr) : bundle.marketRegime.gate1Level === "PASS";
+    // With no trend regime on record the alignment falls back on Gate 1, which
+    // is itself a condition only while Gate 1 blocks.
+    const aligned = !trendRegimeGatesPaperLab()
+      ? true
+      : tr
+        ? dna.identity.preferredRegimes.includes(tr)
+        : !gate1BlocksPaperLabEntries() || bundle.marketRegime.gate1Level === "PASS";
     if (aligned) n += 1;
   }
   return n;
@@ -273,7 +302,12 @@ export function evaluateManager(params: EvaluateManagerParams): AgentDecisionOut
     const ex = dna.position.exit;
 
     // EXIT priority: regime → setup invalidation → time stop → dead-money.
-    if (ex.regimeExitAtOrBelow && trend && TREND_RANK[trend]! <= TREND_RANK[ex.regimeExitAtOrBelow]!) {
+    if (
+      trendRegimeGatesPaperLab() &&
+      ex.regimeExitAtOrBelow &&
+      trend &&
+      TREND_RANK[trend]! <= TREND_RANK[ex.regimeExitAtOrBelow]!
+    ) {
       return build("EXIT", [R.EXIT_REGIME], {}, null);
     }
     if (ex.setupInvalidation && close < pos.stopLossKVnd) {

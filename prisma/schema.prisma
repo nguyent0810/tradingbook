@@ -422,10 +422,12 @@ model StockDailyBar {
   source    String      @default("vnstock:VCI")
   updatedAt DateTime    @updatedAt @map("updated_at")
 
+  /// The only (symbol_id, date) index. Postgres reads it backwards for "newest
+  /// bars of a symbol", so a second one in descending date order is not kept
+  /// (dropped 2026-12-22; it was 64 MB). See docs/trading/stock-daily-bars-index.md.
   @@unique([symbolId, date])
-  @@index([symbolId, date(sort: Desc)])
   /// Serves the market-wide `MAX(date)` read on every dashboard render; the
-  /// (symbol_id, date) indexes cannot answer it without walking every symbol.
+  /// (symbol_id, date) index cannot answer it without walking every symbol.
   @@index([date])
   @@map("stock_daily_bars")
 }
@@ -1056,6 +1058,23 @@ model PaperPosition {
   /// rows written before the column existed.
   lastMarkedSession DateTime? @map("last_marked_session") @db.Date
 
+  /// A stop or target exit that was due and that its session did not allow (the
+  /// session closed at the floor price, or the holding was more than a tenth of
+  /// the matched volume). While set, the position is sold at the close of the
+  /// first session that allows it. Null: nothing is waiting.
+  pendingExitReason PaperExitReason? @map("pending_exit_reason")
+  /// The first session the pending exit was due on.
+  pendingExitSince  DateTime?        @map("pending_exit_since") @db.Date
+
+  /// Last session the quantity and price levels were rescaled for a corporate
+  /// action (engine/corporate-actions.ts). A resumed session skips a position
+  /// already rescaled for it. Null: never rescaled.
+  corporateActionSession DateTime? @map("corporate_action_session") @db.Date
+  /// Gain or loss on fractions of a share paid in cash at a corporate action,
+  /// when it could not be taken off the cost of the remaining shares (see
+  /// engine/corporate-actions.ts). Realized, and in no paper_trades row.
+  fractionRealizedVnd    BigInt    @default(0) @map("fraction_realized_vnd")
+
   openedAt        DateTime            @map("opened_at") @db.Date
   closedAt        DateTime?           @map("closed_at") @db.Date
   entryDecisionId String?             @map("entry_decision_id")
@@ -1204,6 +1223,12 @@ model AgentDecision {
   battleId         String?                       @map("battle_id") @db.Uuid
   promptVersionId  String?                       @map("prompt_version_id") @db.Uuid
   memorySnapshotJson Json?                       @map("memory_snapshot_json")
+  /// Free universe only, BUY and ADD only: what the scanner knew or would have
+  /// said about the symbol when the agent bought it (in its universe or not,
+  /// tradability, gate2 tier, Gate 1 level, trend regime) and where the symbol
+  /// stood in the agent's own order. Recorded, never applied. Shape: ScannerView
+  /// in free-universe-session.ts. Null on every other decision.
+  scannerView      Json?                         @map("scanner_view")
   createdAt        DateTime                      @default(now()) @map("created_at")
 
   regimeSnapshot MarketRegimeSnapshot? @relation(fields: [regimeSnapshotSessionDate], references: [sessionDate], onDelete: SetNull)

@@ -42,13 +42,18 @@ describe("production-bar-import.yml", () => {
     // stops itself well inside both its own timeout and the job's.
     expect(body).toContain("timeout-minutes: 6");
     expect(body).toContain("--budget-seconds 240");
-    expect(body).toContain("DEADLINE=$(( JOB_STARTED_EPOCH + 41 * 60 ))");
+    const latestStart = Number(/DEADLINE=\$\(\( JOB_STARTED_EPOCH \+ (\d+) \* 60 \)\)/.exec(body)?.[1]);
+    // 22 December 2026: the steps before this one took 39 minutes. Minute 41
+    // left two minutes; the limit has to stay well clear of that.
+    expect(latestStart).toBe(48);
+    expect(latestStart - 39).toBeGreaterThanOrEqual(8);
+    expect(body).toContain(`past minute ${latestStart}`);
     expect(body).toContain('--deadline-epoch "${DEADLINE}"');
-    // Latest start (minute 41 after the clock is set) + the step's own 6-minute
-    // limit + the steps before the clock leave room inside the job's limit.
+    // Latest start (after the clock is set) + the step's own 6-minute limit +
+    // the steps before the clock leave five minutes inside the job's limit.
     const jobLimit = Number(/runs-on: ubuntu-latest\n(?:\s*#.*\n)*\s*timeout-minutes: (\d+)\n/.exec(yml)?.[1]);
-    expect(jobLimit).toBe(55);
-    expect(41 + 6).toBeLessThanOrEqual(jobLimit - 5);
+    expect(jobLimit).toBe(60);
+    expect(latestStart + 6).toBeLessThanOrEqual(jobLimit - 5);
     expect(yml).toContain("a job that times out is not \"success\"");
     expect(step("Set ephemeral JSON paths")).toContain('echo "JOB_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"');
     // Runs after a failed scan step too, never on a cancelled or skip_equity run,
@@ -64,6 +69,40 @@ describe("production-bar-import.yml", () => {
     // It writes its own table through its own script.
     expect(body).toContain("scripts/import-market-bars.ts");
     expect(body).not.toMatch(/import-stock-bars|import-bars\.ts/);
+  });
+
+  it("a session that lacks only its whole-market bars gets them, and nothing else is run again", () => {
+    const gate = step("Decide whether this run is redundant");
+    // Asked for under the same condition as the step that loads them.
+    expect(gate).toContain(`if [ "\${SKIP_EQUITY}" != "1" ]; then ARGS+=(--require-market-bars); fi`);
+    expect(condition("Import whole-market bars (VNDirect finfo)")).toContain("env.SKIP_EQUITY != '1'");
+    expect(gate).toContain('echo "only_market_bars=true" >> "$GITHUB_OUTPUT"');
+    expect(gate).toContain('echo "session=$SESSION" >> "$GITHUB_OUTPUT"');
+
+    // The table is read only for that question: not by the assert, not by a skip_equity gate.
+    const script = readFileSync(new URL("../check-session-import-state.ts", import.meta.url), "utf8");
+    expect(script).toContain('marketBars ? prisma.marketDailyBar.count({ where: { date: sessionDate } }) : Promise.resolve(undefined)');
+    expect(script).toContain('readState(now, flag("require-market-bars"))');
+    expect(script).toContain("readState(now, false)");
+    expect(script.split("prisma.marketDailyBar")).toHaveLength(2);
+
+    const load = step("Load only the whole-market bars");
+    expect(condition("Load only the whole-market bars")).toBe("steps.gate.outputs.only_market_bars == 'true'");
+    expect(load).toContain("continue-on-error: true");
+    expect(load).toContain("timeout-minutes: 6");
+    expect(load).toContain("scripts/import-market-bars.ts");
+    expect(load).toContain('--session-date "${{ steps.gate.outputs.session }}"');
+    expect(load).toContain("--budget-seconds 240");
+
+    // Then the run stops, exactly as a redundant one does: before any import step.
+    expect(condition("Cancel the redundant run")).toBe(
+      "steps.gate.outputs.redundant == 'true' || steps.gate.outputs.only_market_bars == 'true'"
+    );
+    const order = ["Decide whether this run is redundant", "Load only the whole-market bars", "Cancel the redundant run", "Pre-import health snapshot"].map(
+      (n) => yml.indexOf(`      - name: ${n}\n`)
+    );
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it("gates every event, and the assertion precedes the scan trigger", () => {

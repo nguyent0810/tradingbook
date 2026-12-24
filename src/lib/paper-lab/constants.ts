@@ -27,6 +27,16 @@ export const PAPER_CONTEXT_SCHEMA_VERSION = "2.1.0" as const;
 /** First context version built from the latest bars (see above). */
 export const PAPER_BAR_WINDOW_FIXED_VERSION = "2.1.0" as const;
 
+/**
+ * Context version of a session processed in the free universe
+ * (free-universe/free-universe-session.ts): the agents chose from the whole
+ * market on market_daily_bars, Gate 1 was recorded rather than applied, and
+ * fills obeyed the session's ceiling, floor and volume. Sessions of the scan
+ * universe keep PAPER_CONTEXT_SCHEMA_VERSION. The two are not comparable: an
+ * analysis reads one kind or the other, by the session's version.
+ */
+export const PAPER_FREE_UNIVERSE_VERSION = "2.2.0" as const;
+
 /** True when `version` is `major.minor.patch` and not older than `minimum`. */
 export function contextVersionAtLeast(version: string | null | undefined, minimum: string): boolean {
   const parse = (v: string) => (/^\d+\.\d+\.\d+$/.test(v) ? v.split(".").map(Number) : null);

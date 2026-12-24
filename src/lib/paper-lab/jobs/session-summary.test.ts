@@ -9,6 +9,7 @@ import {
 function summary(overrides: Partial<PaperLabSessionSummary>): PaperLabSessionSummary {
   return {
     sessionDate: "2026-12-22",
+    universeMode: "scan",
     symbols: 3,
     heldSymbols: 1,
     candidateSymbols: 2,
@@ -27,6 +28,9 @@ function summary(overrides: Partial<PaperLabSessionSummary>): PaperLabSessionSum
     errors: [],
     errorCount: 0,
     agentsWithErrors: [],
+    decisionsNotWritten: [],
+    decisionWriteFailures: 0,
+    blockedExits: [],
     ...overrides,
   };
 }
@@ -120,6 +124,8 @@ describe("summarizeRun", () => {
         exitsClosed: 0,
         errorCount: 0,
         agentsWithErrors: [],
+        universeMode: "scan",
+        blockedExits: 0,
       },
       {
         session: "2026-12-22",
@@ -131,6 +137,8 @@ describe("summarizeRun", () => {
         exitsClosed: 0,
         errorCount: 2,
         agentsWithErrors: ["swing_trader"],
+        universeMode: "scan",
+        blockedExits: 0,
       },
     ]);
   });

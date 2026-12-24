@@ -16,6 +16,10 @@
  *   SKIPPED) session. Gaps before it are gone for good.
  * - A session that cannot be processed cleanly is SKIPPED with a reason and
  *   never retried. It is not processed in part.
+ * - The other way round too: a session that HAS been processed in part (a run
+ *   stored decisions or orders for it and died) is never skipped, however far
+ *   behind it has fallen. Skipping it would leave fills with no close-out and
+ *   no snapshot. It is resumed and finished first.
  * - A failure stops the run. Later sessions wait until the failed one is
  *   resumed and finished.
  */
@@ -74,6 +78,11 @@ export type SessionDeps<S> = {
   coverage: (session: string) => Promise<{ ok: boolean; detail: string }>;
   /** A description of anything already recorded for a later day, or null. */
   stateAhead: (session: string) => Promise<string | null>;
+  /**
+   * Whether a run that did not finish already stored decisions or orders for
+   * the session. Such a session is never skipped (see the rule above).
+   */
+  begun?: (session: string) => Promise<boolean>;
   claim: (session: string) => Promise<ClaimResult>;
   process: (session: string, ctx: { resumed: boolean }) => Promise<S>;
   complete: (session: string, summary: S) => Promise<void>;
@@ -134,7 +143,10 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     const session = pending[i]!;
     const isNewest = i === pending.length - 1;
 
-    if (beyondCatchUpWindow(pending, i, deps.catchUpWindow)) {
+    // Processed in part by a run that died: it is finished, never skipped.
+    const begun = deps.begun ? await deps.begun(session) : false;
+
+    if (!begun && beyondCatchUpWindow(pending, i, deps.catchUpWindow)) {
       const detail = `${pending.length - 1 - i} session(s) behind ${pending[pending.length - 1]}`;
       if (!(await skipOrStop(i, "beyond_catch_up_window", detail))) break;
       continue;
@@ -145,7 +157,9 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
       break;
     }
 
-    const coverage = await deps.coverage(session);
+    // Its bars were in when it was begun; the check is not asked again, since
+    // neither of its answers (wait, skip) is right for a session with fills.
+    const coverage = begun ? { ok: true, detail: "" } : await deps.coverage(session);
     if (!coverage.ok) {
       if (isNewest) {
         // The import may simply not be finished. Nothing is written: the next
@@ -159,6 +173,17 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     }
 
     const ahead = await deps.stateAhead(session);
+    if (ahead && begun) {
+      // Should not happen: the ledger keeps later sessions waiting. It can be
+      // neither skipped (it has fills) nor processed (a later day is recorded).
+      out.push({
+        session,
+        outcome: "failed",
+        error: `${session} was begun and not finished, and ${ahead}: it can be neither resumed nor skipped, a person has to look`,
+      });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} was begun and has to be finished first`);
+      break;
+    }
     if (ahead) {
       if (!(await skipOrStop(i, "state_already_past_session", ahead))) break;
       continue;

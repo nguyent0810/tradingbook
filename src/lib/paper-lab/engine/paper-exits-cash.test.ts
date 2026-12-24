@@ -117,6 +117,126 @@ describe("paper-lab exits and the portfolio's cash", () => {
     expect(state.positions[0]!.lastMarkedSession).toEqual(SESSION);
   });
 
+  it("a session that opens below the stop sells at the open, not at the stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    // Stop 19. The session gaps down: opens 18.2, trades 17.9 to 18.6.
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { open: 18.2, low: 17.9, high: 18.6, close: 18.4 }]]);
+
+    expect(await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, marks)).toBe(1);
+    // Before: sold at 19, a price the session never traded at.
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 18.2, exitReason: "STOP_LOSS_HIT", quantity: 1000 });
+    // R against the stop of 19 and the entry of 20: (18.2 - 20) / 1 = -1.8.
+    expect(state.trades[0]!.rMultiple).toBeCloseTo(-1.8, 6);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + netProceeds(18.2, 1000));
+  });
+
+  it("a session that opens above the stop and falls through it still sells at the stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { open: 19.6, low: 18.5, high: 19.8, close: 18.8 }]]);
+    expect(await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, marks)).toBe(1);
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 19, exitReason: "STOP_LOSS_HIT" });
+  });
+
+  it("a session that opens above the target sells at the open; one that rises to it, at the target", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    // Target 24.
+    const gap = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    await markPositionsAndDetectExits(makeFakePrisma(gap), SESSION, new Map([["AAA", { open: 24.6, low: 24.1, high: 25, close: 24.8 }]]));
+    expect(gap.trades[0]).toMatchObject({ exitKvnd: 24.6, exitReason: "TAKE_PROFIT_HIT" });
+
+    const reach = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    await markPositionsAndDetectExits(makeFakePrisma(reach), SESSION, new Map([["AAA", { open: 23.5, low: 23.2, high: 24.3, close: 24.1 }]]));
+    expect(reach.trades[0]).toMatchObject({ exitKvnd: 24, exitReason: "TAKE_PROFIT_HIT" });
+  });
+
+  it("a session that opens above the target and later trades below the stop is a target exit at the open", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", stopLossKvnd: 23.9 })]);
+    await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, new Map([["AAA", { open: 24.5, low: 23.5, high: 24.7, close: 23.6 }]]));
+    // The open came first. Without an opening price the stop is still checked first.
+    expect(state.trades[0]).toMatchObject({ exitKvnd: 24.5, exitReason: "TAKE_PROFIT_HIT" });
+    const noOpen = freshState([position({ id: "pos-a", symbol: "AAA", stopLossKvnd: 23.9 })]);
+    await markPositionsAndDetectExits(makeFakePrisma(noOpen), SESSION, new Map([["AAA", { low: 23.5, high: 24.7, close: 23.6 }]]));
+    expect(noOpen.trades[0]).toMatchObject({ exitKvnd: 23.9, exitReason: "STOP_LOSS_HIT" });
+  });
+
+  it("a bar with no opening price fills at the stop, as before", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    for (const open of [undefined, null, 0]) {
+      const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+      await markPositionsAndDetectExits(makeFakePrisma(state), SESSION, new Map([["AAA", { open, low: 17.9, high: 18.6, close: 18.4 }]]));
+      expect(state.trades[0]).toMatchObject({ exitKvnd: 19 });
+    }
+  });
+
+  /** The position is read as it is, then an agent's ADD changes it before the exit writes. */
+  const addLandsAfterRead = (prisma: ReturnType<typeof makeFakePrisma>, state: ReturnType<typeof freshState>, after: Record<string, unknown>) => {
+    const realFindMany = prisma.paperPosition.findMany.bind(prisma.paperPosition);
+    (prisma.paperPosition as unknown as { findMany: unknown }).findMany = async (args: never) => {
+      const rows = await realFindMany(args);
+      Object.assign(state.positions[0]!, after);
+      return rows;
+    };
+  };
+
+  it("decides the exit again on the new stop when an ADD moved it: still hit, sold at the new stop", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { low: 18.5, high: 20.1, close: 18.8 }]]);
+    const prisma = makeFakePrisma(state);
+    // Read: 1,000 at 20 with a stop of 19. After the ADD: 1,500 at 19.8, stop 18.7.
+    addLandsAfterRead(prisma, state, { quantity: 1500, avgEntryKvnd: 19.8, stopLossKvnd: 18.7 });
+    const issues: string[] = [];
+
+    const closed = await markPositionsAndDetectExits(prisma, SESSION, marks, issues);
+
+    expect(closed).toBe(1);
+    expect(issues).toEqual([]);
+    // Sold at 18.7, the stop it has now; not at 19, the stop that was read.
+    expect(state.orders[0]).toMatchObject({ side: "SELL", quantity: 1500, priceKvnd: 18.7 });
+    expect(state.trades[0]).toMatchObject({ quantity: 1500, exitKvnd: 18.7, entryKvnd: 19.8, exitReason: "STOP_LOSS_HIT" });
+    // R is measured against the new stop: (18.7 - 19.8) / (19.8 - 18.7) = -1.
+    expect(state.trades[0]!.rMultiple).toBeCloseTo(-1, 6);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + netProceeds(18.7, 1500));
+  });
+
+  it("does not sell at a stop the position no longer has: the new stop is below the bar", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const marks = new Map([["AAA", { low: 18.5, high: 20.1, close: 18.8 }]]);
+    const prisma = makeFakePrisma(state);
+    // After the ADD the stop is 18: the bar's low of 18.5 does not reach it.
+    addLandsAfterRead(prisma, state, { quantity: 1500, avgEntryKvnd: 19.8, stopLossKvnd: 18 });
+    const issues: string[] = [];
+
+    const closed = await markPositionsAndDetectExits(prisma, SESSION, marks, issues);
+
+    // Before: the 1,500 shares were sold at 19, a stop that was no longer theirs.
+    expect(closed).toBe(0);
+    expect(state.orders).toHaveLength(0);
+    expect(state.trades).toHaveLength(0);
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH);
+    expect(state.positions[0]).toMatchObject({ status: "OPEN", quantity: 1500, stopLossKvnd: 18 });
+    // Checked for this session, and said out loud.
+    expect(state.positions[0]!.lastMarkedSession).toEqual(SESSION);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatch(/STOP_LOSS_HIT exit of AAA not made, its stop and target changed/);
+  });
+
+  it("takes the new target when an ADD lowered it into the bar", async () => {
+    vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    // The stop of 19 is hit on the read; after the change the stop is 18 and the target 20.
+    const marks = new Map([["AAA", { low: 18.5, high: 20.1, close: 18.8 }]]);
+    const prisma = makeFakePrisma(state);
+    addLandsAfterRead(prisma, state, { quantity: 1500, avgEntryKvnd: 19.8, stopLossKvnd: 18, takeProfitKvnd: 20 });
+
+    expect(await markPositionsAndDetectExits(prisma, SESSION, marks)).toBe(1);
+    expect(state.trades[0]).toMatchObject({ quantity: 1500, exitKvnd: 20, exitReason: "TAKE_PROFIT_HIT" });
+  });
+
   it("reports the exit, and sells nothing, when the position changes a second time", async () => {
     vi.stubEnv("PAPER_LAB_DNA_ENGINE", "false");
     const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);

@@ -23,6 +23,13 @@ export type OrderValidationContext = {
   tradable: boolean;
   prevCloseKVnd: number | null;
   sessionCloseKVnd: number;
+  /**
+   * The session's own price limits. When both are given the entry price is
+   * checked against them, and the flat band around the previous close (7%,
+   * right for HOSE only) is not used.
+   */
+  ceilingKVnd?: number | null;
+  floorKVnd?: number | null;
 };
 
 export type OrderValidationResult =
@@ -85,7 +92,11 @@ export function validateAgentDecisionForExecution(
         reasons.push("Insufficient cash");
       }
 
-      if (ctx.prevCloseKVnd != null && !isWithinLimitBand(entry, ctx.prevCloseKVnd, PAPER_VN_LIMIT_BAND_PCT)) {
+      if (ctx.ceilingKVnd != null && ctx.floorKVnd != null) {
+        if (entry > ctx.ceilingKVnd + 0.001 || entry < ctx.floorKVnd - 0.001) {
+          reasons.push("Entry price outside the session's floor and ceiling");
+        }
+      } else if (ctx.prevCloseKVnd != null && !isWithinLimitBand(entry, ctx.prevCloseKVnd, PAPER_VN_LIMIT_BAND_PCT)) {
         reasons.push("Entry price outside VN limit band");
       }
 

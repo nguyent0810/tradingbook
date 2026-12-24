@@ -21,6 +21,12 @@ function toPrismaAction(action: AgentDecisionOutput["action"]): PaperAgentAction
   return action as PaperAgentAction;
 }
 
+/**
+ * One decision is three rows: the decision, what it was shown (input) and what
+ * it said (output). They are written in ONE transaction. Written apart, a run
+ * killed between them left a decision with no output: it counted as "this agent
+ * has decided" and could never be executed, because execution reads the output.
+ */
 export async function persistAgentDecisions(
   prisma: PrismaClient,
   params: {
@@ -42,7 +48,8 @@ export async function persistAgentDecisions(
     const validationStatus = parsed.success ? "VALID" : "INVALID";
     const validationErrors = parsed.success ? undefined : parsed.error.flatten();
 
-    const decision = await prisma.agentDecision.create({
+    const decisionId = await prisma.$transaction(async (tx) => {
+    const decision = await tx.agentDecision.create({
       data: {
         id: raw.decision_id,
         agentId: params.agentDbId,
@@ -63,19 +70,83 @@ export async function persistAgentDecisions(
     });
 
     if (params.inputBundle) {
-      await prisma.agentDecisionInput.create({
+      await tx.agentDecisionInput.create({
         data: { decisionId: decision.id, payload: params.inputBundle as object },
       });
     }
 
-    await prisma.agentDecisionOutput.create({
+    await tx.agentDecisionOutput.create({
       data: { decisionId: decision.id, payload: raw as object },
     });
 
-    ids.push(decision.id);
+    return decision.id;
+    });
+
+    ids.push(decisionId);
   }
 
   return ids;
+}
+
+/**
+ * The symbols this agent already has a COMPLETE decision for on the session.
+ *
+ * A session that was killed part-way is run again. The agent then decides only
+ * on the symbols it has not decided yet. (It used to be skipped whole as soon
+ * as one decision of the session existed, so a run killed after the first
+ * decision lost all the others and the session was still marked completed.)
+ *
+ * A decision with no output row is what a killed run left before the three
+ * rows were one transaction. It was never executed (execution needs the
+ * output), so it is removed here and the symbol is decided again.
+ */
+export type UnwrittenDecision = { agentSlug: string; symbol: string; message: string };
+
+export type AgentRunResult = {
+  decisionsCreated: number;
+  errors: string[];
+  /**
+   * Decisions that were made and could not be stored. One failed write does not
+   * stop the symbols after it. The session they belong to is not finished: the
+   * caller must leave it to be resumed (a resumed session decides again on
+   * exactly the symbols with no stored decision).
+   */
+  decisionsNotWritten: UnwrittenDecision[];
+};
+
+/** Records one decision that could not be stored, and goes on. */
+async function noteUnwritten(
+  prisma: PrismaClient,
+  agent: { id: string; slug: string },
+  symbol: string,
+  jobName: string,
+  error: unknown,
+  out: { errors: string[]; decisionsNotWritten: UnwrittenDecision[] }
+): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error);
+  out.decisionsNotWritten.push({ agentSlug: agent.slug, symbol, message });
+  out.errors.push(`${agent.slug}: decision on ${symbol} not written: ${message}`);
+  // Best effort: the database may be the thing that is failing.
+  await prisma.agentError
+    .create({ data: { agentId: agent.id, jobName, message: `decision on ${symbol} not written: ${message}` } })
+    .catch(() => undefined);
+}
+
+export async function decidedSymbols(
+  prisma: PrismaClient,
+  agentId: string,
+  sessionDate: Date
+): Promise<Set<string>> {
+  const rows = await prisma.agentDecision.findMany({
+    where: { agentId, sessionDate },
+    select: { id: true, symbol: true, output: { select: { id: true } }, order: { select: { id: true } } },
+  });
+  const unfinished = rows.filter((r) => r.output == null && r.order == null);
+  if (unfinished.length > 0) {
+    await prisma.agentDecision.deleteMany({ where: { id: { in: unfinished.map((r) => r.id) } } });
+  }
+  const gone = new Set(unfinished.map((r) => r.id));
+  return new Set(rows.filter((r) => !gone.has(r.id)).map((r) => r.symbol));
 }
 
 export async function runMockAgentsForSession(
@@ -83,7 +154,7 @@ export async function runMockAgentsForSession(
   sessionDate: Date,
   bundles: MarketContextBundle[],
   agentSlugs?: string[]
-): Promise<{ decisionsCreated: number; errors: string[] }> {
+): Promise<AgentRunResult> {
   // Phase 2: when the DNA engine flag is ON, decision generation is produced by
   // the deterministic Fund Manager evaluator instead of the legacy predicates.
   // When OFF (default), the legacy path below runs completely unchanged.
@@ -101,12 +172,12 @@ export async function runMockAgentsForSession(
 
   let decisionsCreated = 0;
   const errors: string[] = [];
+  const decisionsNotWritten: UnwrittenDecision[] = [];
 
   for (const agent of agents) {
-    const existing = await prisma.agentDecision.count({
-      where: { agentId: agent.id, sessionDate },
-    });
-    if (existing > 0) continue;
+    const decided = await decidedSymbols(prisma, agent.id, sessionDate);
+    if (bundles.length > 0 && bundles.every((b) => decided.has(b.symbol))) continue;
+    if (bundles.length === 0 && decided.size > 0) continue;
 
     const runner = getMockAgent(agent.slug);
     if (!runner) {
@@ -118,20 +189,25 @@ export async function runMockAgentsForSession(
       const sessionKey = sessionDate.toISOString().slice(0, 10);
       const decisions = await runner.run({ bundles, sessionDate: sessionKey });
       for (const bundle of bundles) {
+        if (decided.has(bundle.symbol)) continue;
         const symbolDecisions = decisions.filter((d) => d.symbol === bundle.symbol);
         if (symbolDecisions.length === 0) continue;
-        const ids = await persistAgentDecisions(prisma, {
-          agentDbId: agent.id,
-          agentVersion: "1.0.0",
-          sessionDate,
-          decisions: symbolDecisions,
-          inputBundle: bundle,
-          regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions
-            ? sessionDate
-            : null,
-          memorySnapshot: bundle.agentMemoryRecall ?? null,
-        });
-        decisionsCreated += ids.length;
+        try {
+          const ids = await persistAgentDecisions(prisma, {
+            agentDbId: agent.id,
+            agentVersion: "1.0.0",
+            sessionDate,
+            decisions: symbolDecisions,
+            inputBundle: bundle,
+            regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions
+              ? sessionDate
+              : null,
+            memorySnapshot: bundle.agentMemoryRecall ?? null,
+          });
+          decisionsCreated += ids.length;
+        } catch (err) {
+          await noteUnwritten(prisma, agent, bundle.symbol, "run-mock-agents", err, { errors, decisionsNotWritten });
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -146,7 +222,7 @@ export async function runMockAgentsForSession(
     }
   }
 
-  return { decisionsCreated, errors };
+  return { decisionsCreated, errors, decisionsNotWritten };
 }
 
 /**
@@ -159,7 +235,7 @@ export async function runDnaManagersForSession(
   sessionDate: Date,
   bundles: MarketContextBundle[],
   agentSlugs?: string[]
-): Promise<{ decisionsCreated: number; errors: string[] }> {
+): Promise<AgentRunResult> {
   const agents = await prisma.paperAgent.findMany({
     where: {
       active: true,
@@ -170,6 +246,7 @@ export async function runDnaManagersForSession(
 
   let decisionsCreated = 0;
   const errors: string[] = [];
+  const decisionsNotWritten: UnwrittenDecision[] = [];
   const sessionKey = sessionDate.toISOString().slice(0, 10);
   // Market memory dated <= S-1 (loaded once; same for all managers). No lookahead.
   const memory = (await loadMarketMemory(prisma, sessionDate)) ?? undefined;
@@ -181,10 +258,12 @@ export async function runDnaManagersForSession(
       continue;
     }
 
-    const existing = await prisma.agentDecision.count({
-      where: { agentId: agent.id, sessionDate },
-    });
-    if (existing > 0) continue;
+    // Resumed session: only what this agent has not decided yet. The portfolio
+    // is what it was when the first run decided (decisions are executed after
+    // all of an agent's decisions are written), so the same rules give the
+    // decisions the first run would have gone on to write.
+    const decided = await decidedSymbols(prisma, agent.id, sessionDate);
+    if (bundles.every((b) => decided.has(b.symbol))) continue;
 
     try {
       const navFallback = bundles[0]?.portfolioState.navVnd ?? PAPER_INITIAL_CAPITAL_VND;
@@ -219,16 +298,22 @@ export async function runDnaManagersForSession(
       }
 
       for (const { bundle, decision } of toPersist) {
-        const ids = await persistAgentDecisions(prisma, {
-          agentDbId: agent.id,
-          agentVersion: dna.versioning.dnaVersion,
-          sessionDate,
-          decisions: [decision],
-          inputBundle: bundle,
-          regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions ? sessionDate : null,
-          memorySnapshot: bundle.agentMemoryRecall ?? null,
-        });
-        decisionsCreated += ids.length;
+        if (decided.has(bundle.symbol)) continue;
+        try {
+          const ids = await persistAgentDecisions(prisma, {
+            agentDbId: agent.id,
+            agentVersion: dna.versioning.dnaVersion,
+            sessionDate,
+            decisions: [decision],
+            inputBundle: bundle,
+            regimeSnapshotSessionDate: bundle.marketRegime.regimeDimensions ? sessionDate : null,
+            memorySnapshot: bundle.agentMemoryRecall ?? null,
+          });
+          decisionsCreated += ids.length;
+        } catch (err) {
+          // The symbols after this one are still written.
+          await noteUnwritten(prisma, agent, bundle.symbol, "run-dna-managers", err, { errors, decisionsNotWritten });
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -239,7 +324,7 @@ export async function runDnaManagersForSession(
     }
   }
 
-  return { decisionsCreated, errors };
+  return { decisionsCreated, errors, decisionsNotWritten };
 }
 
 export { MOCK_AGENTS };
