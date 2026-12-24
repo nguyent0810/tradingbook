@@ -10,15 +10,37 @@ import type {
   F3BattleDetail,
   F3ViewModel,
 } from "@/lib/paper-lab/terminal/f3-view-model";
+import type { ArenaSessionNotices } from "@/lib/paper-lab/terminal/session-notices";
 
 export type ArenaScreenProps = {
   model: F3ViewModel;
   loadError: string | null;
   /** Số đo bảng xếp hạng thuộc một phiên cũ hơn phiên thị trường gần nhất. */
   stale: { sessionLabel: string; consequence: string } | null;
+  /**
+   * Những điều làm số liệu của phiên mới nhất phải được đọc khác đi (phiên bị
+   * đóng thiếu quyết định, vị thế chưa điều chỉnh giá). `null` ở phiên thường.
+   */
+  notices?: ArenaSessionNotices | null;
 };
 
-type Open = { kind: "agent"; row: F3AgentRow } | { kind: "battle"; id: string } | null;
+type Open =
+  | { kind: "agent"; row: F3AgentRow }
+  | { kind: "battle"; id: string }
+  | { kind: "missing" }
+  | { kind: "unadjusted" }
+  | null;
+
+/** Dấu cạnh tên tác tử có chú thích về phiên; nội dung nằm trong ngăn chi tiết. */
+function NoteMark({ notes }: { notes: string[] | undefined }) {
+  if (!notes || notes.length === 0) return null;
+  return (
+    <span className="lt-pl-mark" data-testid="arena-agent-mark">
+      <span aria-hidden="true">※</span>
+      <span className="lt-sr-only">Có chú thích về phiên: {notes.join(" ")}</span>
+    </span>
+  );
+}
 
 function Chevron() {
   return (
@@ -40,12 +62,15 @@ function Signed({ value }: { value: number | null }) {
  * Màn Đấu trường mô phỏng (thay F3 terminal), cùng F3ViewModel.
  * Bảng xếp hạng và trận đấu là danh sách bấm được; chi tiết mở trong ngăn bên.
  */
-export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
+export function ArenaScreen({ model, loadError, stale, notices = null }: ArenaScreenProps) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const battle: F3BattleDetail | null =
     open?.kind === "battle" ? (model.battleDetails[open.id] ?? null) : null;
   const { disclaimer } = model;
+  const missing = notices?.missingDecisions ?? null;
+  const unadjusted = notices?.unadjusted ?? null;
+  const agentNotes = notices?.agentNotes ?? {};
 
   return (
     <div className="lt-page" data-testid="f3-arena">
@@ -79,6 +104,28 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
         <div className="lt-banner" role="status">
           <strong>Số đo đang ở phiên {stale.sessionLabel}</strong>
           {stale.consequence}
+        </div>
+      ) : null}
+      {missing ? (
+        <div className="lt-banner lt-pl-notice" role="status" data-testid="arena-notice-missing">
+          <div>
+            <strong>{missing.title}</strong>
+            {missing.body}
+          </div>
+          <button type="button" className="lt-linkbtn" onClick={() => setOpen({ kind: "missing" })}>
+            Xem các quyết định →
+          </button>
+        </div>
+      ) : null}
+      {unadjusted ? (
+        <div className="lt-banner lt-pl-notice" role="status" data-testid="arena-notice-unadjusted">
+          <div>
+            <strong>{unadjusted.title}</strong>
+            {unadjusted.body}
+          </div>
+          <button type="button" className="lt-linkbtn" onClick={() => setOpen({ kind: "unadjusted" })}>
+            Xem các vị thế →
+          </button>
         </div>
       ) : null}
       {loadError ? (
@@ -137,6 +184,7 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
                     >
                       {row.name}
                     </button>
+                    <NoteMark notes={agentNotes[row.agentId]} />
                   </th>
                   <td>
                     <span className="lt-pl-class" style={{ color: row.classColor }}>
@@ -177,7 +225,8 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
                 >
                   <span className="lt-pl-rank lt-num">{row.rank}</span>
                   <span className="lt-item__main">
-                    <span style={{ fontWeight: 600, color: "var(--lt-ink)" }}>{row.name}</span>{" "}
+                    <span style={{ fontWeight: 600, color: "var(--lt-ink)" }}>{row.name}</span>
+                    <NoteMark notes={agentNotes[row.agentId]} />{" "}
                     <span className="lt-pl-class" style={{ color: row.classColor }}>
                       {row.classLabel}
                     </span>
@@ -369,6 +418,16 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
                 { k: "Sụt giảm tối đa", v: fmtPct(open.row.maxDrawdownPct, 1) },
               ]}
             />
+            {(agentNotes[open.row.agentId] ?? []).length > 0 ? (
+              <div className="lt-pl-notes" data-testid="arena-agent-notes">
+                <div className="lt-pl-notes__title">Về phiên {notices?.sessionLabel}</div>
+                <ul>
+                  {(agentNotes[open.row.agentId] ?? []).map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="lt-actions">
               <Link
                 href={`/paper-lab/agents/${encodeURIComponent(open.row.agentId)}`}
@@ -377,6 +436,52 @@ export function ArenaScreen({ model, loadError, stale }: ArenaScreenProps) {
                 Hồ sơ tác tử
               </Link>
             </div>
+          </>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        open={open?.kind === "missing"}
+        title="Quyết định không lưu được"
+        subtitle={missing ? `Phiên ${notices?.sessionLabel} · ${missing.count} quyết định` : undefined}
+        onClose={close}
+      >
+        {open?.kind === "missing" && missing ? (
+          <>
+            <p className="lt-note">{missing.body}</p>
+            <p className="lt-note">
+              Kết quả phiên này của các tác tử dưới đây không gồm những quyết định đó. Đây là mô tả, không
+              phải chỉ dẫn giao dịch.
+            </p>
+            <KeyValues rows={missing.groups.map((g) => ({ k: g.agentName, v: g.symbols.join(", ") }))} />
+          </>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        open={open?.kind === "unadjusted"}
+        title="Vị thế chưa điều chỉnh giá"
+        subtitle={unadjusted ? `Phiên ${notices?.sessionLabel} · ${unadjusted.count} vị thế` : undefined}
+        onClose={close}
+      >
+        {open?.kind === "unadjusted" && unadjusted ? (
+          <>
+            <p className="lt-note">{unadjusted.body}</p>
+            <p className="lt-note">{unadjusted.consequence}</p>
+            {unadjusted.rows.map((row) => (
+              <div key={row.key} className="lt-pl-entry">
+                <div className="lt-pl-entry__head">
+                  <span style={{ fontWeight: 600 }}>{row.symbol}</span>
+                  <span className="lt-note">{row.agentName}</span>
+                </div>
+                <KeyValues
+                  rows={[
+                    { k: "Vì sao chưa điều chỉnh", v: row.reasonLabel },
+                    { k: "Hệ số (giá mới ÷ giá cũ)", v: <span className="lt-num">{row.factorLabel}</span> },
+                  ]}
+                />
+              </div>
+            ))}
           </>
         ) : null}
       </Drawer>

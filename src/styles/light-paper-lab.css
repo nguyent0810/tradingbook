@@ -170,3 +170,38 @@
     display: none;
   }
 }
+
+/* ── Chú thích về phiên (quyết định không lưu được, vị thế chưa điều chỉnh giá) ── */
+.lt-pl-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.lt-pl-notice .lt-linkbtn {
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.lt-pl-mark {
+  margin-left: 4px;
+  color: var(--lt-warn);
+  font-weight: 700;
+}
+.lt-pl-notes {
+  border-radius: var(--lt-radius-sm);
+  padding: 10px 14px;
+  background: var(--lt-warn-soft);
+  color: var(--lt-warn);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.lt-pl-notes__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.lt-pl-notes ul {
+  margin: 0;
+  padding-left: 18px;
+}

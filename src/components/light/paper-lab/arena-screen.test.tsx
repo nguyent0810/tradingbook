@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { F3ViewModel } from "@/lib/paper-lab/terminal/f3-view-model";
+import { buildArenaSessionNotices } from "@/lib/paper-lab/terminal/session-notices";
 import { ArenaScreen } from "./arena-screen";
 
 const EMPTY: F3ViewModel = {
@@ -79,5 +80,56 @@ describe("ArenaScreen", () => {
     const battles = out.slice(start, out.indexOf("</table>", start));
     expect(battles).toContain("(2 tác tử)");
     expect(battles).toContain('aria-label="Chi tiết trận FPT phiên 15/12/2026"');
+  });
+
+  describe("chú thích về phiên", () => {
+    const notices = buildArenaSessionNotices({
+      sessionDate: "2026-12-23",
+      decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
+      positionsNotAdjusted: [
+        { agentSlug: "khac", agentName: "Động lượng", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown" },
+      ],
+    });
+    const withNotices = (n: typeof notices) =>
+      renderToStaticMarkup(<ArenaScreen model={FULL} loadError={null} stale={null} notices={n} />);
+
+    it("phiên thường không vẽ thêm gì", () => {
+      for (const out of [html(FULL), withNotices(null)]) {
+        expect(out).not.toContain("arena-notice-");
+        expect(out).not.toContain("arena-agent-mark");
+      }
+    });
+
+    it("phiên thiếu quyết định và vị thế chưa điều chỉnh giá mỗi thứ một băng", () => {
+      const out = withNotices(notices);
+      expect(out).toContain('data-testid="arena-notice-missing"');
+      expect(out).toContain("Phiên 23/12/2026 thiếu 1 quyết định");
+      expect(out).toContain('data-testid="arena-notice-unadjusted"');
+      expect(out).toContain("1 vị thế đứng ngoài phiên 23/12/2026");
+    });
+
+    it("chỉ có một loại thì chỉ một băng", () => {
+      const out = withNotices(
+        buildArenaSessionNotices({
+          sessionDate: "2026-12-23",
+          decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
+        }),
+      );
+      expect(out).toContain('data-testid="arena-notice-missing"');
+      expect(out).not.toContain('data-testid="arena-notice-unadjusted"');
+    });
+
+    it("dòng của tác tử liên quan có dấu chú thích, đọc được bằng trình đọc màn hình", () => {
+      const out = withNotices(notices);
+      // Bảng và danh sách di động mỗi nơi một dấu cho "kien-nhan"; "khac" không có dòng.
+      expect(out.match(/data-testid="arena-agent-mark"/g)).toHaveLength(2);
+      expect(out).toContain("Có chú thích về phiên: Kết quả phiên 23/12/2026 không gồm quyết định trên HPG.");
+    });
+
+    it("không in slug hay mã lý do", () => {
+      const out = withNotices(notices);
+      expect(out).not.toContain("adjustment_unknown");
+      expect(out).not.toContain("2026-12-23");
+    });
   });
 });
