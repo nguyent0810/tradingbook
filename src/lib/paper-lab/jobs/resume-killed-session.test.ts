@@ -421,12 +421,12 @@ describe("a session killed part-way and run again", () => {
       },
     } as unknown as PrismaClient;
 
-    // The slow run read the row on its claim (attempts 3) ...
-    const slow = await readDecisionWriteGate(ledger, SESSION);
+    // The slow run claimed the session at attempt 3 ...
+    const slow = await readDecisionWriteGate(ledger, SESSION, 3);
     expect(slow.claimAttempts).toBe(3);
     // ... was taken over 15 minutes later (attempts 4), and the new run gave up on ZZZ.
     row.attempts = 4;
-    const fresh = await readDecisionWriteGate(ledger, SESSION);
+    const fresh = await readDecisionWriteGate(ledger, SESSION, 4);
     await recordGivingUp(ledger, SESSION, fresh, "other_agent", [{ agentSlug: "other_agent", symbol: "ZZZ", message: "x" }]);
     const recorded = { decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: ["other_agent: ZZZ"] };
     expect(row.summaryJson).toEqual(recorded);
@@ -442,6 +442,21 @@ describe("a session killed part-way and run again", () => {
       stopForUnwrittenDecisions(ledger, SESSION, [{ agentSlug: AGENT.slug, symbol: "BBB", message: "x" }], waiting, [])
     ).rejects.toThrow(/no longer this run's/);
     expect(row.summaryJson).toEqual(recorded);
+  });
+
+  it("the proof of ownership is the claim's own value, not what the row says when the gate is read", async () => {
+    // Run A claimed at attempt 1 and was slow to reach the gate; run B took the
+    // session over in between, so the row now says 2.
+    const row = { status: "STARTED", attempts: 2, summaryJson: null as unknown };
+    const ledger = { paperLabSessionRun: { findUnique: async () => ({ ...row }) } } as unknown as PrismaClient;
+
+    // Reading the row's value here would hand A the number 2, B's proof, and
+    // A's writes would pass. With its own claim's value, A is stopped at once.
+    await expect(readDecisionWriteGate(ledger, SESSION, 1)).rejects.toThrow(/no longer this run's \(claimed at attempt 1, now at 2\)/);
+    // B, with the value its own claim wrote, goes on.
+    expect((await readDecisionWriteGate(ledger, SESSION, 2)).claimAttempts).toBe(2);
+    // A caller that passes no claim is not conditional on anything.
+    expect((await readDecisionWriteGate(ledger, SESSION)).claimAttempts).toBeNull();
   });
 
   it("a decision an older run left without its output is decided again, not kept as 'decided'", async () => {

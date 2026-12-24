@@ -47,6 +47,14 @@ export type ClaimResult =
   | "busy";
 
 /**
+ * A claim with the proof of it: the ledger row's `attempts` as THIS claim wrote
+ * it (1 for a new row, the raised value for a take-over; null when nothing was
+ * claimed). Every later write of the run to that row is conditional on it, so
+ * a run that was itself taken over cannot write as if it still held the session.
+ */
+export type SessionClaim = { result: ClaimResult; attempts: number | null };
+
+/**
  * What became of an attempt to skip a session:
  * - "skipped": this run recorded the skip;
  * - "done":    the session was already COMPLETED or SKIPPED;
@@ -83,9 +91,11 @@ export type SessionDeps<S> = {
    * the session. Such a session is never skipped (see the rule above).
    */
   begun?: (session: string) => Promise<boolean>;
-  claim: (session: string) => Promise<ClaimResult>;
-  process: (session: string, ctx: { resumed: boolean }) => Promise<S>;
-  complete: (session: string, summary: S) => Promise<void>;
+  /** A bare result is a claim without proof (`attempts` null): nothing is conditional on it. */
+  claim: (session: string) => Promise<ClaimResult | SessionClaim>;
+  process: (session: string, ctx: { resumed: boolean; claimAttempts: number | null }) => Promise<S>;
+  /** Must throw when the session is no longer this run's: it is then reported as failed, not completed. */
+  complete: (session: string, summary: S, ctx: { claimAttempts: number | null }) => Promise<void>;
   skip: (session: string, reason: SkipReason, detail: string) => Promise<SkipResult>;
   timeBudgetMs?: number;
   catchUpWindow?: number;
@@ -189,7 +199,9 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
       continue;
     }
 
-    const claim = await deps.claim(session);
+    const claimed = await deps.claim(session);
+    const claim = typeof claimed === "string" ? claimed : claimed.result;
+    const claimAttempts = typeof claimed === "string" ? null : claimed.attempts;
     if (claim === "done") continue;
     if (claim === "busy") {
       out.push({ session, outcome: "busy", detail: "another run is processing this session" });
@@ -199,8 +211,8 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
 
     const resumed = claim === "resumed";
     try {
-      const summary = await deps.process(session, { resumed });
-      await deps.complete(session, summary);
+      const summary = await deps.process(session, { resumed, claimAttempts });
+      await deps.complete(session, summary, { claimAttempts });
       out.push({ session, outcome: "completed", resumed, summary });
     } catch (error) {
       // The row stays STARTED: a later run resumes this session before any
