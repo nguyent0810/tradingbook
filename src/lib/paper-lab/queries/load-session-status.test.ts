@@ -17,10 +17,10 @@ const DAY = new Date("2026-12-23T00:00:00.000Z");
 const DONE = new Date("2026-12-23T15:04:10.000Z");
 
 describe("parseDecisionRefs", () => {
-  it("splits '<slug>: <symbol>' and puts the agent's name on it", () => {
+  it("splits '<slug>: <symbol>' and puts the agent's name on it; null, not the slug, for an agent that is gone", () => {
     expect(parseDecisionRefs(["momentum: FPT", "ghost: HPG"], NAMES)).toEqual([
       { agentSlug: "momentum", agentName: "Momentum", symbol: "FPT" },
-      { agentSlug: "ghost", agentName: "ghost", symbol: "HPG" },
+      { agentSlug: "ghost", agentName: null, symbol: "HPG" },
     ]);
   });
 
@@ -168,9 +168,10 @@ describe("loadPaperLabSessionStatus", () => {
     const prisma = {
       paperAgent: {
         findMany: async () => [
-          { id: "a1", slug: "mean_reversion", displayName: "Mean Reversion", portfolio: { id: "pf1" } },
-          { id: "a2", slug: "momentum", displayName: "Momentum", portfolio: { id: "pf2" } },
-          { id: "a3", slug: "newcomer", displayName: "Newcomer", portfolio: null },
+          { id: "a1", slug: "mean_reversion", displayName: "Mean Reversion", active: true, portfolio: { id: "pf1" } },
+          { id: "a2", slug: "momentum", displayName: "Momentum", active: true, portfolio: { id: "pf2" } },
+          { id: "a3", slug: "newcomer", displayName: "Newcomer", active: true, portfolio: null },
+          { id: "a0", slug: "retired", displayName: "Retired", active: false, portfolio: { id: "pf0" } },
         ],
       },
       paperLabSessionRun: {
@@ -207,11 +208,17 @@ describe("loadPaperLabSessionStatus", () => {
 
   it("reads the newest completed session and the one left started, with the agents' names", async () => {
     const { prisma } = fake({
-      latest: { sessionDate: new Date("2026-12-22T00:00:00.000Z"), finishedAt: DONE, summaryJson: { universeMode: "scan", decisionsNotWritten: [], decisionWriteFailures: 1 } },
+      latest: { sessionDate: new Date("2026-12-22T00:00:00.000Z"), finishedAt: DONE, summaryJson: { universeMode: "scan", decisionsNotWritten: ["retired: FPT", "deleted: HPG"], decisionWriteFailures: 3 } },
       waiting: { sessionDate: DAY, startedAt: DONE, attempts: 2, summaryJson: { decisionWriteFailures: 1 } },
     });
     const got = await loadPaperLabSessionStatus(prisma);
-    expect(got.latest).toMatchObject({ sessionDate: "2026-12-22", universeMode: "scan", decisionWriteFailures: 1, gaveUp: false });
+    expect(got.latest).toMatchObject({ sessionDate: "2026-12-22", universeMode: "scan", decisionWriteFailures: 3, gaveUp: true });
+    // An agent that was switched off keeps its name and is not listed; one that is gone has none.
+    expect(got.latest!.decisionsNotWritten).toEqual([
+      { agentSlug: "retired", agentName: "Retired", symbol: "FPT" },
+      { agentSlug: "deleted", agentName: null, symbol: "HPG" },
+    ]);
+    expect(got.agents.map((a) => a.agentSlug)).toEqual(["mean_reversion", "momentum", "newcomer"]);
     expect(got.waiting).toMatchObject({ sessionDate: "2026-12-23", attempts: 2, decisionWriteFailures: 1 });
   });
 });

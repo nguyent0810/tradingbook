@@ -17,14 +17,19 @@ import { MAX_DECISION_WRITE_FAILURES } from "@/lib/paper-lab/jobs/run-paper-lab-
 
 export type SessionDecisionRef = {
   agentSlug: string;
-  /** The agent's display name; the slug when the agent is not (or no longer) known. */
-  agentName: string;
+  /**
+   * The agent's display name. Null when no agent has this slug any more (the
+   * summary outlived it): show the slug. An agent that was only switched off
+   * still has its name.
+   */
+  agentName: string | null;
   symbol: string;
 };
 
 export type SessionNotAdjustedPosition = {
   agentSlug: string;
-  agentName: string;
+  /** Null when no agent has this slug any more. */
+  agentName: string | null;
   symbol: string;
   positionId: string;
   /** Null when the adjustment itself could not be determined. */
@@ -45,7 +50,8 @@ export type SessionNotAdjustedPosition = {
 
 export type SessionCorporateAction = {
   agentSlug: string;
-  agentName: string;
+  /** Null when no agent has this slug any more. */
+  agentName: string | null;
   symbol: string;
   positionId: string;
   factor: number;
@@ -141,7 +147,7 @@ const record = (v: unknown): Record<string, unknown> | null =>
   v != null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
-const nameOf = (names: Names, slug: string) => names.get(slug) ?? slug;
+const nameOf = (names: Names, slug: string): string | null => names.get(slug) ?? null;
 
 /** "<agent slug>: <symbol>" as the job writes it. Entries of any other shape are dropped. */
 export function parseDecisionRefs(value: unknown, names: Names): SessionDecisionRef[] | null {
@@ -269,10 +275,10 @@ export function realizedSplit(realizedPnlVnd: number | null, fractionRealizedVnd
 
 /** Five reads, no write. */
 export async function loadPaperLabSessionStatus(prisma: PrismaClient): Promise<PaperLabSessionStatus> {
-  const [agents, latestRow, waitingRow, fractions] = await Promise.all([
+  const [everyAgent, latestRow, waitingRow, fractions] = await Promise.all([
+    // Every agent, for the names: a summary can name one that was switched off since.
     prisma.paperAgent.findMany({
-      where: { active: true },
-      select: { id: true, slug: true, displayName: true, portfolio: { select: { id: true } } },
+      select: { id: true, slug: true, displayName: true, active: true, portfolio: { select: { id: true } } },
       orderBy: { slug: "asc" },
     }),
     prisma.paperLabSessionRun.findFirst({
@@ -291,7 +297,8 @@ export async function loadPaperLabSessionStatus(prisma: PrismaClient): Promise<P
       _sum: { fractionRealizedVnd: true },
     }),
   ]);
-  const names = new Map(agents.map((a) => [a.slug, a.displayName]));
+  const names = new Map(everyAgent.map((a) => [a.slug, a.displayName]));
+  const agents = everyAgent.filter((a) => a.active);
   const fractionByPortfolio = new Map(fractions.map((f) => [f.portfolioId, Number(f._sum.fractionRealizedVnd ?? 0)]));
 
   // Each agent's newest performance row (the Arena's realized figure).
