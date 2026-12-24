@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { queryHallOfFame } from "@/lib/lab/hall-of-fame/detect-achievements";
 import { loadPaperLabPage } from "@/lib/paper-lab/load-paper-lab-page";
 import { loadArenaBattlesResult } from "@/lib/paper-lab/queries/load-arena-battles";
+import { loadArenaSessionNotices } from "@/lib/paper-lab/terminal/load-session-notices";
 import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-session";
 import { fmtSessionDate } from "@/lib/format/vn";
 import {
@@ -73,7 +74,7 @@ async function loadHumanCalls() {
 export default async function PaperLabPage() {
   await connection();
 
-  const [page, battles, hof, agentClassBySlug, humanCalls, decisionCount, marketSession] =
+  const [page, battles, hof, agentClassBySlug, humanCalls, decisionCount, marketSession, notices] =
     await Promise.all([
       loadPaperLabPage(),
       loadArenaBattlesResult(),
@@ -90,6 +91,8 @@ export default async function PaperLabPage() {
       () => getExpectedLatestSessionFromIndexBars(prisma),
       null
     ),
+    // Chú thích về phiên là phần thêm: đọc lỗi thì không vẽ gì, trang vẫn như cũ.
+    loadArenaSessionNotices(prisma),
   ]);
 
   // Chỉ dữ liệu THẬT mới được vào view model. Rỗng hay lỗi đều cho mảng trống
@@ -163,5 +166,5 @@ export default async function PaperLabPage() {
       .filter(Boolean)
       .join(String.fromCharCode(10)) || null;
 
-  return <ArenaScreen model={model} loadError={loadError} stale={stale} />;
+  return <ArenaScreen model={model} loadError={loadError} stale={stale} notices={notices} />;
 }

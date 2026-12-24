@@ -56,6 +56,7 @@ const notices = buildArenaSessionNotices({
         symbol: "MWG",
         positionId: "c2",
         factor: 0.6,
+        source: "adjusted_prices",
         quantityBefore: 1,
         quantityAfter: 1,
         cashVnd: 60000,

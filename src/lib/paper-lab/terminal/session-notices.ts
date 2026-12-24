@@ -1,79 +1,24 @@
 import { fmtNum, fmtSessionDate, fmtShares, fmtVnd, fmtVndSigned } from "@/lib/format/vn";
+import type {
+  AgentRealizedSplit,
+  LatestSessionStatus,
+  SessionCorporateAction,
+} from "@/lib/paper-lab/queries/load-session-status";
 
 /**
- * Đầu vào: `PaperLabSessionStatus` của BE
- * (`loadPaperLabSessionStatus`, src/lib/paper-lab/queries/load-session-status.ts,
- * nhánh be/arena-session-status — CHƯA trên main).
- *
- * Các kiểu dưới đây chép đúng chữ ký đó, chỉ những trường màn hình dùng, để
- * nhánh này biên dịch được trước khi tệp của BE lên main. Giá trị BE trả về gán
- * thẳng vào được (cùng cấu trúc). Khi tệp của BE có trên main: thay bằng import.
+ * Đầu vào: những phần của `PaperLabSessionStatus` (BE, load-session-status.ts)
+ * mà màn hình đọc. Giá trị `loadPaperLabSessionStatus` trả về gán thẳng vào được.
  *
  * NULL KHÁC 0. `null` = tóm tắt của phiên không có trường đó (phiên chạy bằng mã
  * cũ, hoặc phiên theo bộ quét với hai trường điều chỉnh giá): không có dữ liệu,
  * màn hình không vẽ gì. `[]`/`0` = có trường và nó nói "không có".
  */
 export type ArenaSessionStatusInput = {
-  latest: ArenaLatestSession | null;
+  latest:
+    | (Pick<LatestSessionStatus, "sessionDate" | "decisionsNotWritten" | "positionsNotAdjusted"> &
+        Partial<Pick<LatestSessionStatus, "corporateActionsApplied">>)
+    | null;
   agents?: AgentRealizedSplit[] | null;
-};
-
-export type ArenaLatestSession = {
-  /** `YYYY-MM-DD`. */
-  sessionDate: string;
-  universeMode?: "scan" | "free" | null;
-  /** Quyết định đã ra nhưng không lưu được; chỉ khác rỗng khi phiên bị đóng thiếu chúng. */
-  decisionsNotWritten: SessionAgentSymbol[] | null;
-  decisionWriteFailures?: number | null;
-  gaveUp?: boolean | null;
-  /** Vị thế không đưa được về giá sau điều chỉnh; phiên không giao dịch chúng. */
-  positionsNotAdjusted: SessionUnadjustedPosition[] | null;
-  /** Vị thế đã được quy đổi về giá mới trước khi phiên giao dịch. */
-  corporateActionsApplied?: SessionCorporateAction[] | null;
-};
-
-export type SessionAgentSymbol = {
-  agentSlug: string;
-  /** Tên hiển thị; `null` khi không còn tác tử nào mang slug đó. */
-  agentName: string | null;
-  symbol: string;
-};
-
-export type SessionUnadjustedPosition = SessionAgentSymbol & {
-  positionId: string;
-  /** Giá mới ÷ giá cũ. `null` khi không xác định được có điều chỉnh hay không. */
-  factor: number | null;
-  /** Mã lý do của BE; chỉ dùng để tra nhãn, không in ra. */
-  why: string;
-  /**
-   * Cách vị thế được định giá trong NAV của phiên: một ƯỚC TÍNH, không phải giá
-   * đóng cửa. `null`/vắng: tóm tắt có từ trước khi có ước tính — không có dữ liệu.
-   */
-  valuation?: "pre_adjustment_basis" | "carried_forward" | null;
-  /** Giá dùng để ước tính, nghìn đồng, theo giá cũ của vị thế. `null` cùng `valuation`. */
-  markKvnd?: number | null;
-};
-
-export type SessionCorporateAction = SessionAgentSymbol & {
-  positionId: string;
-  factor: number;
-  quantityBefore: number;
-  quantityAfter: number;
-  /** Tiền trả cho phần lẻ cổ phiếu. */
-  cashVnd: number;
-  /** Phần của `cashVnd` ghi thẳng vào lãi/lỗ đã thực hiện. `null` ở tóm tắt cũ. */
-  fractionRealizedVnd: number | null;
-};
-
-export type AgentRealizedSplit = {
-  agentSlug: string;
-  agentName: string;
-  /** Tiền thực hiện không qua lệnh nào. ĐÃ nằm trong `realizedPnlVnd`: không cộng thêm. */
-  fractionRealizedVnd: number;
-  realizedPnlVnd: number | null;
-  realizedFromTradesVnd: number | null;
-  /** `YYYY-MM-DD` của dòng hiệu suất mà hai số trên lấy từ đó. */
-  performanceSession: string | null;
 };
 
 export type SessionNoticeGroup = { agentKey: string; agentName: string; symbols: string[] };

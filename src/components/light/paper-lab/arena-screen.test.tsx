@@ -88,12 +88,16 @@ describe("ArenaScreen", () => {
         sessionDate: "2026-12-23",
         decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
         positionsNotAdjusted: [
-          { agentSlug: "khac", agentName: "Động lượng", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown" },
+          { agentSlug: "khac", agentName: "Động lượng", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown", valuation: null, markKvnd: null },
         ],
       },
     });
     const withNotices = (n: typeof notices) =>
       renderToStaticMarkup(<ArenaScreen model={FULL} loadError={null} stale={null} notices={n} />);
+
+    it("không có chú thích thì HTML giống hệt lúc chưa có tính năng", () => {
+      expect(withNotices(null)).toBe(html(FULL));
+    });
 
     it("phiên thường không vẽ thêm gì", () => {
       for (const out of [html(FULL), withNotices(null)]) {

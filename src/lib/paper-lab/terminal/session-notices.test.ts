@@ -5,19 +5,16 @@ import {
   UNADJUSTED_REASON_FALLBACK,
   UNNAMED_AGENT_LABEL,
   buildArenaSessionNotices,
-  type ArenaLatestSession,
   type ArenaSessionStatusInput,
 } from "./session-notices";
 
 const SESSION = "2026-12-23";
+type ArenaLatestSession = NonNullable<ArenaSessionStatusInput["latest"]>;
 
 /** Phiên có đủ trường và không có gì để báo. */
 const QUIET: ArenaLatestSession = {
   sessionDate: SESSION,
-  universeMode: "free",
   decisionsNotWritten: [],
-  decisionWriteFailures: 0,
-  gaveUp: false,
   positionsNotAdjusted: [],
   corporateActionsApplied: [],
 };
@@ -25,8 +22,6 @@ const of = (latest: Partial<ArenaLatestSession>): ArenaSessionStatusInput => ({ 
 
 const FULL_LATEST: ArenaLatestSession = {
   ...QUIET,
-  gaveUp: true,
-  decisionWriteFailures: 3,
   decisionsNotWritten: [
     { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" },
     { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "FPT" },
@@ -34,9 +29,9 @@ const FULL_LATEST: ArenaLatestSession = {
     { agentSlug: "dong_luong", agentName: null, symbol: "VNM" },
   ],
   positionsNotAdjusted: [
-    { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "MWG", positionId: "p1", factor: 0.03, why: "factor_out_of_range" },
-    { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "SSI", positionId: "p2", factor: null, why: "adjustment_unknown" },
-    { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "VCB", positionId: "p3", factor: 0.8, why: "a_reason_added_later" },
+    { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "MWG", positionId: "p1", factor: 0.03, why: "factor_out_of_range", valuation: null, markKvnd: null },
+    { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "SSI", positionId: "p2", factor: null, why: "adjustment_unknown", valuation: null, markKvnd: null },
+    { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "VCB", positionId: "p3", factor: 0.8, why: "a_reason_added_later" as never, valuation: null, markKvnd: null },
   ],
 };
 const FULL: ArenaSessionStatusInput = { latest: FULL_LATEST, agents: [] };
@@ -45,9 +40,9 @@ const WITH_MONEY: ArenaSessionStatusInput = {
   latest: {
     ...QUIET,
     corporateActionsApplied: [
-      { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "FPT", positionId: "c1", factor: 0.8, quantityBefore: 2400, quantityAfter: 3000, cashVnd: 0, fractionRealizedVnd: 0 },
-      { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "MWG", positionId: "c2", factor: 0.6, quantityBefore: 1, quantityAfter: 1, cashVnd: 60000, fractionRealizedVnd: 39000 },
-      { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "SSI", positionId: "c3", factor: 0.9, quantityBefore: 100, quantityAfter: 111, cashVnd: 3400, fractionRealizedVnd: null },
+      { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "FPT", positionId: "c1", factor: 0.8, source: "adjusted_prices", quantityBefore: 2400, quantityAfter: 3000, cashVnd: 0, fractionRealizedVnd: 0 },
+      { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "MWG", positionId: "c2", factor: 0.6, source: "adjusted_prices", quantityBefore: 1, quantityAfter: 1, cashVnd: 60000, fractionRealizedVnd: 39000 },
+      { agentSlug: "dong_luong", agentName: "Động lượng", symbol: "SSI", positionId: "c3", factor: 0.9, source: "adjusted_prices", quantityBefore: 100, quantityAfter: 111, cashVnd: 3400, fractionRealizedVnd: null },
     ],
   },
   agents: [
@@ -114,10 +109,7 @@ describe("buildArenaSessionNotices", () => {
     expect(
       buildArenaSessionNotices(
         of({
-          universeMode: null,
           decisionsNotWritten: null,
-          decisionWriteFailures: null,
-          gaveUp: null,
           positionsNotAdjusted: null,
           corporateActionsApplied: null,
         }),
