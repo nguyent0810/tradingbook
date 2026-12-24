@@ -437,6 +437,8 @@ export async function executeAgentDecisions(
      * not be put on the position: nothing is traded on them this session.
      */
     notAdjustedSymbols?: ReadonlySet<string>;
+    /** Estimates for those positions: the NAV the orders are sized on is the NAV that is written. */
+    markOverrides?: MarkOverrides;
   }
 ): Promise<void> {
   const { agent, sessionDate, bundles, barMarks, closeMarks } = p;
@@ -468,7 +470,7 @@ export async function executeAgentDecisions(
     const bar = barMarks.get(dec.symbol);
     if (!bar) continue;
 
-    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks);
+    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks, p.markOverrides);
     const newToday = await prisma.paperOrder.count({
       where: {
         portfolioId: agent.portfolio.id,
@@ -755,6 +757,10 @@ async function processFreeUniverseSession(
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
   const notAdjustedSymbols = (portfolioId: string) =>
     new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
+  // What those positions are worth: an estimate, named, made ONCE here. The
+  // NAV an agent is shown, the NAV its orders are sized on and the NAV the
+  // close-out writes are the same figure.
+  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
 
   const pendingFirst = await settlePendingExits(prisma, {
     sessionDate,
@@ -772,11 +778,12 @@ async function processFreeUniverseSession(
 
   for (const agent of agents) {
     if (!agent.portfolio) continue;
-    const view = await buildAgentSessionView(prisma, session, {
-      id: agent.id,
-      slug: agent.slug,
-      portfolioId: agent.portfolio.id,
-    });
+    const view = await buildAgentSessionView(
+      prisma,
+      session,
+      { id: agent.id, slug: agent.slug, portfolioId: agent.portfolio.id },
+      markOverrides
+    );
     const held = view.bundles.filter((b) => b.existingPosition != null).length;
     perAgent[agent.slug] = {
       qualifying: view.qualifying,
@@ -810,13 +817,12 @@ async function processFreeUniverseSession(
       closeMarks: session.closeMarks,
       free: { scannerView: (symbol) => scannerViewFor(session, symbol, view.ranked.get(symbol)) },
       notAdjustedSymbols: notAdjustedSymbols(agent.portfolio.id),
+      markOverrides,
     });
   }
 
   const { decisionsNotWritten, decisionWriteFailures } = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, writeGate, errors);
 
-  // What the unadjusted positions are worth at the close: an estimate, named.
-  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
     agents,

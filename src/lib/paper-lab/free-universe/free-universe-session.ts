@@ -29,6 +29,7 @@ import { computeDailyTradingDecision } from "@/lib/scanner/trading-decision";
 import { computeSetupSignature, loadAgentMemoryRecall } from "@/lib/lab/memory/build-memory";
 import type { RegimeDimensions } from "@/lib/lab/types/regime";
 import { computePortfolioState } from "@/lib/paper-lab/portfolio/portfolio-service";
+import type { MarkOverrides } from "@/lib/paper-lab/portfolio/position-valuation";
 import {
   BUNDLE_BAR_WINDOW,
   classifyRsBucketForSignature,
@@ -297,10 +298,16 @@ export type AgentSessionView = {
 export async function buildAgentSessionView(
   prisma: PrismaClient,
   session: FreeUniverseSession,
-  agent: { id: string; slug: string; portfolioId: string }
+  agent: { id: string; slug: string; portfolioId: string },
+  /**
+   * Estimates for positions a price adjustment could not be put on
+   * (position-valuation.ts): the NAV the agent is shown and its largest order
+   * are then the NAV the session writes.
+   */
+  markOverrides?: MarkOverrides
 ): Promise<AgentSessionView> {
   const dna = getManagerDna(agent.slug);
-  const portfolio = await computePortfolioState(prisma, agent.portfolioId, session.closeMarks);
+  const portfolio = await computePortfolioState(prisma, agent.portfolioId, session.closeMarks, markOverrides);
   // The largest single order the agent may place: its own cap per symbol,
   // within the engine's cap per trade.
   const largestOrderVnd = dna
