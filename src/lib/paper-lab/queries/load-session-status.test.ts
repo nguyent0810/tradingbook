@@ -166,13 +166,29 @@ describe("realizedSplit", () => {
     expect(realizedSplit(-200_000, 0)).toEqual({ fractionRealizedVnd: 0, realizedPnlVnd: -200_000, realizedFromTradesVnd: -200_000 });
   });
 
+  it("fraction money booked on a session after the performance row: what the trades realized is not known", () => {
+    const perf = new Date("2026-12-22T00:00:00.000Z");
+    const next = new Date("2026-12-23T00:00:00.000Z");
+    // The session of the 23rd paid 12,000 for a fraction and died before its
+    // performance row: the total of the 22nd does not contain that money.
+    expect(realizedSplit(1_500_000, 12_000, { fractionAsOf: next, performanceSession: perf })).toEqual({
+      fractionRealizedVnd: 12_000,
+      realizedPnlVnd: 1_500_000,
+      realizedFromTradesVnd: null,
+    });
+    // Booked on the row's own session, or before it: the two are of the same moment.
+    expect(realizedSplit(1_500_000, 12_000, { fractionAsOf: perf, performanceSession: perf }).realizedFromTradesVnd).toBe(1_488_000);
+    expect(realizedSplit(1_500_000, 12_000, { fractionAsOf: perf, performanceSession: next }).realizedFromTradesVnd).toBe(1_488_000);
+    expect(realizedSplit(1_500_000, 0, { fractionAsOf: null, performanceSession: perf }).realizedFromTradesVnd).toBe(1_500_000);
+  });
+
   it("an agent with no performance row: the realized figures are null, not 0", () => {
     expect(realizedSplit(null, 0)).toEqual({ fractionRealizedVnd: 0, realizedPnlVnd: null, realizedFromTradesVnd: null });
   });
 });
 
 describe("loadPaperLabSessionStatus", () => {
-  function fake(p: { latest?: unknown; waiting?: unknown }) {
+  function fake(p: { latest?: unknown; waiting?: unknown; fractions?: unknown[] }) {
     const calls: string[] = [];
     const prisma = {
       paperAgent: {
@@ -190,7 +206,12 @@ describe("loadPaperLabSessionStatus", () => {
         },
       },
       paperPosition: {
-        groupBy: async () => [{ portfolioId: "pf2", _sum: { fractionRealizedVnd: BigInt(12_000) } }],
+        // Two positions of one portfolio; the later adjustment is on the performance row's session.
+        findMany: async () =>
+          p.fractions ?? [
+            { portfolioId: "pf2", fractionRealizedVnd: BigInt(7_000), corporateActionSession: new Date("2026-12-01T00:00:00.000Z") },
+            { portfolioId: "pf2", fractionRealizedVnd: BigInt(5_000), corporateActionSession: DAY },
+          ],
       },
       agentPerformanceDaily: {
         findMany: async () => [
@@ -213,6 +234,20 @@ describe("loadPaperLabSessionStatus", () => {
       { agentSlug: "momentum", agentName: "Momentum", fractionRealizedVnd: 12_000, realizedPnlVnd: 1_500_000, realizedFromTradesVnd: 1_488_000, performanceSession: "2026-12-23" },
       { agentSlug: "newcomer", agentName: "Newcomer", fractionRealizedVnd: 0, realizedPnlVnd: null, realizedFromTradesVnd: null, performanceSession: null },
     ]);
+  });
+
+  it("an agent whose fraction money is newer than its performance row: the trades figure is null, the others stand", async () => {
+    const { prisma } = fake({
+      fractions: [
+        { portfolioId: "pf2", fractionRealizedVnd: BigInt(7_000), corporateActionSession: new Date("2026-12-01T00:00:00.000Z") },
+        { portfolioId: "pf2", fractionRealizedVnd: BigInt(5_000), corporateActionSession: new Date("2026-12-24T00:00:00.000Z") },
+      ],
+    });
+    const got = await loadPaperLabSessionStatus(prisma);
+    expect(got.agents.find((a) => a.agentSlug === "momentum")).toEqual({
+      agentSlug: "momentum", agentName: "Momentum", fractionRealizedVnd: 12_000, realizedPnlVnd: 1_500_000, realizedFromTradesVnd: null, performanceSession: "2026-12-23",
+    });
+    expect(got.agents.find((a) => a.agentSlug === "mean_reversion")!.realizedFromTradesVnd).toBe(-200_000);
   });
 
   it("reads the newest completed session and the one left started, with the agents' names", async () => {

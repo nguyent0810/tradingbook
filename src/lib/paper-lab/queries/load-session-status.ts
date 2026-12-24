@@ -130,7 +130,13 @@ export type AgentRealizedSplit = {
    * agent has no performance row yet.
    */
   realizedPnlVnd: number | null;
-  /** `realizedPnlVnd` without the fraction money: what the trades alone realized. Null with it. */
+  /**
+   * `realizedPnlVnd` without the fraction money: what the trades alone realized.
+   * Null with it, and null while some of the fraction money was booked on a
+   * session later than `performanceSession` (that session has not written its
+   * performance row yet): the total does not contain it, so the difference is
+   * not known. `fractionRealizedVnd` is then ahead of `realizedPnlVnd`.
+   */
   realizedFromTradesVnd: number | null;
   /** YYYY-MM-DD of the performance row the two figures come from. */
   performanceSession: string | null;
@@ -266,12 +272,34 @@ export function waitingSessionStatus(
   };
 }
 
-/** Realized total, and the part of it that no trade realized. Pure. */
-export function realizedSplit(realizedPnlVnd: number | null, fractionRealizedVnd: number) {
+/**
+ * Realized total, and the part of it that no trade realized. Pure.
+ *
+ * The total is as of the agent's newest performance row; the fraction money is
+ * read from the positions as they are now. They are of the same moment except
+ * when a session put fraction money on a position (at its start) and has not
+ * written its performance row yet (it died, and waits to be resumed). The
+ * total then does not contain that money, and total minus fraction would be
+ * short by it, under the older session's date. So: when any of the fraction
+ * money is on a position adjusted on a session AFTER the performance row's,
+ * what the trades alone realized is not known, and is null.
+ *
+ * @param fractionAsOf the latest adjustment session among the positions that
+ *   carry fraction money; null when none does
+ */
+export function realizedSplit(
+  realizedPnlVnd: number | null,
+  fractionRealizedVnd: number,
+  asOf?: { fractionAsOf: Date | null; performanceSession: Date | null }
+) {
+  const ahead =
+    asOf?.fractionAsOf != null &&
+    asOf.performanceSession != null &&
+    asOf.fractionAsOf.getTime() > asOf.performanceSession.getTime();
   return {
     fractionRealizedVnd,
     realizedPnlVnd,
-    realizedFromTradesVnd: realizedPnlVnd == null ? null : realizedPnlVnd - fractionRealizedVnd,
+    realizedFromTradesVnd: realizedPnlVnd == null || ahead ? null : realizedPnlVnd - fractionRealizedVnd,
   };
 }
 
@@ -293,15 +321,22 @@ export async function loadPaperLabSessionStatus(prisma: PrismaClient): Promise<P
       orderBy: { sessionDate: "asc" },
       select: { sessionDate: true, startedAt: true, attempts: true, summaryJson: true },
     }),
-    prisma.paperPosition.groupBy({
-      by: ["portfolioId"],
+    // Few rows: fraction money is rare. With the session it was booked on.
+    prisma.paperPosition.findMany({
       where: { fractionRealizedVnd: { not: 0 } },
-      _sum: { fractionRealizedVnd: true },
+      select: { portfolioId: true, fractionRealizedVnd: true, corporateActionSession: true },
     }),
   ]);
   const names = new Map(everyAgent.map((a) => [a.slug, a.displayName]));
   const agents = everyAgent.filter((a) => a.active);
-  const fractionByPortfolio = new Map(fractions.map((f) => [f.portfolioId, Number(f._sum.fractionRealizedVnd ?? 0)]));
+  const fractionByPortfolio = new Map<string, { vnd: number; asOf: Date | null }>();
+  for (const f of fractions) {
+    const sum = fractionByPortfolio.get(f.portfolioId) ?? { vnd: 0, asOf: null };
+    sum.vnd += Number(f.fractionRealizedVnd);
+    const on = f.corporateActionSession;
+    if (on && (sum.asOf == null || on.getTime() > sum.asOf.getTime())) sum.asOf = on;
+    fractionByPortfolio.set(f.portfolioId, sum);
+  }
 
   // Each agent's newest performance row (the Arena's realized figure).
   const newest = await prisma.agentPerformanceDaily.findMany({
@@ -317,11 +352,14 @@ export async function loadPaperLabSessionStatus(prisma: PrismaClient): Promise<P
     waiting: waitingRow ? waitingSessionStatus(waitingRow, names) : null,
     agents: agents.map((a) => {
       const perf = perfByAgent.get(a.id);
-      const fraction = a.portfolio ? (fractionByPortfolio.get(a.portfolio.id) ?? 0) : 0;
+      const fraction = (a.portfolio ? fractionByPortfolio.get(a.portfolio.id) : undefined) ?? { vnd: 0, asOf: null };
       return {
         agentSlug: a.slug,
         agentName: a.displayName,
-        ...realizedSplit(perf ? Number(perf.realizedPnlVnd) : null, fraction),
+        ...realizedSplit(perf ? Number(perf.realizedPnlVnd) : null, fraction.vnd, {
+          fractionAsOf: fraction.asOf,
+          performanceSession: perf ? perf.sessionDate : null,
+        }),
         performanceSession: perf ? isoDay(perf.sessionDate) : null,
       };
     }),
