@@ -74,7 +74,7 @@ async function loadHumanCalls() {
 export default async function PaperLabPage() {
   await connection();
 
-  const [page, battles, hof, agentClassBySlug, humanCalls, decisionCount, marketSession, notices] =
+  const [page, battles, hof, agentClassBySlug, humanCalls, decisionCount, marketSession, session] =
     await Promise.all([
       loadPaperLabPage(),
       loadArenaBattlesResult(),
@@ -91,7 +91,8 @@ export default async function PaperLabPage() {
       () => getExpectedLatestSessionFromIndexBars(prisma),
       null
     ),
-    // Chú thích về phiên là phần thêm: đọc lỗi thì không vẽ gì, trang vẫn như cũ.
+    // Chú thích về phiên: đọc lỗi thì không có chú thích nào, và lỗi vào băng lỗi
+    // bên dưới — "không đọc được" khác "không có gì để báo".
     loadArenaSessionNotices(prisma),
   ]);
 
@@ -162,9 +163,10 @@ export default async function PaperLabPage() {
       humanCalls.error,
       decisionCount.error,
       marketSession.error,
+      session.error,
     ]
       .filter(Boolean)
       .join(String.fromCharCode(10)) || null;
 
-  return <ArenaScreen model={model} loadError={loadError} stale={stale} notices={notices} />;
+  return <ArenaScreen model={model} loadError={loadError} stale={stale} notices={session.notices} />;
 }

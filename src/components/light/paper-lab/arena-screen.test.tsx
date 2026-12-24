@@ -99,6 +99,22 @@ describe("ArenaScreen", () => {
       expect(withNotices(null)).toBe(html(FULL));
     });
 
+    it("không đọc được tình trạng phiên: băng lỗi sẵn có nói ra, không có băng chú thích", () => {
+      const out = renderToStaticMarkup(
+        <ArenaScreen
+          model={FULL}
+          loadError="loadPaperLabSessionStatus() → Error: connection refused"
+          stale={null}
+          notices={null}
+        />,
+      );
+      expect(out).toContain("Một phần dữ liệu đấu trường không nạp được");
+      expect(out).toContain("loadPaperLabSessionStatus() → Error: connection refused");
+      expect(out).not.toContain("arena-notice-");
+      // Bảng xếp hạng vẫn còn nguyên.
+      expect(out).toContain('data-testid="arena-board-table"');
+    });
+
     it("phiên thường không vẽ thêm gì", () => {
       for (const out of [html(FULL), withNotices(null)]) {
         expect(out).not.toContain("arena-notice-");

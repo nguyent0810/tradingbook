@@ -28,19 +28,23 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("loadArenaSessionNotices", () => {
   it("với dữ liệu production hôm nay (mọi trường mới null) trang không vẽ thêm gì", async () => {
-    expect(await loadArenaSessionNotices(prisma, async () => PRODUCTION_TODAY)).toBeNull();
+    expect(await loadArenaSessionNotices(prisma, async () => PRODUCTION_TODAY)).toEqual({ notices: null, error: null });
   });
 
   it("chưa có phiên nào hoàn tất: không vẽ gì", async () => {
-    expect(await loadArenaSessionNotices(prisma, async () => ({ latest: null, waiting: null, agents: [] }))).toBeNull();
+    expect(await loadArenaSessionNotices(prisma, async () => ({ latest: null, waiting: null, agents: [] }))).toEqual({
+      notices: null,
+      error: null,
+    });
   });
 
-  it("truy vấn hỏng: không vẽ gì, ghi log, không ném lỗi ra trang", async () => {
+  it("truy vấn hỏng: không ném lỗi ra trang, ghi log, và báo lỗi — khác với 'không có gì để báo'", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const out = await loadArenaSessionNotices(prisma, async () => {
       throw new Error("connection refused");
     });
-    expect(out).toBeNull();
+    expect(out.notices).toBeNull();
+    expect(out.error).toBe("loadPaperLabSessionStatus() → Error: connection refused");
     expect(log).toHaveBeenCalledOnce();
   });
 
@@ -57,7 +61,8 @@ describe("loadArenaSessionNotices", () => {
         corporateActionsApplied: [],
       },
     }));
-    expect(out?.missingDecisions?.title).toBe("Phiên 23/12/2026 thiếu 1 quyết định");
-    expect(out?.unadjusted).toBeNull();
+    expect(out.error).toBeNull();
+    expect(out.notices?.missingDecisions?.title).toBe("Phiên 23/12/2026 thiếu 1 quyết định");
+    expect(out.notices?.unadjusted).toBeNull();
   });
 });
