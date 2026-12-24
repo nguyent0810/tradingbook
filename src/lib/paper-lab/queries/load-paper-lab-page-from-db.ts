@@ -10,7 +10,7 @@ import type { AgentAction } from "@/lib/paper-lab/types/agent-decision.schema";
 import { battleOutcomeToDisplay } from "@/lib/lab/battle/battle-engine";
 import type { RegimeDimensions } from "@/lib/lab/types/regime";
 import { getPaperLabExecutionMode } from "@/lib/paper-lab/llm-config";
-import { type MarkOverrides, snapshotHolding, valuePosition } from "@/lib/paper-lab/portfolio/position-valuation";
+import { type MarkOverrides, snapshotEstimate, valuePosition } from "@/lib/paper-lab/portfolio/position-valuation";
 import type { Gate1Level } from "@/lib/scanner/gate2/types";
 import {
   computeDailyTradingDecision,
@@ -351,10 +351,9 @@ async function queryPaperLabPage(): Promise<PaperLabPageDto | null> {
       // adjustment could not be put on it) keeps that estimate here: the latest
       // close is in a price the position is not in. Every other position is at
       // the latest close, as before.
-      const held = snapshotHolding(snapshotsByPortfolioId.get(p.portfolioId)?.[0]?.holdingsJson, p.symbol);
-      const estimate: MarkOverrides | undefined = held?.valuation
-        ? new Map([[p.id, { markKvnd: held.markKvnd, valuation: held.valuation }]])
-        : undefined;
+      // Matched by the position's id: a new position in the same symbol is not that one.
+      const held = snapshotEstimate(snapshotsByPortfolioId.get(p.portfolioId)?.[0]?.holdingsJson, p.id);
+      const estimate: MarkOverrides | undefined = held ? new Map([[p.id, held]]) : undefined;
       const valued = valuePosition(p, latestCloseBySymbol, estimate);
       const mark = valued.markKvnd;
       // The page's own arithmetic, unchanged: only the mark comes from the valuation.

@@ -7,7 +7,8 @@ import {
   estimateUnadjustedMark,
   loadUnadjustedMarks,
   type MarkOverride,
-  snapshotHolding,
+  snapshotEstimate,
+  snapshotMark,
   valuePosition,
 } from "./position-valuation";
 
@@ -92,21 +93,37 @@ describe("estimateUnadjustedMark", () => {
   });
 });
 
-describe("snapshotHolding", () => {
+describe("what a snapshot holds for a position", () => {
   const holdings = [
     { symbol: "FPT", quantity: 1000, markKVnd: 104.5, unrealizedPnlVnd: 4_500_000 },
-    { symbol: "SPL", quantity: 1000, markKVnd: 105, unrealizedPnlVnd: 5_000_000, valuation: "pre_adjustment_basis" },
-    { symbol: "ODD", quantity: 1, markKVnd: 9, valuation: "something_else" },
+    { symbol: "SPL", quantity: 1000, markKVnd: 105, unrealizedPnlVnd: 5_000_000, valuation: "pre_adjustment_basis", positionId: "p-spl" },
+    { symbol: "ODD", quantity: 1, markKVnd: 9, valuation: "something_else", positionId: "p-odd" },
   ];
-  it("reads the mark and whether it was an estimate", () => {
-    expect(snapshotHolding(holdings, "FPT")).toEqual({ markKvnd: 104.5, valuation: null });
-    expect(snapshotHolding(holdings, "SPL")).toEqual({ markKvnd: 105, valuation: "pre_adjustment_basis" });
-    expect(snapshotHolding(holdings, "ODD")).toEqual({ markKvnd: 9, valuation: null });
+
+  it("an estimate is read for the position it was made for", () => {
+    expect(snapshotEstimate(holdings, "p-spl")).toEqual({ markKvnd: 105, valuation: "pre_adjustment_basis" });
   });
-  it("is null for a symbol that is not held and for a column that is not a list", () => {
-    expect(snapshotHolding(holdings, "HPG")).toBeNull();
-    expect(snapshotHolding(null, "FPT")).toBeNull();
-    expect(snapshotHolding({ symbol: "FPT" }, "FPT")).toBeNull();
+
+  it("a new position in the same symbol does not inherit it", () => {
+    // The estimated SPL position was closed and the portfolio bought SPL again
+    // before the next snapshot: the new position has another id.
+    expect(snapshotEstimate(holdings, "p-spl-bought-again")).toBeNull();
+  });
+
+  it("an ordinary holding, an unknown valuation and a column that is not a list are no estimate", () => {
+    expect(snapshotEstimate(holdings, "FPT")).toBeNull();
+    expect(snapshotEstimate(holdings, "p-odd")).toBeNull();
+    expect(snapshotEstimate(null, "p-spl")).toBeNull();
+    expect(snapshotEstimate({ positionId: "p-spl" }, "p-spl")).toBeNull();
+  });
+
+  it("the mark to carry forward: the position's own entry, else the symbol's ordinary one", () => {
+    expect(snapshotMark(holdings, { id: "p-spl", symbol: "SPL" })).toBe(105);
+    expect(snapshotMark(holdings, { id: "p-fpt", symbol: "FPT" })).toBe(104.5);
+    // Another position's estimate in the same symbol is not this position's mark.
+    expect(snapshotMark(holdings, { id: "p-spl-bought-again", symbol: "SPL" })).toBeNull();
+    expect(snapshotMark(holdings, { id: "x", symbol: "HPG" })).toBeNull();
+    expect(snapshotMark(null, { id: "x", symbol: "FPT" })).toBeNull();
   });
 });
 
@@ -172,7 +189,7 @@ describe("the portfolio's NAV and snapshot", () => {
     // The snapshot and the state (which the performance row takes its NAV from) agree.
     expect(written[0]!.navVnd).toBe(BigInt(state.navVnd));
     expect(written[0]!.holdingsJson).toEqual([
-      { symbol: "SPL", quantity: 1000, markKVnd: 105, unrealizedPnlVnd: 5_000_000, valuation: "pre_adjustment_basis" },
+      { symbol: "SPL", quantity: 1000, markKVnd: 105, unrealizedPnlVnd: 5_000_000, valuation: "pre_adjustment_basis", positionId: "p-spl" },
       { symbol: "FPT", quantity: 500, markKVnd: 95, unrealizedPnlVnd: 2_500_000 },
     ]);
   });
@@ -188,7 +205,7 @@ describe("loadUnadjustedMarks", () => {
   });
 
   it("carries forward the mark of the portfolio's snapshot before the session, also one that was itself an estimate", async () => {
-    const previous = [{ symbol: "SPL", quantity: 1000, markKVnd: 104, unrealizedPnlVnd: 4_000_000, valuation: "carried_forward" }];
+    const previous = [{ symbol: "SPL", quantity: 1000, markKVnd: 104, unrealizedPnlVnd: 4_000_000, valuation: "carried_forward", positionId: "p-spl" }];
     const { prisma, reads } = fakeDb(previous);
     const got = await loadUnadjustedMarks(prisma, DAY, [{ positionId: "p-spl", factor: null, why: "adjustment_unknown" }], close);
     expect(got.get("p-spl")).toEqual({ markKvnd: 104, valuation: "carried_forward" });

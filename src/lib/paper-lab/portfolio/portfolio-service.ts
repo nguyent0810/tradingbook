@@ -88,7 +88,9 @@ export async function snapshotAllPortfolios(
         markKVnd: valued.markKvnd,
         unrealizedPnlVnd: valued.unrealizedPnlVnd,
         // Only on an estimate: an ordinary holding is written as it always was.
-        ...(valued.valuation ? { valuation: valued.valuation } : {}),
+        // The position's id goes with it, so the estimate is never read for
+        // another position in the same symbol.
+        ...(valued.valuation ? { valuation: valued.valuation, positionId: pos.id } : {}),
       };
     });
 

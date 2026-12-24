@@ -213,7 +213,7 @@ async function main() {
   /** What the session's snapshot says SPL is worth, and the NAV beside it. */
   const splOn = async (day: string) => {
     const snap = await prisma.portfolioSnapshot.findUnique({ where: { portfolioId_sessionDate: { portfolioId: other.portfolio!.id, sessionDate: d(day) } } });
-    const holding = ((snap?.holdingsJson ?? []) as { symbol: string; quantity: number; markKVnd: number; valuation?: string }[]).find((h) => h.symbol === "SPL");
+    const holding = ((snap?.holdingsJson ?? []) as { symbol: string; quantity: number; markKVnd: number; valuation?: string; positionId?: string }[]).find((h) => h.symbol === "SPL");
     const perf = await prisma.agentPerformanceDaily.findFirst({ where: { agentId: other.id, sessionDate: d(day) } });
     return {
       holding,
@@ -288,8 +288,8 @@ async function main() {
   check(splNow.quantity === 1000 && splNow.avgEntryKvnd === splEntry && splNow.corporateActionSession === null && splNow.trades.length === 0 && splNow.status === "OPEN",
     "SPL: the position is as it was (1,000 shares, old entry), and it was not stopped out",
     { quantity: splNow.quantity, entry: splNow.avgEntryKvnd, status: splNow.status });
-  check(spl1.holding?.valuation === "pre_adjustment_basis" && spl1.holding.quantity === 1000,
-    "SPL: the snapshot's holding is marked as an estimate", spl1.holding);
+  check(spl1.holding?.valuation === "pre_adjustment_basis" && spl1.holding.quantity === 1000 && spl1.holding.positionId === spl.id,
+    "SPL: the snapshot's holding is marked as an estimate, with the id of its position", spl1.holding);
   // The day's move of a flat series is a fraction of a percent. Close × old
   // quantity, as it was written before, would be half the cost.
   check(spl1.valueVnd != null && Math.abs(spl1.valueVnd / splCostVnd - 1) < 0.02,
@@ -298,7 +298,7 @@ async function main() {
   check(spl1.snapshotNav != null && spl1.snapshotNav === spl1.performanceNav,
     "SPL's agent: the snapshot and the performance row carry the same NAV", { snapshot: spl1.snapshotNav, performance: spl1.performanceNav });
   const ctlSnap = await prisma.portfolioSnapshot.findUnique({ where: { portfolioId_sessionDate: { portfolioId, sessionDate: d(D1) } } });
-  check(((ctlSnap?.holdingsJson ?? []) as { valuation?: string }[]).every((h) => h.valuation === undefined),
+  check(((ctlSnap?.holdingsJson ?? []) as { valuation?: string; positionId?: string }[]).every((h) => h.valuation === undefined && h.positionId === undefined),
     "no holding of the other portfolio (EXD, REF, CTL) carries an estimate", ctlSnap?.holdingsJson);
   check((summary.decisionsNotWritten ?? []).length === 0, "every decision was stored", summary.decisionsNotWritten);
   console.log(`[rehearsal] screened ${summary.freeUniverse?.screenedSymbols}; swing_trader: ${JSON.stringify(summary.freeUniverse?.agents?.swing_trader)}; errors: ${JSON.stringify(summary.errors)}`);

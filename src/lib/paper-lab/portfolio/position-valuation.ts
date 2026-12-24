@@ -27,6 +27,10 @@
  * every later session too, and is valued this way until it is adjusted or
  * closed. Nothing is stored on the position for it.
  *
+ * Within the session too: the estimates are made once, right after the
+ * adjustments, and the NAV an agent is shown, the NAV its orders are sized on
+ * and the NAV that is written all come from them.
+ *
  * Every other position, and every session on the scanner universe (which has
  * no `notAdjusted`), is valued exactly as before: no override, no estimate.
  */
@@ -90,22 +94,44 @@ export function estimateUnadjustedMark(
   return { markKvnd: previousMarkKvnd ?? avgEntryKvnd, valuation: "carried_forward" };
 }
 
-type Holding = { symbol?: unknown; markKVnd?: unknown; valuation?: unknown };
+type Holding = { symbol?: unknown; markKVnd?: unknown; valuation?: unknown; positionId?: unknown };
 
-/** A symbol's entry in a snapshot's holdings; null when it is not there or the column is not a list. */
-export function snapshotHolding(
-  holdingsJson: unknown,
-  symbol: string
-): { markKvnd: number; valuation: PositionValuation | null } | null {
-  if (!Array.isArray(holdingsJson)) return null;
-  for (const entry of holdingsJson as Holding[]) {
-    if (!entry || typeof entry !== "object" || entry.symbol !== symbol) continue;
-    if (typeof entry.markKVnd !== "number" || !Number.isFinite(entry.markKVnd)) return null;
-    const valuation =
-      entry.valuation === "pre_adjustment_basis" || entry.valuation === "carried_forward" ? entry.valuation : null;
-    return { markKvnd: entry.markKVnd, valuation };
+const holdings = (holdingsJson: unknown): Holding[] =>
+  Array.isArray(holdingsJson) ? (holdingsJson as Holding[]).filter((h) => h != null && typeof h === "object") : [];
+const markOf = (h: Holding) => (typeof h.markKVnd === "number" && Number.isFinite(h.markKVnd) ? h.markKVnd : null);
+const valuationOf = (h: Holding): PositionValuation | null =>
+  h.valuation === "pre_adjustment_basis" || h.valuation === "carried_forward" ? h.valuation : null;
+
+/**
+ * The estimate a snapshot holds for THIS position, or null.
+ *
+ * By position id, never by symbol: an estimated position can be closed and
+ * the portfolio can open a new one in the same symbol before the next
+ * snapshot, and the new one is an ordinary position at the latest close. An
+ * estimated holding carries its position's id for this (an ordinary holding
+ * does not, and is never an estimate).
+ */
+export function snapshotEstimate(holdingsJson: unknown, positionId: string): MarkOverride | null {
+  for (const entry of holdings(holdingsJson)) {
+    if (entry.positionId !== positionId) continue;
+    const markKvnd = markOf(entry);
+    const valuation = valuationOf(entry);
+    return markKvnd != null && valuation ? { markKvnd, valuation } : null;
   }
   return null;
+}
+
+/**
+ * The mark a snapshot holds for a position, to carry forward: its own entry
+ * when the snapshot names the position (it was an estimate there too), else
+ * the symbol's ordinary entry. Null when the snapshot has neither.
+ */
+export function snapshotMark(holdingsJson: unknown, pos: { id: string; symbol: string }): number | null {
+  const list = holdings(holdingsJson);
+  const own = list.find((h) => h.positionId === pos.id);
+  if (own) return markOf(own);
+  const bySymbol = list.find((h) => h.symbol === pos.symbol && h.positionId === undefined);
+  return bySymbol ? markOf(bySymbol) : null;
 }
 
 /**
@@ -141,8 +167,8 @@ export async function loadUnadjustedMarks(
         });
         previousByPortfolio.set(pos.portfolioId, snap?.holdingsJson ?? null);
       }
-      const before = snapshotHolding(previousByPortfolio.get(pos.portfolioId), pos.symbol);
-      estimate = estimateUnadjustedMark(n, close, before?.markKvnd, pos.avgEntryKvnd);
+      const before = snapshotMark(previousByPortfolio.get(pos.portfolioId), pos);
+      estimate = estimateUnadjustedMark(n, close, before ?? undefined, pos.avgEntryKvnd);
     }
     out.set(pos.id, estimate);
   }
