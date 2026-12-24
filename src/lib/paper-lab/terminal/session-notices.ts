@@ -1,30 +1,41 @@
-import { fmtNum, fmtSessionDate } from "@/lib/format/vn";
+import { fmtNum, fmtSessionDate, fmtShares, fmtVnd, fmtVndSigned } from "@/lib/format/vn";
 
 /**
- * Tình trạng của phiên Paper Lab mới nhất đã hoàn tất — những điều làm cho số
- * liệu của phiên phải được đọc khác đi.
+ * Đầu vào: `PaperLabSessionStatus` của BE
+ * (`loadPaperLabSessionStatus`, src/lib/paper-lab/queries/load-session-status.ts,
+ * nhánh be/arena-session-status — CHƯA trên main).
  *
- * KIỂU TẠM. BE chưa có DTO này; hình dạng dưới đây là đề xuất của FE, khớp với
- * `PaperLabSessionSummary` (run-paper-lab-daily-job.ts). Khi BE gửi chữ ký thật
- * thì đổi kiểu này, phần dựng chữ bên dưới giữ nguyên.
+ * Các kiểu dưới đây chép đúng chữ ký đó, chỉ những trường màn hình dùng, để
+ * nhánh này biên dịch được trước khi tệp của BE lên main. Giá trị BE trả về gán
+ * thẳng vào được (cùng cấu trúc). Khi tệp của BE có trên main: thay bằng import.
  *
- * Mọi trường đều có thể vắng: tóm tắt của phiên cũ không có chúng. Vắng nghĩa
- * là "không biết", không phải 0.
+ * NULL KHÁC 0. `null` = tóm tắt của phiên không có trường đó (phiên chạy bằng mã
+ * cũ, hoặc phiên theo bộ quét với hai trường điều chỉnh giá): không có dữ liệu,
+ * màn hình không vẽ gì. `[]`/`0` = có trường và nó nói "không có".
  */
-export type ArenaSessionHealthDto = {
+export type ArenaSessionStatusInput = {
+  latest: ArenaLatestSession | null;
+  agents?: AgentRealizedSplit[] | null;
+};
+
+export type ArenaLatestSession = {
   /** `YYYY-MM-DD`. */
   sessionDate: string;
   universeMode?: "scan" | "free" | null;
   /** Quyết định đã ra nhưng không lưu được; chỉ khác rỗng khi phiên bị đóng thiếu chúng. */
-  decisionsNotWritten?: SessionAgentSymbol[] | null;
+  decisionsNotWritten: SessionAgentSymbol[] | null;
+  decisionWriteFailures?: number | null;
+  gaveUp?: boolean | null;
   /** Vị thế không đưa được về giá sau điều chỉnh; phiên không giao dịch chúng. */
-  positionsNotAdjusted?: SessionUnadjustedPosition[] | null;
+  positionsNotAdjusted: SessionUnadjustedPosition[] | null;
+  /** Vị thế đã được quy đổi về giá mới trước khi phiên giao dịch. */
+  corporateActionsApplied?: SessionCorporateAction[] | null;
 };
 
 export type SessionAgentSymbol = {
   agentSlug: string;
-  /** Tên hiển thị của tác tử; vắng thì dùng tên dự phòng, không in slug. */
-  agentName?: string | null;
+  /** Tên hiển thị; BE trả chính slug khi không còn tác tử đó. */
+  agentName: string;
   symbol: string;
 };
 
@@ -34,6 +45,28 @@ export type SessionUnadjustedPosition = SessionAgentSymbol & {
   factor: number | null;
   /** Mã lý do của BE; chỉ dùng để tra nhãn, không in ra. */
   why: string;
+};
+
+export type SessionCorporateAction = SessionAgentSymbol & {
+  positionId: string;
+  factor: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  /** Tiền trả cho phần lẻ cổ phiếu. */
+  cashVnd: number;
+  /** Phần của `cashVnd` ghi thẳng vào lãi/lỗ đã thực hiện. `null` ở tóm tắt cũ. */
+  fractionRealizedVnd: number | null;
+};
+
+export type AgentRealizedSplit = {
+  agentSlug: string;
+  agentName: string;
+  /** Tiền thực hiện không qua lệnh nào. ĐÃ nằm trong `realizedPnlVnd`: không cộng thêm. */
+  fractionRealizedVnd: number;
+  realizedPnlVnd: number | null;
+  realizedFromTradesVnd: number | null;
+  /** `YYYY-MM-DD` của dòng hiệu suất mà hai số trên lấy từ đó. */
+  performanceSession: string | null;
 };
 
 export type SessionNoticeGroup = { agentKey: string; agentName: string; symbols: string[] };
@@ -65,6 +98,37 @@ export type ArenaSessionNotices = {
   } | null;
   /** Theo slug tác tử: các câu chú thích cho dòng của tác tử trên bảng xếp hạng. */
   agentNotes: Record<string, string[]>;
+  /**
+   * Theo slug tác tử: lãi/lỗ đã thực hiện tách thành "từ các lệnh" và "từ phần
+   * lẻ khi điều chỉnh giá". Chỉ có khi phần lẻ khác 0 — nếu không, tổng các lệnh
+   * đã bằng tổng và không cần giải thích gì.
+   */
+  agentRealized: Record<string, AgentRealizedView>;
+  /** Theo slug tác tử: các vị thế đã được quy đổi về giá mới ở phiên này. */
+  agentAdjustments: Record<string, AgentAdjustmentView[]>;
+};
+
+export type AgentRealizedView = {
+  totalLabel: string;
+  fromTradesLabel: string;
+  fromFractionLabel: string;
+  /** Dấu của từng số, để màn hình tô màu; không phải chữ hiển thị. */
+  totalVnd: number;
+  fromTradesVnd: number;
+  fromFractionVnd: number;
+  /** "tính đến phiên dd/mm/yyyy"; rỗng khi BE không cho biết phiên. */
+  asOfLabel: string;
+};
+
+export type AgentAdjustmentView = {
+  key: string;
+  symbol: string;
+  /** "2.400 → 3.000 cổ phiếu" */
+  quantityLabel: string;
+  /** "Nhận 12.500 ₫ cho phần lẻ" hoặc "Không có phần lẻ". */
+  cashLabel: string;
+  /** "trong đó ghi nhận lãi/lỗ +3.200 ₫"; `null` khi không có hoặc không biết. */
+  realizedLabel: string | null;
 };
 
 export const UNNAMED_AGENT_LABEL = "Tác tử chưa đặt tên";
@@ -89,9 +153,15 @@ export function unadjustedReasonLabel(why: string): string {
   return UNADJUSTED_REASON_LABELS[why] ?? UNADJUSTED_REASON_FALLBACK;
 }
 
-function agentName(row: SessionAgentSymbol): string {
+/**
+ * BE trả chính slug làm tên khi tác tử không còn. Slug không được in ra, nên
+ * một "tên" trùng slug và mang dáng slug (có `-` hoặc `_`) được thay bằng nhãn
+ * chung. Tên thật trùng slug một từ ("cio") vẫn hiện.
+ */
+function agentName(row: { agentSlug: string; agentName?: string | null }): string {
   const name = row.agentName?.trim();
-  return name ? name : UNNAMED_AGENT_LABEL;
+  if (!name) return UNNAMED_AGENT_LABEL;
+  return name === row.agentSlug && /[-_]/.test(name) ? UNNAMED_AGENT_LABEL : name;
 }
 
 function factorLabel(factor: number | null): string {
@@ -111,13 +181,23 @@ function pushNote(notes: Record<string, string[]>, slug: string, note: string): 
  * Dựng chữ hiển thị từ tình trạng phiên. Trả `null` khi phiên không có gì phải
  * báo — màn hình khi đó không vẽ thêm gì.
  */
-export function buildArenaSessionNotices(dto: ArenaSessionHealthDto | null | undefined): ArenaSessionNotices | null {
-  if (!dto) return null;
-  const notWritten = dto.decisionsNotWritten ?? [];
-  const notAdjusted = dto.positionsNotAdjusted ?? [];
-  if (notWritten.length === 0 && notAdjusted.length === 0) return null;
+export function buildArenaSessionNotices(status: ArenaSessionStatusInput | null | undefined): ArenaSessionNotices | null {
+  if (!status) return null;
+  const dto = status.latest;
+  const notWritten = dto?.decisionsNotWritten ?? [];
+  const notAdjusted = dto?.positionsNotAdjusted ?? [];
+  const agentRealized = buildAgentRealized(status.agents ?? []);
+  const agentAdjustments = buildAgentAdjustments(dto?.corporateActionsApplied ?? []);
+  if (
+    notWritten.length === 0 &&
+    notAdjusted.length === 0 &&
+    Object.keys(agentRealized).length === 0 &&
+    Object.keys(agentAdjustments).length === 0
+  ) {
+    return null;
+  }
 
-  const label = sessionLabel(dto.sessionDate);
+  const label = dto ? sessionLabel(dto.sessionDate) : "gần nhất";
   const agentNotes: Record<string, string[]> = {};
 
   const groupsBySlug = new Map<string, SessionNoticeGroup>();
@@ -172,5 +252,51 @@ export function buildArenaSessionNotices(dto: ArenaSessionHealthDto | null | und
             })),
           },
     agentNotes,
+    agentRealized,
+    agentAdjustments,
   };
 }
+
+function buildAgentRealized(agents: AgentRealizedSplit[]): Record<string, AgentRealizedView> {
+  const out: Record<string, AgentRealizedView> = {};
+  for (const a of agents) {
+    // Thiếu một trong hai số thì không tách được; phần lẻ bằng 0 thì không có gì để tách.
+    if (a.realizedPnlVnd == null || a.realizedFromTradesVnd == null) continue;
+    if (!Number.isFinite(a.fractionRealizedVnd) || Math.round(a.fractionRealizedVnd) === 0) continue;
+    out[a.agentSlug] = {
+      totalLabel: fmtVndSigned(a.realizedPnlVnd),
+      fromTradesLabel: fmtVndSigned(a.realizedFromTradesVnd),
+      fromFractionLabel: fmtVndSigned(a.fractionRealizedVnd),
+      totalVnd: a.realizedPnlVnd,
+      fromTradesVnd: a.realizedFromTradesVnd,
+      fromFractionVnd: a.fractionRealizedVnd,
+      asOfLabel: a.performanceSession ? `tính đến phiên ${sessionLabel(a.performanceSession)}` : "",
+    };
+  }
+  return out;
+}
+
+function buildAgentAdjustments(actions: SessionCorporateAction[]): Record<string, AgentAdjustmentView[]> {
+  const out: Record<string, AgentAdjustmentView[]> = {};
+  for (const a of actions) {
+    const realized = a.fractionRealizedVnd;
+    (out[a.agentSlug] ??= []).push({
+      key: a.positionId,
+      symbol: a.symbol,
+      quantityLabel: `${fmtShares(a.quantityBefore)} → ${fmtShares(a.quantityAfter)} cổ phiếu`,
+      cashLabel: Math.round(a.cashVnd) === 0 ? "Không có phần lẻ" : `Nhận ${fmtVnd(a.cashVnd)} cho phần lẻ`,
+      realizedLabel:
+        realized != null && Math.round(realized) !== 0 ? `trong đó ghi nhận lãi/lỗ ${fmtVndSigned(realized)}` : null,
+    });
+  }
+  return out;
+}
+
+/** Cổ tức tiền mặt được quy thành cổ phiếu: số lượng có thể lẻ lô, khác tài khoản thật. */
+export const ADJUSTMENT_CAVEAT =
+  "Mọi loại điều chỉnh giá được quy đổi theo cùng một cách, kể cả cổ tức tiền mặt: vị thế nhận thêm cổ phiếu " +
+  "thay vì tiền, nên số lượng có thể lẻ lô và khác với một tài khoản thật.";
+
+export const FRACTION_EXPLAINER =
+  "Phần lẻ: khi quy đổi vị thế về giá sau điều chỉnh, số cổ phiếu lẻ được trả bằng tiền. Khoản lãi/lỗ này " +
+  "không thuộc lệnh nào, nên không có trong bảng lệnh và tỉ lệ thắng.";

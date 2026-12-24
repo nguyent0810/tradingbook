@@ -10,7 +10,11 @@ import type {
   F3BattleDetail,
   F3ViewModel,
 } from "@/lib/paper-lab/terminal/f3-view-model";
-import type { ArenaSessionNotices } from "@/lib/paper-lab/terminal/session-notices";
+import {
+  ADJUSTMENT_CAVEAT,
+  FRACTION_EXPLAINER,
+  type ArenaSessionNotices,
+} from "@/lib/paper-lab/terminal/session-notices";
 
 export type ArenaScreenProps = {
   model: F3ViewModel;
@@ -71,6 +75,9 @@ export function ArenaScreen({ model, loadError, stale, notices = null }: ArenaSc
   const missing = notices?.missingDecisions ?? null;
   const unadjusted = notices?.unadjusted ?? null;
   const agentNotes = notices?.agentNotes ?? {};
+  const openAgentId = open?.kind === "agent" ? open.row.agentId : null;
+  const realized = openAgentId ? (notices?.agentRealized[openAgentId] ?? null) : null;
+  const adjustments = openAgentId ? (notices?.agentAdjustments[openAgentId] ?? []) : [];
 
   return (
     <div className="lt-page" data-testid="f3-arena">
@@ -427,6 +434,61 @@ export function ArenaScreen({ model, loadError, stale, notices = null }: ArenaSc
                   ))}
                 </ul>
               </div>
+            ) : null}
+            {realized ? (
+              <section className="lt-pl-split" data-testid="arena-agent-realized">
+                <h3 className="lt-pl-split__title">
+                  Lãi/lỗ đã thực hiện
+                  {realized.asOfLabel ? <span className="lt-note"> · {realized.asOfLabel}</span> : null}
+                </h3>
+                <KeyValues
+                  rows={[
+                    {
+                      k: "Tổng",
+                      v: (
+                        <span className="lt-num" style={{ fontWeight: 600, color: valueToneVar(realized.totalVnd, 0) }}>
+                          {realized.totalLabel}
+                        </span>
+                      ),
+                    },
+                    {
+                      k: "Từ các lệnh",
+                      v: (
+                        <span className="lt-num" style={{ color: valueToneVar(realized.fromTradesVnd, 0) }}>
+                          {realized.fromTradesLabel}
+                        </span>
+                      ),
+                    },
+                    {
+                      k: "Từ phần lẻ khi điều chỉnh giá",
+                      v: (
+                        <span className="lt-num" style={{ color: valueToneVar(realized.fromFractionVnd, 0) }}>
+                          {realized.fromFractionLabel}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+                <p className="lt-note">{FRACTION_EXPLAINER}</p>
+              </section>
+            ) : null}
+            {adjustments.length > 0 ? (
+              <section className="lt-pl-split" data-testid="arena-agent-adjustments">
+                <h3 className="lt-pl-split__title">Điều chỉnh giá ở phiên {notices?.sessionLabel}</h3>
+                <ul className="lt-pl-adjust">
+                  {adjustments.map((a) => (
+                    <li key={a.key}>
+                      <span style={{ fontWeight: 600 }}>{a.symbol}</span>
+                      <span className="lt-num">{a.quantityLabel}</span>
+                      <span className="lt-note lt-num">
+                        {a.cashLabel}
+                        {a.realizedLabel ? `, ${a.realizedLabel}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="lt-note">{ADJUSTMENT_CAVEAT}</p>
+              </section>
             ) : null}
             <div className="lt-actions">
               <Link

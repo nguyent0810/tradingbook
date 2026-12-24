@@ -84,11 +84,13 @@ describe("ArenaScreen", () => {
 
   describe("chú thích về phiên", () => {
     const notices = buildArenaSessionNotices({
-      sessionDate: "2026-12-23",
-      decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
-      positionsNotAdjusted: [
-        { agentSlug: "khac", agentName: "Động lượng", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown" },
-      ],
+      latest: {
+        sessionDate: "2026-12-23",
+        decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
+        positionsNotAdjusted: [
+          { agentSlug: "khac", agentName: "Động lượng", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown" },
+        ],
+      },
     });
     const withNotices = (n: typeof notices) =>
       renderToStaticMarkup(<ArenaScreen model={FULL} loadError={null} stale={null} notices={n} />);
@@ -111,8 +113,11 @@ describe("ArenaScreen", () => {
     it("chỉ có một loại thì chỉ một băng", () => {
       const out = withNotices(
         buildArenaSessionNotices({
-          sessionDate: "2026-12-23",
-          decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
+          latest: {
+            sessionDate: "2026-12-23",
+            decisionsNotWritten: [{ agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" }],
+            positionsNotAdjusted: null,
+          },
         }),
       );
       expect(out).toContain('data-testid="arena-notice-missing"');
