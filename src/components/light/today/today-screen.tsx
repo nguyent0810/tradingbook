@@ -458,7 +458,9 @@ export function TodayScreen({ model, stale, loadError, commentary = null, breadt
 
       <Drawer open={open?.kind === "index"} title="VN-Index" subtitle={`${index.firstLabel} → ${index.lastLabel}`} onClose={close}>
         {index.points.length >= 2 ? (
-          <Sparkline values={index.points} width={420} height={140} tone="var(--lt-accent)" label="VN-Index" />
+          <div className="lt-chartfit" data-testid="today-index-chart">
+            <Sparkline values={index.points} width={420} height={140} tone="var(--lt-accent)" label="VN-Index" />
+          </div>
         ) : null}
         <KeyValues
           rows={[

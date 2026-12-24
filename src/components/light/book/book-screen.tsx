@@ -469,7 +469,9 @@ export function BookScreen({ model, loadError, exitNotesById, riskLock, sessionL
         {model.equityCurve.length >= 2 ? (
           <div>
             <h3 className="lt-section-title">Đường vốn thực hiện</h3>
-            <Sparkline values={model.equityCurve} width={420} height={120} tone={equityTone} label={model.equityCurveNote} />
+            <div className="lt-chartfit" data-testid="book-equity-chart">
+              <Sparkline values={model.equityCurve} width={420} height={120} tone={equityTone} label={model.equityCurveNote} />
+            </div>
           </div>
         ) : (
           <p className="lt-note">Đường vốn xuất hiện sau lệnh đầu tiên được đóng.</p>

@@ -1183,6 +1183,18 @@ th[aria-sort="descending"] .lt-sort-btn {
   flex-direction: column;
   gap: 18px;
 }
+/* Biểu đồ trong ngăn kéo. Thân ngăn là cột flex có cuộn, nên một svg đặt trực
+   tiếp trong đó là phần tử duy nhất co được và bị ép dẹt khi nội dung dài hơn
+   ngăn; còn bề ngang cố định của svg làm ngăn cuộn ngang ở màn hẹp. Khung này
+   không co, và hình co theo bề ngang khung (không vượt kích thước gốc của nó). */
+.lt-chartfit {
+  flex: none;
+  min-width: 0;
+}
+.lt-chartfit > svg {
+  max-width: 100%;
+  height: auto;
+}
 .lt-close {
   all: unset;
   cursor: pointer;
