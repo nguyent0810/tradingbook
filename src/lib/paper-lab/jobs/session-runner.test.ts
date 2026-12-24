@@ -119,6 +119,45 @@ describe("a session a dead run left with decisions or orders", () => {
   });
 });
 
+describe("the claim's proof travels with the session", () => {
+  it("process and complete are given the attempts the claim returned", async () => {
+    const seen: string[] = [];
+    const { deps } = harness({ pending: ["2026-12-22"] });
+    deps.claim = async () => ({ result: "resumed", attempts: 4 });
+    deps.process = async (s, ctx) => {
+      seen.push(`process ${s} resumed=${ctx.resumed} attempts=${ctx.claimAttempts}`);
+      return { session: s, resumed: ctx.resumed };
+    };
+    deps.complete = async (s, _summary, ctx) => {
+      seen.push(`complete ${s} attempts=${ctx.claimAttempts}`);
+    };
+    const result = await runPendingSessions(deps);
+    expect(seen).toEqual(["process 2026-12-22 resumed=true attempts=4", "complete 2026-12-22 attempts=4"]);
+    expect(outcomes(result)).toEqual(["2026-12-22:completed"]);
+  });
+
+  it("a session that could not be completed because it was taken over is failed, and nothing after it runs", async () => {
+    const { deps, log } = harness({ pending: ["2026-12-21", "2026-12-22"] });
+    deps.claim = async () => ({ result: "claimed", attempts: 1 });
+    deps.complete = async (s) => {
+      throw new Error(`session ${s} is no longer this run's`);
+    };
+    const result = await runPendingSessions(deps);
+    expect(log).toEqual(["process 2026-12-21"]);
+    expect(outcomes(result)).toEqual(["2026-12-21:failed", "2026-12-22:deferred"]);
+  });
+
+  it("a bare result is a claim without proof", async () => {
+    const seen: (number | null)[] = [];
+    const { deps } = harness({ pending: ["2026-12-22"] });
+    deps.complete = async (_s, _summary, ctx) => {
+      seen.push(ctx.claimAttempts);
+    };
+    await runPendingSessions(deps);
+    expect(seen).toEqual([null]);
+  });
+});
+
 describe("runPendingSessions", () => {
   it("finishes yesterday's session completely before starting today's", async () => {
     const { deps, log } = harness({ pending: ["2026-12-21", "2026-12-22"] });

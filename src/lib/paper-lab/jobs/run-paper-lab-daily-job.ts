@@ -45,7 +45,7 @@ import { parseSessionDateUtc } from "@/lib/market/session-date";
 import { runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
 import {
   PAPER_LAB_DAILY_JOB_NAME,
-  claimSession,
+  claimSessionOwned,
   completeSession,
   listPendingSessions,
   sessionEquityCoverage,
@@ -220,10 +220,10 @@ export type DecisionWriteGate = {
    */
   givenUp: string[];
   /**
-   * The ledger row's `attempts` when this run read it, right after claiming
-   * the session. A run that takes the session over raises it (claimSession),
-   * so a write conditional on it is refused once this run no longer owns the
-   * session. null: there was no row.
+   * The ledger row's `attempts` as this run's own claim wrote it
+   * (claimSessionOwned). A run that takes the session over raises it, so a
+   * write conditional on it is refused once this run no longer owns the
+   * session. null: no claim was passed (nothing is conditional).
    */
   claimAttempts: number | null;
 };
@@ -231,11 +231,27 @@ export type DecisionWriteGate = {
 /** Kept on the session's ledger row while it is STARTED (its summary column is not used until it completes). */
 type WaitingForDecisions = { decisionWriteFailures?: number; gaveUp?: boolean; decisionsNotWritten?: string[] };
 
-export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: Date): Promise<DecisionWriteGate> {
+/**
+ * @param claimAttempts the `attempts` of the claim this run holds. NOT read
+ *   from the row here: by the time of this read the row may already be that of
+ *   a run that took the session over, and its value would let this run write
+ *   as the owner. If the row no longer carries the claim's value, this run has
+ *   lost the session and stops.
+ */
+export async function readDecisionWriteGate(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  claimAttempts: number | null = null
+): Promise<DecisionWriteGate> {
   const row = await prisma.paperLabSessionRun.findUnique({
     where: { sessionDate },
     select: { status: true, summaryJson: true, attempts: true },
   });
+  if (claimAttempts != null && row != null && row.attempts !== claimAttempts) {
+    throw new Error(
+      `the session's ledger row is no longer this run's (claimed at attempt ${claimAttempts}, now at ${row.attempts}): this run stops`
+    );
+  }
   const kept = row?.status === "STARTED" ? ((row.summaryJson ?? {}) as WaitingForDecisions) : {};
   const failuresBefore =
     typeof kept.decisionWriteFailures === "number" && kept.decisionWriteFailures > 0 ? kept.decisionWriteFailures : 0;
@@ -247,7 +263,7 @@ export async function readDecisionWriteGate(prisma: PrismaClient, sessionDate: D
     failuresBefore,
     lastTry: failuresBefore + 1 >= MAX_DECISION_WRITE_FAILURES,
     givenUp,
-    claimAttempts: typeof row?.attempts === "number" ? row.attempts : null,
+    claimAttempts,
   };
 }
 
@@ -557,7 +573,7 @@ async function closeOutSession(
 export async function processPaperLabSession(
   prisma: PrismaClient,
   sessionDate: Date,
-  ctx: { resumed: boolean }
+  ctx: { resumed: boolean; claimAttempts?: number | null }
 ): Promise<PaperLabSessionSummary> {
   const regimeSnapshot = await classifyRegimeForSession(prisma, sessionDate);
   await persistRegimeSnapshot(prisma, regimeSnapshot);
@@ -582,7 +598,7 @@ export async function processPaperLabSession(
   const errors: string[] = [];
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const notWritten: UnwrittenDecision[] = [];
-  const writeGate = await readDecisionWriteGate(prisma, sessionDate);
+  const writeGate = await readDecisionWriteGate(prisma, sessionDate, ctx.claimAttempts ?? null);
 
   const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
 
@@ -670,7 +686,7 @@ export async function processPaperLabSession(
 async function processFreeUniverseSession(
   prisma: PrismaClient,
   sessionDate: Date,
-  ctx: { resumed: boolean },
+  ctx: { resumed: boolean; claimAttempts?: number | null },
   regimeLabels: unknown
 ): Promise<PaperLabSessionSummary> {
   const session = await loadFreeUniverseSession(prisma, sessionDate);
@@ -737,7 +753,7 @@ async function processFreeUniverseSession(
 
   const agentRuns: { slug: string; errors: string[] }[] = [];
   const notWritten: UnwrittenDecision[] = [];
-  const writeGate = await readDecisionWriteGate(prisma, sessionDate);
+  const writeGate = await readDecisionWriteGate(prisma, sessionDate, ctx.claimAttempts ?? null);
   const perAgent: Record<string, { qualifying: number; fillable: number; shown: number; held: number }> = {};
   const shown = new Set<string>();
   const candidates = new Set<string>();
@@ -853,9 +869,11 @@ export async function recordSessionCompleted(
   prisma: PrismaClient,
   session: string,
   summary: PaperLabSessionSummary,
-  now: Date
+  now: Date,
+  claimAttempts: number | null = null
 ): Promise<string | null> {
-  await completeSession(prisma, session, summary, now, summary.contextSchemaVersion);
+  // Throws when the session is no longer this run's: nothing below is done.
+  await completeSession(prisma, session, summary, now, summary.contextSchemaVersion, claimAttempts);
   // From here the session IS completed. A log row that cannot be written must
   // not turn it into a failure: the runner would report "failed, will be
   // resumed" for a session the ledger already holds as COMPLETED.
@@ -909,10 +927,10 @@ export async function runPaperLabDailyJob(
         : sessionEquityCoverage(prisma, session, now()),
     stateAhead: (session) => simulationStateAhead(prisma, session),
     begun: (session) => sessionHasBegun(prisma, session),
-    claim: (session) => claimSession(prisma, session, now()),
+    claim: (session) => claimSessionOwned(prisma, session, now()),
     process: (session, ctx) => processPaperLabSession(prisma, parseSessionDateUtc(session), ctx),
-    complete: async (session, summary) => {
-      const warning = await recordSessionCompleted(prisma, session, summary, now());
+    complete: async (session, summary, ctx) => {
+      const warning = await recordSessionCompleted(prisma, session, summary, now(), ctx.claimAttempts);
       if (warning) logWarnings.push(warning);
     },
     skip: (session, reason, detail) => skipSession(prisma, session, reason, detail, now()),
