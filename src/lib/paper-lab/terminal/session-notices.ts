@@ -34,8 +34,8 @@ export type ArenaLatestSession = {
 
 export type SessionAgentSymbol = {
   agentSlug: string;
-  /** Tên hiển thị; BE trả chính slug khi không còn tác tử đó. */
-  agentName: string;
+  /** Tên hiển thị; `null` khi không còn tác tử nào mang slug đó. */
+  agentName: string | null;
   symbol: string;
 };
 
@@ -176,14 +176,12 @@ export function unadjustedReasonLabel(why: string): string {
 }
 
 /**
- * BE trả chính slug làm tên khi tác tử không còn. Slug không được in ra, nên
- * một "tên" trùng slug và mang dáng slug (có `-` hoặc `_`) được thay bằng nhãn
- * chung. Tên thật trùng slug một từ ("cio") vẫn hiện.
+ * Tác tử không còn (BE trả tên `null`) hiện bằng nhãn chung. Slug là khoá nội
+ * bộ, không in ra thay cho tên.
  */
-function agentName(row: { agentSlug: string; agentName?: string | null }): string {
+function agentName(row: { agentName?: string | null }): string {
   const name = row.agentName?.trim();
-  if (!name) return UNNAMED_AGENT_LABEL;
-  return name === row.agentSlug && /[-_]/.test(name) ? UNNAMED_AGENT_LABEL : name;
+  return name ? name : UNNAMED_AGENT_LABEL;
 }
 
 function factorLabel(factor: number | null): string {

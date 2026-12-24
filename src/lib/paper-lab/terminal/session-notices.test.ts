@@ -30,8 +30,8 @@ const FULL_LATEST: ArenaLatestSession = {
   decisionsNotWritten: [
     { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "HPG" },
     { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "FPT" },
-    // BE trả chính slug làm tên khi tác tử không còn.
-    { agentSlug: "dong_luong", agentName: "dong_luong", symbol: "VNM" },
+    // BE trả tên null khi không còn tác tử nào mang slug đó.
+    { agentSlug: "dong_luong", agentName: null, symbol: "VNM" },
   ],
   positionsNotAdjusted: [
     { agentSlug: "kien-nhan", agentName: "Kiên nhẫn", symbol: "MWG", positionId: "p1", factor: 0.03, why: "factor_out_of_range" },
