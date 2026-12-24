@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   claimSession,
+  claimSessionOwned,
   completeSession,
   listPendingSessions,
   manualMarkBlocker,
@@ -86,14 +87,15 @@ function fakeDb(seed: {
         where,
         data,
       }: {
-        where: { sessionDate: Date; status?: string; startedAt?: Date };
+        where: { sessionDate: Date; status?: string; startedAt?: Date; attempts?: number };
         data: Record<string, unknown>;
       }) => {
         const hit = runs.filter(
           (r) =>
             sameDay(r.sessionDate, where.sessionDate) &&
             (where.status == null || r.status === where.status) &&
-            (where.startedAt == null || sameDay(r.startedAt, where.startedAt))
+            (where.startedAt == null || sameDay(r.startedAt, where.startedAt)) &&
+            (where.attempts == null || r.attempts === where.attempts)
         );
         for (const row of hit) {
           for (const [key, value] of Object.entries(data)) {
@@ -180,6 +182,48 @@ describe("claimSession", () => {
     expect(db.runs[0]).toMatchObject({ status: "STARTED", attempts: 2 });
     // The take-over restarts the clock: a third run right behind it is told to wait.
     expect(await claimSession(db.prisma, "2026-12-22", later(STARTED_STALE_MS + 1000))).toBe("busy");
+  });
+});
+
+describe("a claim carries its own proof", () => {
+  it("is attempt 1 for a new session and the raised value for a take-over; nothing when not claimed", async () => {
+    const db = fakeDb({});
+    expect(await claimSessionOwned(db.prisma, "2026-12-22", T0)).toEqual({ result: "claimed", attempts: 1 });
+    expect(await claimSessionOwned(db.prisma, "2026-12-22", later(1000))).toEqual({ result: "busy", attempts: null });
+    expect(await claimSessionOwned(db.prisma, "2026-12-22", later(STARTED_STALE_MS))).toEqual({ result: "resumed", attempts: 2 });
+    expect(db.runs[0]!.attempts).toBe(2);
+    await completeSession(db.prisma, "2026-12-22", {}, later(STARTED_STALE_MS + 1), undefined, 2);
+    expect(await claimSessionOwned(db.prisma, "2026-12-22", later(9e8))).toEqual({ result: "done", attempts: null });
+  });
+
+  it("a run that was taken over cannot complete the session: it throws and the row stays the other run's", async () => {
+    const db = fakeDb({});
+    const slow = await claimSessionOwned(db.prisma, "2026-12-22", T0);
+    const fresh = await claimSessionOwned(db.prisma, "2026-12-22", later(STARTED_STALE_MS));
+    expect([slow.attempts, fresh.attempts]).toEqual([1, 2]);
+
+    // The slow run finishes its work and tries to close the session with its own summary.
+    await expect(
+      completeSession(db.prisma, "2026-12-22", { from: "slow" }, later(STARTED_STALE_MS + 5000), undefined, slow.attempts)
+    ).rejects.toThrow(/no longer this run's/);
+    expect(db.runs[0]).toMatchObject({ status: "STARTED", attempts: 2, summaryJson: null });
+
+    // The run that holds it completes it.
+    await completeSession(db.prisma, "2026-12-22", { from: "fresh" }, later(STARTED_STALE_MS + 9000), undefined, fresh.attempts);
+    expect(db.runs[0]).toMatchObject({ status: "COMPLETED", summaryJson: { from: "fresh" } });
+    // And the slow run, trying once more, is refused again.
+    await expect(completeSession(db.prisma, "2026-12-22", { from: "slow" }, later(9e8), undefined, slow.attempts)).rejects.toThrow();
+    expect(db.runs[0]!.summaryJson).toEqual({ from: "fresh" });
+  });
+
+  it("without a claim value, completing is conditional on the status alone, as before", async () => {
+    const db = fakeDb({});
+    await claimSession(db.prisma, "2026-12-22", T0);
+    await completeSession(db.prisma, "2026-12-22", {}, later(1000));
+    expect(db.runs[0]!.status).toBe("COMPLETED");
+    // A second call matches nothing and does not throw.
+    await completeSession(db.prisma, "2026-12-22", { again: true }, later(2000));
+    expect(db.runs[0]!.summaryJson).toEqual({});
   });
 });
 

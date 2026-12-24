@@ -17,6 +17,7 @@ import {
 import {
   resolveExistingClaim,
   type ClaimResult,
+  type SessionClaim,
   type SkipReason,
   type SkipResult,
 } from "@/lib/paper-lab/jobs/session-runner";
@@ -172,25 +173,34 @@ export async function manualMarkBlocker(
  * Claims the session by inserting its row. The primary key decides between two
  * runs that arrive together: exactly one insert succeeds.
  */
-export async function claimSession(
-  prisma: PrismaClient,
-  session: string,
-  now: Date
-): Promise<ClaimResult> {
+export async function claimSession(prisma: PrismaClient, session: string, now: Date): Promise<ClaimResult> {
+  return (await claimSessionOwned(prisma, session, now)).result;
+}
+
+/**
+ * claimSession, with the `attempts` this claim itself put on the row.
+ *
+ * The value comes from the claim's own write, not from a read after it: a read
+ * after it could already see the row of a run that took the session over from
+ * this one, and this run would then hold that run's proof of ownership.
+ */
+export async function claimSessionOwned(prisma: PrismaClient, session: string, now: Date): Promise<SessionClaim> {
   const sessionDate = parseSessionDateUtc(session);
   try {
-    await prisma.paperLabSessionRun.create({
-      data: { sessionDate, status: "STARTED", startedAt: now },
+    const created = await prisma.paperLabSessionRun.create({
+      data: { sessionDate, status: "STARTED", startedAt: now, attempts: 1 },
     });
-    return "claimed";
+    return { result: "claimed", attempts: created?.attempts ?? 1 };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
   }
 
   const row = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate } });
-  if (!row) return "busy";
+  if (!row) return { result: "busy", attempts: null };
   const verdict = resolveExistingClaim(row, now);
-  if (verdict !== "take_over") return verdict;
+  if (verdict !== "take_over") return { result: verdict, attempts: null };
+  // Taken now, before the update: the value this claim will leave is this plus one.
+  const attemptsBefore = row.attempts;
 
   // Conditional on the startedAt just read: of two runs that both find the row
   // stale, one update matches and the other sees count 0.
@@ -198,7 +208,9 @@ export async function claimSession(
     where: { sessionDate, status: "STARTED", startedAt: row.startedAt },
     data: { startedAt: now, attempts: { increment: 1 } },
   });
-  return taken.count === 1 ? "resumed" : "busy";
+  // The update matched the row just read (same startedAt), so the value it
+  // left is that row's attempts plus one.
+  return taken.count === 1 ? { result: "resumed", attempts: attemptsBefore + 1 } : { result: "busy", attempts: null };
 }
 
 export async function completeSession(
@@ -206,12 +218,29 @@ export async function completeSession(
   session: string,
   summary: object,
   now: Date,
-  contextSchemaVersion: string = PAPER_CONTEXT_SCHEMA_VERSION
+  contextSchemaVersion: string = PAPER_CONTEXT_SCHEMA_VERSION,
+  /**
+   * The `attempts` of the claim this run holds (claimSessionOwned). With it,
+   * the session is completed only while the row is still that claim's: a run
+   * slow enough to have been taken over throws here instead of closing, with
+   * its own summary, a session another run is working on. Left out (null), the
+   * update is conditional on the status alone, as it was.
+   */
+  claimAttempts: number | null = null
 ): Promise<void> {
-  await prisma.paperLabSessionRun.updateMany({
-    where: { sessionDate: parseSessionDateUtc(session), status: "STARTED" },
+  const done = await prisma.paperLabSessionRun.updateMany({
+    where: {
+      sessionDate: parseSessionDateUtc(session),
+      status: "STARTED",
+      ...(claimAttempts == null ? {} : { attempts: claimAttempts }),
+    },
     data: { status: "COMPLETED", finishedAt: now, summaryJson: summary, contextSchemaVersion },
   });
+  if (claimAttempts != null && done.count === 0) {
+    throw new Error(
+      `session ${session} is no longer this run's (it was taken over by another run, or finished): it is not completed by this run`
+    );
+  }
 }
 
 /**
