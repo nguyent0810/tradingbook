@@ -99,7 +99,8 @@ export type WaitingSessionStatus = {
   attempts: number;
   /**
    * Runs so far that ended on a decision that could not be stored. Null when
-   * the session is not waiting for that reason (a run died, or is still going).
+   * the session is not waiting for that reason (a run died, or is still going),
+   * and when the row does not carry the count.
    */
   decisionWriteFailures: number | null;
   /** At this many such failures the session is completed without the decisions. */
@@ -257,7 +258,8 @@ export function waitingSessionStatus(
     sessionDate: isoDay(row.sessionDate),
     startedAt: row.startedAt.toISOString(),
     attempts: row.attempts,
-    decisionWriteFailures: waitingOnDecisions ? (failures ?? 0) : null,
+    // Null also when the row says it gave up and carries no count: not 0.
+    decisionWriteFailures: waitingOnDecisions ? failures : null,
     maxDecisionWriteFailures: MAX_DECISION_WRITE_FAILURES,
     decisionsWaiting: waitingOnDecisions ? (parseDecisionRefs(kept.decisionsNotWritten, names) ?? []) : null,
     gaveUp,

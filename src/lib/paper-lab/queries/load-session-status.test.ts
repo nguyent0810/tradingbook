@@ -141,6 +141,15 @@ describe("waitingSessionStatus", () => {
     });
   });
 
+  it("gave up, and the row carries no count: the count is null, not 0", () => {
+    const kept = { gaveUp: true, decisionsNotWritten: ["momentum: FPT"] };
+    expect(waitingSessionStatus(row(kept, 3), NAMES)).toMatchObject({
+      decisionWriteFailures: null,
+      decisionsWaiting: [{ agentSlug: "momentum", agentName: "Momentum", symbol: "FPT" }],
+      gaveUp: true,
+    });
+  });
+
   it("the last run gave up and died before closing the session", () => {
     const kept = { decisionWriteFailures: 2, gaveUp: true, decisionsNotWritten: ["momentum: FPT"] };
     expect(waitingSessionStatus(row(kept, 4), NAMES)).toMatchObject({
