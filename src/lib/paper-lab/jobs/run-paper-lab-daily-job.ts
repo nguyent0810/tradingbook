@@ -27,6 +27,7 @@ import {
 import { heldAdjustmentLookup, heldAdjustmentReads } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
+import { loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
 import {
   computeAgentPerformance,
   computeAndPersistRankings,
@@ -168,7 +169,15 @@ export type PaperLabSessionSummary = {
      * price and the session did not trade them: no decision of the agent on the
      * symbol was executed and no stop or target was checked.
      */
-    positionsNotAdjusted: Pick<NotAdjustedPosition, "agentSlug" | "symbol" | "positionId" | "factor" | "why">[];
+    positionsNotAdjusted: (Pick<NotAdjustedPosition, "agentSlug" | "symbol" | "positionId" | "factor" | "why"> & {
+      /**
+       * How the position was valued in the session's snapshot and NAV, and at
+       * what mark (thousand VND, in the price the position is still in). An
+       * estimate: see position-valuation.ts. Absent on a summary from before it.
+       */
+      valuation?: PositionValuation;
+      markKvnd?: number;
+    })[];
     /** Active agents the free universe cannot serve (no DNA or no candidate order). */
     agentsWithoutOrder: string[];
   };
@@ -428,6 +437,8 @@ export async function executeAgentDecisions(
      * not be put on the position: nothing is traded on them this session.
      */
     notAdjustedSymbols?: ReadonlySet<string>;
+    /** Estimates for those positions: the NAV the orders are sized on is the NAV that is written. */
+    markOverrides?: MarkOverrides;
   }
 ): Promise<void> {
   const { agent, sessionDate, bundles, barMarks, closeMarks } = p;
@@ -459,7 +470,7 @@ export async function executeAgentDecisions(
     const bar = barMarks.get(dec.symbol);
     if (!bar) continue;
 
-    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks);
+    const state = await computePortfolioState(prisma, agent.portfolio.id, closeMarks, p.markOverrides);
     const newToday = await prisma.paperOrder.count({
       where: {
         portfolioId: agent.portfolio.id,
@@ -536,6 +547,8 @@ async function closeOutSession(
     closeMarks: Map<string, number>;
     errors: string[];
     skipPositionIds?: ReadonlySet<string>;
+    /** Estimates for positions an adjustment could not be put on; none on the scanner universe. */
+    markOverrides?: MarkOverrides;
     /** What settlePendingExits already did on this session. */
     pendingFirst: { exitsClosed: number; blockedExits: BlockedExit[] };
   }
@@ -550,12 +563,13 @@ async function closeOutSession(
     blockedExits,
     { skipPositionIds: p.skipPositionIds }
   );
-  await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks);
+  // The snapshot and the performance row take the NAV from the same valuation.
+  await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks, p.markOverrides);
 
   const metricsList = [];
   for (const agent of p.agents) {
     if (!agent.portfolio) continue;
-    const state = await computePortfolioState(prisma, agent.portfolio.id, p.closeMarks);
+    const state = await computePortfolioState(prisma, agent.portfolio.id, p.closeMarks, p.markOverrides);
     const metrics = await computeAgentPerformance(prisma, agent.id, p.sessionDate, state.navVnd);
     await persistAgentPerformanceDaily(prisma, agent.id, p.sessionDate, metrics);
     metricsList.push(metrics);
@@ -743,6 +757,10 @@ async function processFreeUniverseSession(
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
   const notAdjustedSymbols = (portfolioId: string) =>
     new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
+  // What those positions are worth: an estimate, named, made ONCE here. The
+  // NAV an agent is shown, the NAV its orders are sized on and the NAV the
+  // close-out writes are the same figure.
+  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
 
   const pendingFirst = await settlePendingExits(prisma, {
     sessionDate,
@@ -760,11 +778,12 @@ async function processFreeUniverseSession(
 
   for (const agent of agents) {
     if (!agent.portfolio) continue;
-    const view = await buildAgentSessionView(prisma, session, {
-      id: agent.id,
-      slug: agent.slug,
-      portfolioId: agent.portfolio.id,
-    });
+    const view = await buildAgentSessionView(
+      prisma,
+      session,
+      { id: agent.id, slug: agent.slug, portfolioId: agent.portfolio.id },
+      markOverrides
+    );
     const held = view.bundles.filter((b) => b.existingPosition != null).length;
     perAgent[agent.slug] = {
       qualifying: view.qualifying,
@@ -798,6 +817,7 @@ async function processFreeUniverseSession(
       closeMarks: session.closeMarks,
       free: { scannerView: (symbol) => scannerViewFor(session, symbol, view.ranked.get(symbol)) },
       notAdjustedSymbols: notAdjustedSymbols(agent.portfolio.id),
+      markOverrides,
     });
   }
 
@@ -810,6 +830,7 @@ async function processFreeUniverseSession(
     closeMarks: session.closeMarks,
     errors,
     skipPositionIds: notAdjustedIds,
+    markOverrides,
     pendingFirst,
   });
 
@@ -846,7 +867,17 @@ async function processFreeUniverseSession(
       agents: perAgent,
       heldWithAdjustment: [...heldSteps.values()],
       corporateActionsApplied,
-      positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => ({ agentSlug, symbol, positionId, factor, why })),
+      positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => {
+        const estimate = markOverrides.get(positionId);
+        return {
+          agentSlug,
+          symbol,
+          positionId,
+          factor,
+          why,
+          ...(estimate ? { valuation: estimate.valuation, markKvnd: estimate.markKvnd } : {}),
+        };
+      }),
       agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),
     },
   };

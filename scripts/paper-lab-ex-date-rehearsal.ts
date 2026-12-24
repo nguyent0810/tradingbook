@@ -14,6 +14,9 @@
  *   REF  ex-date of factor 0.5, the stored rows do NOT show it yet: only the
  *        exchange's reference price does
  *   CTL  nothing happens
+ *   SPL  (another agent) a 2-for-1 split that cannot be written on the position
+ *        (a trigger on paper_positions drops the update): the position stays
+ *        in the old price, and its value and the NAV must not jump
  * Then: the job on the ex-date, the job again (nothing to do), the next session.
  *
  * And two sessions on which the database refuses to store decisions (a trigger
@@ -135,6 +138,8 @@ async function main() {
     EXD: series("EXD", 0, { start: 50, exFactor: 0.8, reloaded: true, flat: true }),
     REF: series("REF", 1, { start: 30, exFactor: 0.5, reloaded: false, flat: true }),
     CTL: series("CTL", 2, { start: 20, flat: true }),
+    // A 2-for-1 split the database will not let the job put on the position.
+    SPL: series("SPL", 620, { start: 40, exFactor: 0.5, reloaded: true, flat: true }),
   };
   const all: Bar[] = [...Object.values(special).flat()];
   for (let i = 3; i < 620; i++) {
@@ -173,6 +178,51 @@ async function main() {
   }
   await prisma.paperPortfolio.update({ where: { id: portfolioId }, data: { cashVnd: { decrement: BigInt(cost) } } });
   console.log(`[rehearsal] positions:`, JSON.stringify(opened));
+
+  // A fourth position, in another agent's portfolio: SPL, split 2-for-1 on D1.
+  // A trigger silently drops the update that would rescale it, so the job
+  // reports "position_kept_changing" and leaves it in the old price. What the
+  // session then says the position is worth is what is rehearsed.
+  const other = await prisma.paperAgent.findFirstOrThrow({
+    where: { slug: { not: "swing_trader" }, active: true, portfolio: { isNot: null } },
+    orderBy: { slug: "asc" },
+    include: { portfolio: true },
+  });
+  const splEntry = closeOn("SPL", D0).close;
+  const spl = await prisma.paperPosition.create({
+    data: {
+      portfolioId: other.portfolio!.id, symbol: "SPL", quantity: 1000, avgEntryKvnd: splEntry,
+      stopLossKvnd: round2(splEntry * 0.94), takeProfitKvnd: round2(splEntry * 1.3),
+      riskAmountVnd: BigInt(Math.round(splEntry * 0.06 * 1000 * 1000)), initialRiskPerShareKvnd: round2(splEntry * 0.06),
+      highWaterMarkKvnd: splEntry, openedAt: d(D0), lastMarkedSession: d(D0),
+    },
+  });
+  await prisma.paperPortfolio.update({ where: { id: other.portfolio!.id }, data: { cashVnd: { decrement: BigInt(Math.round(splEntry * 1000 * 1000)) } } });
+  await prisma.$executeRawUnsafe(`
+    CREATE OR REPLACE FUNCTION rehearsal_refuse_rescale() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.symbol = 'SPL' AND NEW.corporate_action_session IS DISTINCT FROM OLD.corporate_action_session THEN
+        RETURN NULL;
+      END IF;
+      RETURN NEW;
+    END $$ LANGUAGE plpgsql`);
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS rehearsal_refuse_rescale ON paper_positions`);
+  await prisma.$executeRawUnsafe(
+    `CREATE TRIGGER rehearsal_refuse_rescale BEFORE UPDATE ON paper_positions FOR EACH ROW EXECUTE FUNCTION rehearsal_refuse_rescale()`
+  );
+  /** What the session's snapshot says SPL is worth, and the NAV beside it. */
+  const splOn = async (day: string) => {
+    const snap = await prisma.portfolioSnapshot.findUnique({ where: { portfolioId_sessionDate: { portfolioId: other.portfolio!.id, sessionDate: d(day) } } });
+    const holding = ((snap?.holdingsJson ?? []) as { symbol: string; quantity: number; markKVnd: number; valuation?: string; positionId?: string }[]).find((h) => h.symbol === "SPL");
+    const perf = await prisma.agentPerformanceDaily.findFirst({ where: { agentId: other.id, sessionDate: d(day) } });
+    return {
+      holding,
+      valueVnd: holding ? Math.round(holding.markKVnd * 1000 * holding.quantity) : null,
+      snapshotNav: snap ? Number(snap.navVnd) : null,
+      performanceNav: perf ? Number(perf.navVnd) : null,
+    };
+  };
+  const splCostVnd = Math.round(splEntry * 1000 * 1000);
   const exdD1 = closeOn("EXD", D1);
   const refD1 = closeOn("REF", D1);
   console.log(`[rehearsal] EXD on ${D1}: reference ${exdD1.basicPrice}, low ${exdD1.low} (old stop ${opened.EXD!.stop}); REF: reference ${refD1.basicPrice}, low ${refD1.low} (old stop ${opened.REF!.stop})`);
@@ -198,7 +248,7 @@ async function main() {
     freeUniverse?: {
       screenedSymbols?: number;
       corporateActionsApplied?: { symbol: string; factor: number; source: string; quantityBefore: number; quantityAfter: number; cashVnd: number; fractionRealizedVnd: number }[];
-      positionsNotAdjusted?: unknown[];
+      positionsNotAdjusted?: { symbol: string; agentSlug: string; factor: number | null; why: string; valuation?: string; markKvnd?: number }[];
       heldWithAdjustment?: unknown[];
       agents?: Record<string, { qualifying: number; fillable: number; shown: number; held: number }>;
     };
@@ -225,7 +275,31 @@ async function main() {
       ref.quantityAfter === Math.floor(refShares + 1e-6) &&
       ref.cashVnd === Math.round((refShares - ref.quantityAfter) * refD1.basicPrice * 1000),
     "REF: factor 0.5 from the reference price (rows not reloaded): the whole shares of 1,000 / factor, the fraction in cash", ref);
-  check((summary.freeUniverse?.positionsNotAdjusted ?? []).length === 0, "no position was left unadjusted", summary.freeUniverse?.positionsNotAdjusted);
+  const left1 = summary.freeUniverse?.positionsNotAdjusted ?? [];
+  const splD1 = closeOn("SPL", D1);
+  check(
+    left1.length === 1 && left1[0]!.symbol === "SPL" && left1[0]!.agentSlug === other.slug && left1[0]!.why === "position_kept_changing" &&
+      Math.abs((left1[0]!.factor ?? 0) - 0.5) < 0.002,
+    "SPL, and only SPL, was left unadjusted: the rescale could not be written (factor 0.5)", left1);
+  check(left1[0]?.valuation === "pre_adjustment_basis" && Math.abs((left1[0]?.markKvnd ?? 0) - splD1.close / (left1[0]?.factor ?? 1)) < 1e-6,
+    "the summary says how it was valued: the close put back on the old price (close / factor)", left1[0]);
+  const spl1 = await splOn(D1);
+  const splNow = await prisma.paperPosition.findUniqueOrThrow({ where: { id: spl.id }, include: { trades: true } });
+  check(splNow.quantity === 1000 && splNow.avgEntryKvnd === splEntry && splNow.corporateActionSession === null && splNow.trades.length === 0 && splNow.status === "OPEN",
+    "SPL: the position is as it was (1,000 shares, old entry), and it was not stopped out",
+    { quantity: splNow.quantity, entry: splNow.avgEntryKvnd, status: splNow.status });
+  check(spl1.holding?.valuation === "pre_adjustment_basis" && spl1.holding.quantity === 1000 && spl1.holding.positionId === spl.id,
+    "SPL: the snapshot's holding is marked as an estimate, with the id of its position", spl1.holding);
+  // The day's move of a flat series is a fraction of a percent. Close × old
+  // quantity, as it was written before, would be half the cost.
+  check(spl1.valueVnd != null && Math.abs(spl1.valueVnd / splCostVnd - 1) < 0.02,
+    "SPL: its value on the ex-date is within 2% of the day before: the NAV does not jump",
+    { costVnd: splCostVnd, valueVnd: spl1.valueVnd, atCloseTimesOldQuantity: Math.round(splD1.close * 1000 * 1000) });
+  check(spl1.snapshotNav != null && spl1.snapshotNav === spl1.performanceNav,
+    "SPL's agent: the snapshot and the performance row carry the same NAV", { snapshot: spl1.snapshotNav, performance: spl1.performanceNav });
+  const ctlSnap = await prisma.portfolioSnapshot.findUnique({ where: { portfolioId_sessionDate: { portfolioId, sessionDate: d(D1) } } });
+  check(((ctlSnap?.holdingsJson ?? []) as { valuation?: string; positionId?: string }[]).every((h) => h.valuation === undefined && h.positionId === undefined),
+    "no holding of the other portfolio (EXD, REF, CTL) carries an estimate", ctlSnap?.holdingsJson);
   check((summary.decisionsNotWritten ?? []).length === 0, "every decision was stored", summary.decisionsNotWritten);
   console.log(`[rehearsal] screened ${summary.freeUniverse?.screenedSymbols}; swing_trader: ${JSON.stringify(summary.freeUniverse?.agents?.swing_trader)}; errors: ${JSON.stringify(summary.errors)}`);
 
@@ -276,11 +350,16 @@ async function main() {
   const ledger3 = await prisma.paperLabSessionRun.findUnique({ where: { sessionDate: d(D2) } });
   check(run3.ok && ledger3?.status === "COMPLETED", `the next session ${D2} is COMPLETED`, ledger3?.status);
   const summary3 = (ledger3?.summaryJson ?? {}) as typeof summary;
-  check((summary3.freeUniverse?.corporateActionsApplied ?? []).length === 0 && (summary3.freeUniverse?.positionsNotAdjusted ?? []).length === 0,
-    "on the next session nothing is rescaled again and nothing is left unadjusted",
+  const left3 = summary3.freeUniverse?.positionsNotAdjusted ?? [];
+  check((summary3.freeUniverse?.corporateActionsApplied ?? []).length === 0 && left3.length === 1 && left3[0]!.symbol === "SPL" && left3[0]!.valuation === "pre_adjustment_basis",
+    "on the next session nothing is rescaled again, and SPL is still reported unadjusted, with its estimate",
     { applied: summary3.freeUniverse?.corporateActionsApplied, notAdjusted: summary3.freeUniverse?.positionsNotAdjusted, errors: summary3.errors });
   const after = await prisma.paperPosition.findMany({ where: { portfolioId, symbol: { in: ["EXD", "REF"] } } });
   check(after.every((p) => iso(p.corporateActionSession ?? d("2000-01-01")) === D1), "both positions still carry the ex-date as their price basis");
+  const spl3 = await splOn(D2);
+  check(spl3.holding?.valuation === "pre_adjustment_basis" && spl3.valueVnd != null && spl1.valueVnd != null && Math.abs(spl3.valueVnd / spl1.valueVnd - 1) < 0.02 && spl3.snapshotNav === spl3.performanceNav,
+    "SPL on the next session: still an estimate, within 2% of the ex-date's value, same NAV in snapshot and performance",
+    { exDate: spl1.valueVnd, next: spl3.valueVnd, holding: spl3.holding });
 
   // ── Decisions the database refuses ──────────────────────────────────────
   // After the session's first decision, every further insert is refused for as
@@ -377,6 +456,8 @@ async function main() {
   await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS rehearsal_refuse_decision ON agent_decisions`);
   await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS rehearsal_refuse_decision()`);
   await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS rehearsal_fault`);
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS rehearsal_refuse_rescale ON paper_positions`);
+  await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS rehearsal_refuse_rescale()`);
 
   const failed = checks.filter((c) => !c.ok);
   console.log(`\n${checks.length - failed.length} of ${checks.length} checks hold`);

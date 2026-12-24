@@ -1,6 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { computeNotionalVnd } from "@/lib/paper-lab/engine/units";
-import { unrealizedPnlVnd } from "@/lib/paper-lab/engine/order-validator";
+import { type MarkOverrides, valuePosition } from "@/lib/paper-lab/portfolio/position-valuation";
 
 export type PortfolioState = {
   portfolioId: string;
@@ -15,10 +14,15 @@ export type PortfolioState = {
   buyingPowerVnd: number;
 };
 
+/**
+ * @param overrides estimates for positions a price adjustment could not be put
+ *   on (position-valuation.ts). Left out, every position is at its close.
+ */
 export async function computePortfolioState(
   prisma: PrismaClient,
   portfolioId: string,
-  marks: Map<string, number>
+  marks: Map<string, number>,
+  overrides?: MarkOverrides
 ): Promise<PortfolioState> {
   const portfolio = await prisma.paperPortfolio.findUniqueOrThrow({
     where: { id: portfolioId },
@@ -33,8 +37,7 @@ export async function computePortfolioState(
   const sectorExposure: Record<string, number> = { UNKNOWN: 0 };
 
   for (const pos of portfolio.positions) {
-    const mark = marks.get(pos.symbol) ?? pos.avgEntryKvnd;
-    const notional = computeNotionalVnd(mark, pos.quantity);
+    const notional = valuePosition(pos, marks, overrides).notionalVnd;
     investedVnd += notional;
     openRiskVnd += Number(pos.riskAmountVnd);
     sectorExposure.UNKNOWN = (sectorExposure.UNKNOWN ?? 0) + notional;
@@ -66,23 +69,28 @@ export async function computePortfolioState(
 export async function snapshotAllPortfolios(
   prisma: PrismaClient,
   sessionDate: Date,
-  marks: Map<string, number>
+  marks: Map<string, number>,
+  overrides?: MarkOverrides
 ): Promise<void> {
   const portfolios = await prisma.paperPortfolio.findMany({ where: { status: "ACTIVE" } });
 
   for (const p of portfolios) {
-    const state = await computePortfolioState(prisma, p.id, marks);
+    const state = await computePortfolioState(prisma, p.id, marks, overrides);
     const positions = await prisma.paperPosition.findMany({
       where: { portfolioId: p.id, status: { in: ["OPEN", "PARTIAL"] } },
     });
 
     const holdings = positions.map((pos) => {
-      const mark = marks.get(pos.symbol) ?? pos.avgEntryKvnd;
+      const valued = valuePosition(pos, marks, overrides);
       return {
         symbol: pos.symbol,
         quantity: pos.quantity,
-        markKVnd: mark,
-        unrealizedPnlVnd: unrealizedPnlVnd(pos.avgEntryKvnd, mark, pos.quantity),
+        markKVnd: valued.markKvnd,
+        unrealizedPnlVnd: valued.unrealizedPnlVnd,
+        // Only on an estimate: an ordinary holding is written as it always was.
+        // The position's id goes with it, so the estimate is never read for
+        // another position in the same symbol.
+        ...(valued.valuation ? { valuation: valued.valuation, positionId: pos.id } : {}),
       };
     });
 

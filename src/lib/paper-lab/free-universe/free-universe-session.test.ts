@@ -228,6 +228,26 @@ describe("the bundles one agent decides on", () => {
     expect(view.bundles.map((b) => b.symbol)).toEqual(["THN", "BIG", "MID"]);
   });
 
+  it("the NAV an agent is shown uses the estimate of a position that could not be adjusted, and is unchanged without one", async () => {
+    const prisma = fakePrisma({ market, positions: [heldPosition] });
+    const session = await loadFreeUniverseSession(prisma, SESSION);
+    const close = session.closeMarks.get("OLD")!;
+
+    // No estimate (every position adjusted, and every call from before): cash + close x quantity.
+    const plain = await buildAgentSessionView(prisma, session, AGENT);
+    const navAtClose = 500_000_000 + Math.round(close * 1000 * 500);
+    expect(plain.bundles[0]!.portfolioState.navVnd).toBe(navAtClose);
+    expect((await buildAgentSessionView(prisma, session, AGENT, new Map())).bundles[0]!.portfolioState.navVnd).toBe(navAtClose);
+
+    // OLD went through a 2-for-1 split that could not be put on the position:
+    // it is worth close / 0.5, and that is the NAV every bundle of the agent carries.
+    const estimate = new Map([["pos-1", { markKvnd: close / 0.5, valuation: "pre_adjustment_basis" as const }]]);
+    const view = await buildAgentSessionView(prisma, session, AGENT, estimate);
+    const navEstimated = 500_000_000 + Math.round((close / 0.5) * 1000 * 500);
+    expect(view.bundles.map((b) => b.portfolioState.navVnd)).toEqual(view.bundles.map(() => navEstimated));
+    expect(navEstimated - navAtClose).toBe(Math.round(close * 1000 * 500));
+  });
+
   it("builds 2.2.0 bundles on the traded price, with tradability recorded and the regime of the session", async () => {
     const prisma = fakePrisma({ market, gate1: "FAIL", trend: "StrongBear" });
     const session = await loadFreeUniverseSession(prisma, SESSION);
