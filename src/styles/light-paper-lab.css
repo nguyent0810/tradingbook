@@ -60,6 +60,18 @@
   gap: 10px;
 }
 
+/* Biểu đồ NAV trong ngăn tác tử. Thân ngăn là cột flex có cuộn: không cho khung
+   này co (nếu co, hình bị ép dẹt tới 0 khi nội dung dài hơn ngăn), và cho hình
+   co theo bề ngang ngăn thay vì giữ 420px làm ngăn cuộn ngang ở màn hẹp. */
+.lt-pl-navchart {
+  flex: none;
+  min-width: 0;
+}
+.lt-pl-navchart > svg {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
 .lt-pl-static {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr) auto;

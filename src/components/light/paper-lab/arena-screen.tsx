@@ -408,13 +408,18 @@ export function ArenaScreen({ model, loadError, stale, notices = null }: ArenaSc
         {open?.kind === "agent" ? (
           <>
             {open.row.navSparkline.length >= 2 ? (
-              <Sparkline
-                values={open.row.navSparkline}
-                width={420}
-                height={120}
-                tone="var(--lt-accent)"
-                label={`NAV mô phỏng ${open.row.name}`}
-              />
+              // Khung riêng: thân ngăn là cột flex nên một svg đặt trực tiếp sẽ bị
+              // ép dẹt khi nội dung dài hơn ngăn; và 420 chỉ là hệ toạ độ của
+              // hình, bề ngang thật do CSS co theo ngăn.
+              <div className="lt-pl-navchart" data-testid="arena-agent-navchart">
+                <Sparkline
+                  values={open.row.navSparkline}
+                  width={420}
+                  height={120}
+                  tone="var(--lt-accent)"
+                  label={`NAV mô phỏng ${open.row.name}`}
+                />
+              </div>
             ) : null}
             <KeyValues
               rows={[
