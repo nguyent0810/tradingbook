@@ -45,6 +45,13 @@ export type SessionUnadjustedPosition = SessionAgentSymbol & {
   factor: number | null;
   /** Mã lý do của BE; chỉ dùng để tra nhãn, không in ra. */
   why: string;
+  /**
+   * Cách vị thế được định giá trong NAV của phiên: một ƯỚC TÍNH, không phải giá
+   * đóng cửa. `null`/vắng: tóm tắt có từ trước khi có ước tính — không có dữ liệu.
+   */
+  valuation?: "pre_adjustment_basis" | "carried_forward" | null;
+  /** Giá dùng để ước tính, nghìn đồng, theo giá cũ của vị thế. `null` cùng `valuation`. */
+  markKvnd?: number | null;
 };
 
 export type SessionCorporateAction = SessionAgentSymbol & {
@@ -77,6 +84,10 @@ export type SessionUnadjustedRow = {
   symbol: string;
   factorLabel: string;
   reasonLabel: string;
+  /** Cách định giá ước tính ở phiên; `null` khi BE không cho biết. */
+  valuationLabel: string | null;
+  /** Giá dùng để ước tính; `null` khi không có. */
+  markLabel: string | null;
 };
 
 export type ArenaSessionNotices = {
@@ -149,6 +160,17 @@ export const UNADJUSTED_CONSEQUENCE =
   "Giá vào, cắt lỗ và chốt lời của các vị thế này còn ở giá cũ. Phiên này không kiểm cắt lỗ, " +
   "chốt lời và không thực hiện quyết định nào trên các mã đó. Phiên sau thử lại.";
 
+const VALUATION_LABELS: Record<string, string> = {
+  pre_adjustment_basis: "Ước tính: giá đóng cửa quy về giá cũ của vị thế",
+  carried_forward: "Ước tính: giữ nguyên giá của phiên trước",
+};
+
+/** `null` khi không có dữ liệu; một giá trị BE thêm sau này vẫn được gọi là ước tính. */
+export function valuationLabel(valuation: string | null | undefined): string | null {
+  if (valuation == null) return null;
+  return VALUATION_LABELS[valuation] ?? "Ước tính";
+}
+
 export function unadjustedReasonLabel(why: string): string {
   return UNADJUSTED_REASON_LABELS[why] ?? UNADJUSTED_REASON_FALLBACK;
 }
@@ -212,14 +234,20 @@ export function buildArenaSessionNotices(status: ArenaSessionStatusInput | null 
   }
   const missingCount = groups.reduce((n, g) => n + g.symbols.length, 0);
 
-  const symbolsByAgent = new Map<string, string[]>();
+  const symbolsByAgent = new Map<string, { symbols: string[]; estimated: boolean }>();
   for (const row of notAdjusted) {
-    const list = symbolsByAgent.get(row.agentSlug) ?? [];
-    if (!list.includes(row.symbol)) list.push(row.symbol);
-    symbolsByAgent.set(row.agentSlug, list);
+    const entry = symbolsByAgent.get(row.agentSlug) ?? { symbols: [], estimated: false };
+    if (!entry.symbols.includes(row.symbol)) entry.symbols.push(row.symbol);
+    if (row.valuation != null) entry.estimated = true;
+    symbolsByAgent.set(row.agentSlug, entry);
   }
-  for (const [slug, symbols] of symbolsByAgent) {
-    pushNote(agentNotes, slug, `Phiên ${label} có vị thế chưa điều chỉnh giá: ${symbols.join(", ")}.`);
+  for (const [slug, { symbols, estimated }] of symbolsByAgent) {
+    pushNote(
+      agentNotes,
+      slug,
+      `Phiên ${label} có vị thế chưa điều chỉnh giá: ${symbols.join(", ")}.` +
+        (estimated ? " Giá trị các vị thế này, và vì thế NAV của tác tử ở phiên đó, là ước tính." : ""),
+    );
   }
 
   return {
@@ -249,6 +277,8 @@ export function buildArenaSessionNotices(status: ArenaSessionStatusInput | null 
               symbol: row.symbol,
               factorLabel: factorLabel(row.factor),
               reasonLabel: unadjustedReasonLabel(row.why),
+              valuationLabel: valuationLabel(row.valuation),
+              markLabel: row.valuation != null && row.markKvnd != null ? `${fmtNum(row.markKvnd, 2)} nghìn ₫` : null,
             })),
           },
     agentNotes,

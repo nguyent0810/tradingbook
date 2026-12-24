@@ -540,6 +540,10 @@ export function ArenaScreen({ model, loadError, stale, notices = null }: ArenaSc
                   rows={[
                     { k: "Vì sao chưa điều chỉnh", v: row.reasonLabel },
                     { k: "Hệ số (giá mới ÷ giá cũ)", v: <span className="lt-num">{row.factorLabel}</span> },
+                    ...(row.valuationLabel ? [{ k: "Giá trị ở phiên này", v: row.valuationLabel }] : []),
+                    ...(row.markLabel
+                      ? [{ k: "Giá dùng để ước tính", v: <span className="lt-num">{row.markLabel}</span> }]
+                      : []),
                   ]}
                 />
               </div>

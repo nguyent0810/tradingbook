@@ -155,16 +155,57 @@ describe("buildArenaSessionNotices", () => {
     expect(n?.unadjusted?.title).toBe("3 vị thế đứng ngoài phiên 23/12/2026");
     expect(n?.unadjusted?.consequence).toContain("không kiểm cắt lỗ");
     expect(n?.unadjusted?.rows).toEqual([
-      { key: "p1", agentName: "Kiên nhẫn", symbol: "MWG", factorLabel: "0,0300", reasonLabel: "Hệ số điều chỉnh ngoài khoảng 0,05–20" },
+      {
+        key: "p1",
+        agentName: "Kiên nhẫn",
+        symbol: "MWG",
+        factorLabel: "0,0300",
+        reasonLabel: "Hệ số điều chỉnh ngoài khoảng 0,05–20",
+        valuationLabel: null,
+        markLabel: null,
+      },
       {
         key: "p2",
         agentName: "Động lượng",
         symbol: "SSI",
         factorLabel: FACTOR_UNKNOWN_LABEL,
         reasonLabel: "Chưa xác định được mã có điều chỉnh giá hay không",
+        valuationLabel: null,
+        markLabel: null,
       },
-      { key: "p3", agentName: "Động lượng", symbol: "VCB", factorLabel: "0,8000", reasonLabel: UNADJUSTED_REASON_FALLBACK },
+      {
+        key: "p3",
+        agentName: "Động lượng",
+        symbol: "VCB",
+        factorLabel: "0,8000",
+        reasonLabel: UNADJUSTED_REASON_FALLBACK,
+        valuationLabel: null,
+        markLabel: null,
+      },
     ]);
+  });
+
+  it("vị thế được định giá ước tính: nói rõ cách ước tính, giá dùng, và NAV của tác tử là ước tính", () => {
+    const n = buildArenaSessionNotices(
+      of({
+        positionsNotAdjusted: [
+          { agentSlug: "a", agentName: "A", symbol: "SSI", positionId: "p1", factor: null, why: "adjustment_unknown", valuation: "carried_forward", markKvnd: 30.44 },
+          { agentSlug: "a", agentName: "A", symbol: "VCB", positionId: "p2", factor: 0.8, why: "less_than_one_share", valuation: "pre_adjustment_basis", markKvnd: 91.5 },
+          { agentSlug: "b", agentName: "B", symbol: "HPG", positionId: "p3", factor: 0.8, why: "less_than_one_share", valuation: null, markKvnd: 12 },
+          { agentSlug: "c", agentName: "C", symbol: "FPT", positionId: "p4", factor: 0.8, why: "less_than_one_share", valuation: "a_kind_added_later" as never, markKvnd: null },
+        ],
+      }),
+    )!;
+    const rows = n.unadjusted!.rows;
+    expect(rows[0]).toMatchObject({ valuationLabel: "Ước tính: giữ nguyên giá của phiên trước", markLabel: "30,44 nghìn ₫" });
+    expect(rows[1]).toMatchObject({ valuationLabel: "Ước tính: giá đóng cửa quy về giá cũ của vị thế", markLabel: "91,50 nghìn ₫" });
+    // Không có cách định giá thì giá đi kèm cũng không được in.
+    expect(rows[2]).toMatchObject({ valuationLabel: null, markLabel: null });
+    expect(rows[3]).toMatchObject({ valuationLabel: "Ước tính", markLabel: null });
+    expect(n.agentNotes["a"]).toEqual([
+      "Phiên 23/12/2026 có vị thế chưa điều chỉnh giá: SSI, VCB. Giá trị các vị thế này, và vì thế NAV của tác tử ở phiên đó, là ước tính.",
+    ]);
+    expect(n.agentNotes["b"]).toEqual(["Phiên 23/12/2026 có vị thế chưa điều chỉnh giá: HPG."]);
   });
 
   it("chú thích theo tác tử cho bảng xếp hạng", () => {
