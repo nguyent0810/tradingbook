@@ -27,6 +27,7 @@ import {
 import { heldAdjustmentLookup, heldAdjustmentReads } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
+import { loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
 import {
   computeAgentPerformance,
   computeAndPersistRankings,
@@ -168,7 +169,15 @@ export type PaperLabSessionSummary = {
      * price and the session did not trade them: no decision of the agent on the
      * symbol was executed and no stop or target was checked.
      */
-    positionsNotAdjusted: Pick<NotAdjustedPosition, "agentSlug" | "symbol" | "positionId" | "factor" | "why">[];
+    positionsNotAdjusted: (Pick<NotAdjustedPosition, "agentSlug" | "symbol" | "positionId" | "factor" | "why"> & {
+      /**
+       * How the position was valued in the session's snapshot and NAV, and at
+       * what mark (thousand VND, in the price the position is still in). An
+       * estimate: see position-valuation.ts. Absent on a summary from before it.
+       */
+      valuation?: PositionValuation;
+      markKvnd?: number;
+    })[];
     /** Active agents the free universe cannot serve (no DNA or no candidate order). */
     agentsWithoutOrder: string[];
   };
@@ -536,6 +545,8 @@ async function closeOutSession(
     closeMarks: Map<string, number>;
     errors: string[];
     skipPositionIds?: ReadonlySet<string>;
+    /** Estimates for positions an adjustment could not be put on; none on the scanner universe. */
+    markOverrides?: MarkOverrides;
     /** What settlePendingExits already did on this session. */
     pendingFirst: { exitsClosed: number; blockedExits: BlockedExit[] };
   }
@@ -550,12 +561,13 @@ async function closeOutSession(
     blockedExits,
     { skipPositionIds: p.skipPositionIds }
   );
-  await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks);
+  // The snapshot and the performance row take the NAV from the same valuation.
+  await snapshotAllPortfolios(prisma, p.sessionDate, p.closeMarks, p.markOverrides);
 
   const metricsList = [];
   for (const agent of p.agents) {
     if (!agent.portfolio) continue;
-    const state = await computePortfolioState(prisma, agent.portfolio.id, p.closeMarks);
+    const state = await computePortfolioState(prisma, agent.portfolio.id, p.closeMarks, p.markOverrides);
     const metrics = await computeAgentPerformance(prisma, agent.id, p.sessionDate, state.navVnd);
     await persistAgentPerformanceDaily(prisma, agent.id, p.sessionDate, metrics);
     metricsList.push(metrics);
@@ -803,6 +815,8 @@ async function processFreeUniverseSession(
 
   const { decisionsNotWritten, decisionWriteFailures } = await stopForUnwrittenDecisions(prisma, sessionDate, notWritten, writeGate, errors);
 
+  // What the unadjusted positions are worth at the close: an estimate, named.
+  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
   const { exitsClosed, blockedExits } = await closeOutSession(prisma, {
     sessionDate,
     agents,
@@ -810,6 +824,7 @@ async function processFreeUniverseSession(
     closeMarks: session.closeMarks,
     errors,
     skipPositionIds: notAdjustedIds,
+    markOverrides,
     pendingFirst,
   });
 
@@ -846,7 +861,17 @@ async function processFreeUniverseSession(
       agents: perAgent,
       heldWithAdjustment: [...heldSteps.values()],
       corporateActionsApplied,
-      positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => ({ agentSlug, symbol, positionId, factor, why })),
+      positionsNotAdjusted: corporate.notAdjusted.map(({ agentSlug, symbol, positionId, factor, why }) => {
+        const estimate = markOverrides.get(positionId);
+        return {
+          agentSlug,
+          symbol,
+          positionId,
+          factor,
+          why,
+          ...(estimate ? { valuation: estimate.valuation, markKvnd: estimate.markKvnd } : {}),
+        };
+      }),
       agentsWithoutOrder: agentsWithoutCandidateOrder(agents.map((a) => a.slug)),
     },
   };

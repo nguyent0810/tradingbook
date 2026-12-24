@@ -66,6 +66,15 @@ A factor outside 0.05 to 20 is not applied and is reported as an error of the se
 
 **Turning the free universe on with positions already open.** A position opened under the scanner's universe has no `corporate_action_session`, so it is taken to be in the price of the session it was opened on, and every adjustment since then is applied on the first free-universe session. That is right for a position that has not been through an ex-date, and for one whose levels were never moved after it. A position that passed an ex-date AND had its trailing stop raised afterwards has levels in two prices; no rule can repair that. Check open positions against corporate actions since their opening before the switch, or start from a reset.
 
+**What such a position is worth.** Its quantity and cost are still in the old price while the session's close is in the new one, so close times quantity would be `factor` times its value (half, after a 2-for-1 split) and the NAV would jump. It is valued by an estimate instead (`src/lib/paper-lab/portfolio/position-valuation.ts`), and the estimate is named in the snapshot's holding (`valuation`) and in the summary's `positionsNotAdjusted` (`valuation`, `markKvnd`):
+
+- `pre_adjustment_basis`: close / factor, the close put back on the position's own price. For `less_than_one_share` and `position_kept_changing`, where the factor is the real size of the adjustment.
+- `carried_forward`: the mark of the portfolio's snapshot before the session (the position's cost if there is none). For `adjustment_unknown` (no factor) and for `factor_out_of_range`: a factor that was refused for the position as no corporate action is not then trusted for its value.
+
+The same valuation gives the snapshot, the NAV of the performance row and the Arena page their figure. Nothing is stored on the position: the lookup starts from the position's own basis on every session, so a position that stays unadjusted is reported again, with its factor to date, and estimated again, until it is adjusted or closed. Every other position, and every session on the scanner universe, is valued as before.
+
+Limits of the estimate: a carried-forward mark does not move for as long as the position stays unadjusted; and an adjustment known only from the reference price (the rows not yet reloaded) is seen on the ex-date only, so if the reload has still not run by the next session the position is at close times old quantity for that session.
+
 ## Shown only what could have been bought
 
 A candidate must be a stock the session could have filled the agent's **largest allowed order** in: the session did not close at the ceiling, and a tenth of its matched value covers `NAV × min(the agent's cap per symbol, 20%)`. With 500 m of capital that is a session with 600 m to 1 bn matched, depending on the agent.

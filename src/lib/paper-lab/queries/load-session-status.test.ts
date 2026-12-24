@@ -88,6 +88,7 @@ describe("latestSessionStatus", () => {
         ],
         positionsNotAdjusted: [
           { agentSlug: "mean_reversion", symbol: "REF", positionId: "p2", factor: null, why: "adjustment_unknown" },
+          { agentSlug: "momentum", symbol: "SPL", positionId: "p4", factor: 0.5, why: "position_kept_changing", valuation: "pre_adjustment_basis", markKvnd: 100 },
           { agentSlug: "mean_reversion", symbol: "XXX", positionId: "p3", factor: 0.01, why: "not_a_reason" },
         ],
       },
@@ -101,7 +102,8 @@ describe("latestSessionStatus", () => {
       { agentSlug: "momentum", agentName: "Momentum", symbol: "OLD", positionId: "p0", factor: 0.5, source: "reference_price", quantityBefore: 100, quantityAfter: 200, cashVnd: 0, fractionRealizedVnd: null },
     ]);
     expect(got.positionsNotAdjusted).toEqual([
-      { agentSlug: "mean_reversion", agentName: "Mean Reversion", symbol: "REF", positionId: "p2", factor: null, why: "adjustment_unknown" },
+      { agentSlug: "mean_reversion", agentName: "Mean Reversion", symbol: "REF", positionId: "p2", factor: null, why: "adjustment_unknown", valuation: null, markKvnd: null },
+      { agentSlug: "momentum", agentName: "Momentum", symbol: "SPL", positionId: "p4", factor: 0.5, why: "position_kept_changing", valuation: "pre_adjustment_basis", markKvnd: 100 },
     ]);
   });
 

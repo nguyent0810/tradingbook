@@ -30,6 +30,17 @@ export type SessionNotAdjustedPosition = {
   /** Null when the adjustment itself could not be determined. */
   factor: number | null;
   why: "factor_out_of_range" | "less_than_one_share" | "position_kept_changing" | "adjustment_unknown";
+  /**
+   * How the position was valued in that session's NAV and snapshot: an ESTIMATE
+   * (position-valuation.ts). `pre_adjustment_basis`: the close put back on the
+   * position's own price (close / factor). `carried_forward`: the mark of the
+   * session before. Null on a summary from before the estimate existed: the
+   * position was then valued at the new close times the old quantity, which
+   * is wrong by the factor.
+   */
+  valuation: "pre_adjustment_basis" | "carried_forward" | null;
+  /** The mark it was valued at, thousand VND, in the price the position is still in. Null with `valuation`. */
+  markKvnd: number | null;
 };
 
 export type SessionCorporateAction = {
@@ -165,6 +176,8 @@ function parseNotAdjusted(value: unknown, names: Names): SessionNotAdjustedPosit
       positionId,
       factor: num(r.factor),
       why: why as SessionNotAdjustedPosition["why"],
+      valuation: r.valuation === "pre_adjustment_basis" || r.valuation === "carried_forward" ? r.valuation : null,
+      markKvnd: r.valuation === "pre_adjustment_basis" || r.valuation === "carried_forward" ? num(r.markKvnd) : null,
     });
   }
   return out;

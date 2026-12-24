@@ -126,6 +126,13 @@ export type OpenPositionRowDto = {
   rMultiple: number;
   holdingDays: number;
   status: "OPEN" | "PARTIAL";
+  /**
+   * Set when `currentPriceKVnd` and the unrealized figures are an ESTIMATE: a
+   * price adjustment (split, bonus shares, dividend) could not be put on the
+   * position, so it is not valued at the latest close. Absent or null: the
+   * latest close. See src/lib/paper-lab/portfolio/position-valuation.ts.
+   */
+  valuation?: "pre_adjustment_basis" | "carried_forward" | null;
 };
 
 export type DecisionLogRowDto = {
