@@ -45,7 +45,7 @@ function settingsForm(equity: string, extra: Record<string, string> = {}): FormD
 async function saveConfirmed(equity: string, extra: Record<string, string> = {}) {
   const first = await updateTradingSettings(undefined, settingsForm(equity, extra));
   if (!first?.needsConfirmation) return { first, final: first };
-  const final = await updateTradingSettings(undefined, settingsForm(equity, { ...extra, confirmLockChange: "1" }));
+  const final = await updateTradingSettings(undefined, settingsForm(equity, { ...extra, confirmLockChange: first.needsConfirmation.token }));
   return { first, final };
 }
 
@@ -303,6 +303,75 @@ describe("confirmation before an equity change that changes lock state", () => {
     expect(r?.needsConfirmation?.description).toMatch(/hiện tại là “Tạo lệnh tiền thật đang mở”, sau khi lưu sẽ là “Trần lỗ cứng/);
     expect(db.capitalEvent.rows).toHaveLength(1);
     expect(db.userTradingSettings.rows[0]).toMatchObject({ accountEquityVnd: 500_000_000 });
+  });
+});
+
+describe("a confirmation is for one change only", () => {
+  /** 500M in, a loss of 4.5M; correcting the 500M down to 30M would reach the hard cap. */
+  async function askedForCorrection() {
+    await openTrade("aaa", T0 - 24 * HOUR);
+    at(T0 - 24 * HOUR);
+    await saveConfirmed("500000000");
+    at(T0 - 23 * HOUR);
+    await close("aaa", "19.55");
+    at(T0 - 22 * HOUR);
+    const correction = { capitalChangeMode: "CORRECTION", capitalReason: "Vốn thật là 30 triệu." };
+    const asked = await updateTradingSettings(undefined, settingsForm("30000000", correction));
+    return { correction, token: asked!.needsConfirmation!.token };
+  }
+  const nothingWritten = () => {
+    expect(db.capitalEvent.rows).toHaveLength(1);
+    expect(db.userTradingSettings.rows[0]).toMatchObject({ accountEquityVnd: 500_000_000 });
+  };
+
+  it("the screen asked about a correction and the form sent a withdrawal: asked again, nothing written", async () => {
+    const { token } = await askedForCorrection();
+    at(T0 - 21 * HOUR);
+    const sent = await updateTradingSettings(undefined, settingsForm("30000000", { confirmLockChange: token }));
+    expect(sent?.success).toBeUndefined();
+    expect(sent?.needsConfirmation).toMatchObject({ capitalChangeMode: "FLOW", capitalCorrectsEventId: null });
+    expect(sent?.needsConfirmation?.token).not.toBe(token);
+    expect(sent?.needsConfirmation?.description).toMatch(/không khớp[\s\S]*một lần rút vốn 470\.000\.000 ₫/);
+    nothingWritten();
+  });
+
+  it("another amount, one that alone would need no confirmation: asked again; confirmed as such, written", async () => {
+    const { token } = await askedForCorrection();
+    const deposit = await updateTradingSettings(undefined, settingsForm("510000000", { confirmLockChange: token }));
+    expect(deposit?.needsConfirmation?.description).toMatch(/một lần nạp vốn 10\.000\.000 ₫\. Trạng thái khoá rủi ro không đổi/);
+    nothingWritten();
+    at(T0 - 20 * HOUR);
+    const again = await updateTradingSettings(
+      undefined,
+      settingsForm("510000000", { confirmLockChange: deposit!.needsConfirmation!.token })
+    );
+    expect(again?.success).toBe(true);
+    expect(db.capitalEvent.rows.at(-1)).toMatchObject({ kind: "DEPOSIT", amountVnd: 10_000_000 });
+  });
+
+  it("the form from before the token (sends 1) is asked, not obeyed", async () => {
+    const { correction } = await askedForCorrection();
+    const sent = await updateTradingSettings(undefined, settingsForm("30000000", { ...correction, confirmLockChange: "1" }));
+    expect(sent?.needsConfirmation).toBeDefined();
+    nothingWritten();
+  });
+
+  it("the lock state moved between the two clicks: asked again with what it is now", async () => {
+    await openTrade("bbb", T0 - 24 * HOUR);
+    const { correction, token } = await askedForCorrection();
+    at(T0 - 21 * HOUR);
+    await close("bbb", "10"); // −100 tr ₫ on 500M: −20%, the hard cap is reached for real
+    const sent = await updateTradingSettings(undefined, settingsForm("30000000", { ...correction, confirmLockChange: token }));
+    expect(sent?.success).toBeUndefined();
+    expect(db.capitalEvent.rows).toHaveLength(1);
+  });
+
+  it("the same change, later: the token still holds", async () => {
+    const { correction, token } = await askedForCorrection();
+    at(T0 - 20 * HOUR);
+    const sent = await updateTradingSettings(undefined, settingsForm("30000000", { ...correction, confirmLockChange: token }));
+    expect(sent?.success).toBe(true);
+    expect(db.capitalEvent.rows.at(-1)).toMatchObject({ kind: "CORRECTION", amountVnd: -470_000_000 });
   });
 });
 
