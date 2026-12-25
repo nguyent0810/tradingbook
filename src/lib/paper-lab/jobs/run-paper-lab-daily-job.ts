@@ -626,6 +626,7 @@ export async function processPaperLabSession(
       sessionDate,
       agent.id,
       universe.bundleSymbols,
+      closeMarks,
       markOverrides
     );
     bundlesBuilt = Math.max(bundlesBuilt, bundles.length);

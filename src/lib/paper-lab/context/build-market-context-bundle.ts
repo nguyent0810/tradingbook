@@ -478,14 +478,21 @@ export async function buildMarketContextBundle(
   };
 }
 
+/**
+ * @param closeMarks the session's close of every held symbol. Known from the
+ *   first bundle on: the portfolio in it is worth the same whichever symbol
+ *   comes first. (It used to fill up symbol by symbol, so the first bundles
+ *   valued the other holdings at their entry price.)
+ */
 export async function buildContextBundlesForUniverse(
   prisma: PrismaClient,
   sessionDate: Date,
   agentId: string,
   symbols: string[],
+  closeMarks: ReadonlyMap<string, number>,
   markOverrides?: MarkOverrides
 ): Promise<MarketContextBundle[]> {
-  const marks = new Map<string, number>();
+  const marks = new Map(closeMarks);
   const bundles: MarketContextBundle[] = [];
   for (const symbol of symbols) {
     const b = await buildMarketContextBundle(prisma, { symbol, sessionDate, agentId, marks, markOverrides });
