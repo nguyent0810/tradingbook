@@ -8,7 +8,8 @@
  * run, and Paper Lab's free universe waits for a session whose bars are not in
  * the table. So every run looks back over the last trading sessions and loads
  * the ones with no row. A run that fails changes nothing, and the next run finds
- * the same gap.
+ * the same gap, for as long as the session is within the look-back: after that
+ * only scripts/backfill-market-bars.ts loads it, and the warning says so.
  *
  * Order: the session of the run FIRST, then the missed ones, oldest first. A
  * missed session that fails slowly (every network retry used up) would otherwise
@@ -56,6 +57,11 @@ export type MarketBarImportResult = {
   target: SessionImport;
   /** Earlier sessions that had no row, oldest first, attempted after `target`. Empty on an ordinary day. */
   caughtUp: SessionImport[];
+  /**
+   * The oldest session looked at, when the look-back is full: the next trading
+   * session's run no longer reaches it. Null when nothing is about to drop out.
+   */
+  lastChance: string | null;
 };
 
 /**
@@ -107,7 +113,7 @@ export async function importRecentMarketBarSessions(
   const target = await one(session, true);
   const caughtUp: SessionImport[] = [];
   for (const day of missing) caughtUp.push(await one(day, false));
-  return { target, caughtUp };
+  return { target, caughtUp, lastChance: earlier.length === lookback ? (earlier[0] ?? null) : null };
 }
 
 /** Sessions the run was meant to store and did not, for a reason that is not "nothing to store there". */
@@ -132,8 +138,16 @@ export function importWarnings(result: MarketBarImportResult): string[] {
       : s.outcome === "refused"
         ? `${s.session} (${s.refusal})`
         : `${s.session} (run out of time)`;
-  return [
+  const lines = [
     `::warning title=market_daily_bars sessions::${left.length} session(s) still have no bars after this run ` +
-      `(Paper Lab's free universe waits for them; the next run tries again): ${left.map(say).join("; ").replace(/\s+/g, " ").slice(0, 600)}`,
+      `(Paper Lab's free universe waits for them; a later run tries again while they are within its look-back): ${left.map(say).join("; ").replace(/\s+/g, " ").slice(0, 600)}`,
   ];
+  const dropping = result.lastChance;
+  if (dropping && left.some((s) => s.session === dropping)) {
+    lines.push(
+      `::warning title=market_daily_bars session about to be missed::${dropping} is the oldest session the import looks back to: ` +
+        `from the next trading session on no run tries it again. Load it by hand: npx tsx scripts/backfill-market-bars.ts --from ${dropping} --to ${dropping} --apply`
+    );
+  }
+  return lines;
 }

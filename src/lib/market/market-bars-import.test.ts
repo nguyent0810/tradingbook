@@ -107,6 +107,30 @@ describe("importRecentMarketBarSessions", () => {
     expect(w.table.size).toBe(11);
   });
 
+  it("says so when the session it could not load is out of the next run's reach", async () => {
+    const days = Array.from({ length: 12 }, (_, i) => `2026-11-${String(i + 2).padStart(2, "0")}`);
+    const run = async (bad: string) => {
+      const w = world({ feedDown: new Set([bad]) });
+      const at = async (session: string) => {
+        w.state.today = session;
+        return importRecentMarketBarSessions(
+          { ...w.deps, recentTradingDays: async (upTo, count) => days.filter((d) => d <= upTo).slice(-count) },
+          { session }
+        );
+      };
+      return { today: importWarnings(await at(days[10]!)), next: await at(days[11]!) };
+    };
+    const oldest = await run(days[0]!);
+    expect(oldest.today).toHaveLength(2);
+    expect(oldest.today[1]).toContain(`--from ${days[0]} --to ${days[0]} --apply`);
+    // And it is true: the next session's run does not look at it.
+    expect(oldest.next.caughtUp.map((s) => s.session)).not.toContain(days[0]);
+    // The one after the oldest is tried again, and is not announced as lost.
+    const second = await run(days[1]!);
+    expect(second.today).toHaveLength(1);
+    expect(second.next.caughtUp.map((s) => s.session)).toContain(days[1]);
+  });
+
   it("never touches an earlier session that has rows, and only adds to the run's own", async () => {
     const w = world();
     for (const d of DAYS.slice(0, 6)) w.table.set(d, [{ symbol: "KEEP", date: new Date(`${d}T00:00:00.000Z`) } as MarketBarRecord]);
