@@ -10,6 +10,7 @@ import {
   planCapitalChange,
   type CapitalEventRow,
 } from "@/lib/risk-locks/capital-ledger";
+import { capitalConfirmationToken, describePlannedEvent } from "@/lib/risk-locks/capital-confirmation";
 import { loadRiskLockState, reachedAtOf } from "@/lib/risk-locks/load-lock-state";
 
 /** Optional whole-percent field (e.g. "0.75" = 0.75%) — blank means "use the system default". */
@@ -61,11 +62,14 @@ export type TradingSettingsState =
       message?: string;
       success?: boolean;
       /**
-       * Lần đổi vốn này đổi trạng thái khoá rủi ro: CHƯA ghi gì. Gửi lại cùng giá
-       * trị kèm `confirmLockChange=1` để ghi.
+       * Lần đổi vốn này cần xác nhận: CHƯA ghi gì. Gửi lại cùng giá trị kèm
+       * `confirmLockChange=<token>` để ghi. Dấu không khớp với thay đổi tính lại
+       * lúc đó (giá trị khác, kiểu khác, trạng thái khoá đã đổi, hay form cũ gửi
+       * `1`) thì hỏi lại với dấu mới, không ghi.
        */
       needsConfirmation?: {
         description: string;
+        token: string;
         accountEquityVnd: string;
         capitalChangeMode: "FLOW" | "CORRECTION";
         capitalCorrectsEventId: string | null;
@@ -171,12 +175,28 @@ export async function updateTradingSettings(
         },
       };
     }
-    const description = parsed.data.confirmLockChange === "1" ? null : describeLockStateChange(before, after);
-    if (description) {
+    const lockChange = describeLockStateChange(before, after);
+    const token = capitalConfirmationToken({
+      newNetDepositsVnd: parsed.data.accountEquityVnd,
+      mode: parsed.data.capitalChangeMode,
+      event: capitalEvent,
+      before,
+      after,
+    });
+    const confirmed = parsed.data.confirmLockChange || null;
+    // Đã xác nhận một điều KHÁC với điều sắp ghi: hỏi lại, kể cả khi thay đổi này
+    // tự nó không cần xác nhận. Người dùng tưởng đang lưu việc khác.
+    const mismatch = confirmed != null && confirmed !== token;
+    if (mismatch || (confirmed == null && lockChange)) {
       return {
-        message: "Chưa lưu: thay đổi vốn này đổi trạng thái khoá rủi ro, cần xác nhận.",
+        message: mismatch
+          ? "Chưa lưu: điều vừa xác nhận không khớp với thay đổi sắp ghi, cần xác nhận lại."
+          : "Chưa lưu: thay đổi vốn này đổi trạng thái khoá rủi ro, cần xác nhận.",
         needsConfirmation: {
-          description,
+          description: mismatch
+            ? `Điều vừa xác nhận không khớp với thay đổi sắp ghi. ${describePlannedEvent(capitalEvent)} ${lockChange ?? "Trạng thái khoá rủi ro không đổi."}`
+            : lockChange!,
+          token,
           accountEquityVnd: String(formData.get("accountEquityVnd") ?? ""),
           capitalChangeMode: parsed.data.capitalChangeMode,
           capitalCorrectsEventId: capitalEvent.correctsEventId,

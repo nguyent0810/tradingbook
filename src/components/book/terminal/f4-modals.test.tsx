@@ -150,6 +150,29 @@ describe("Form ở Sổ lệnh: thành công thì như cũ", () => {
     expect(field("position-exit-note").value).toBe("đang gõ dở");
   });
 
+  it.each([
+    ["đóng vị thế", "closeTrade", "Đóng vị thế", "position-exit-note", "exitNote"],
+    ["ghi lệnh tay", "createManualTrade", "Ghi vào sổ", "manual-notes", "notes"],
+  ] as const)("%s: cả form khoá khi đang gửi, vẫn gửi đủ, xong thì trả tiêu điểm", async (_n, action, button, id, name) => {
+    let done!: (v: unknown) => void;
+    actions[action].mockReturnValue(new Promise((r) => (done = r)));
+    render(action === "closeTrade" ? <PositionModal row={OPEN} onClose={vi.fn()} /> : <ManualTradeModal onClose={vi.fn()} />);
+    type(id, "chữ đã gõ");
+    const trigger = screen.getByRole("button", { name: button });
+    trigger.focus();
+    submit(button);
+    await waitFor(() => expect(field(id).matches(":disabled")).toBe(true));
+    const form = field(id).closest("form")!;
+    expect([...form.querySelectorAll("input, select, button")].filter((e) => !e.matches(":disabled"))).toEqual([]);
+    expect((actions[action].mock.calls[0][1] as FormData).get(name)).toBe("chữ đã gõ");
+    (document.activeElement as HTMLElement).blur();
+    done(REJECTED);
+    await screen.findByText("Máy chủ từ chối.");
+    expect(field(id).matches(":disabled")).toBe(false);
+    expect(field(id).value).toBe("chữ đã gõ");
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
   it("ghi chú: không gõ thêm được trong lúc đang lưu, nên không có chữ nào bị mất", async () => {
     let done!: (v: unknown) => void;
     actions.updateTradeExitNote.mockReturnValue(new Promise((r) => (done = r)));

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeRiskDb } from "@/lib/risk-locks/fake-risk-db.test-helper";
-import { updateTradingSettings } from "./trading-settings";
+import { updateTradingSettings as submit } from "./trading-settings";
 
 const getSessionMock = vi.hoisted(() => vi.fn());
 const upsertMock = vi.hoisted(() => vi.fn());
@@ -24,15 +24,20 @@ vi.mock("next/cache", () => ({
   revalidatePath: revalidatePathMock,
 }));
 
+/** Gửi; nếu server hỏi thì xác nhận đúng điều nó hỏi, như nút "Xác nhận lưu". */
+async function updateTradingSettings(prev: undefined, fd: FormData) {
+  const first = await submit(prev, fd);
+  if (!first?.needsConfirmation) return first;
+  fd.set("confirmLockChange", first.needsConfirmation.token);
+  return submit(prev, fd);
+}
+
 function formData(
   accountEquityVnd: string,
   percentFields: { riskPerTradePct?: string; maxPositionPct?: string; liquidityCapPct?: string } = {}
 ): FormData {
   const fd = new FormData();
   fd.set("accountEquityVnd", accountEquityVnd);
-  // Lần lưu đầu đổi trạng thái khoá (chưa có vốn → mở), nên cần xác nhận; test
-  // xác nhận riêng nằm ở `capital-ledger.test.ts`.
-  fd.set("confirmLockChange", "1");
   if (percentFields.riskPerTradePct != null) fd.set("riskPerTradePct", percentFields.riskPerTradePct);
   if (percentFields.maxPositionPct != null) fd.set("maxPositionPct", percentFields.maxPositionPct);
   if (percentFields.liquidityCapPct != null) fd.set("liquidityCapPct", percentFields.liquidityCapPct);
