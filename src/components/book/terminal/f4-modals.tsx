@@ -18,6 +18,7 @@ import {
   priceToneVar,
 } from "@/lib/format/vn";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
+import { useKeepInput } from "@/components/forms/use-keep-input";
 import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
 /** Khung lớp phủ dùng chung: ESC đóng, click nền đóng, focus vào nút đóng. */
@@ -108,6 +109,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
     createManualTrade,
     undefined
   );
+  const form = useKeepInput(state, formAction);
 
   useEffect(() => {
     if (state?.success) onClose();
@@ -124,7 +126,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalFrame title="Ghi lệnh tay" tone="var(--tm-floor)" width={560} onClose={onClose}>
-      <form action={formAction} id="manual-trade-form">
+      <form {...form} id="manual-trade-form">
         <RiskLockNotice />
         <div className="tm-field">
           <div>
@@ -249,6 +251,8 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
     closeTrade,
     undefined
   );
+  const stopForm = useKeepInput(stopState, stopAction);
+  const closeForm = useKeepInput(closeState, closeAction);
 
   useEffect(() => {
     if (closeState?.success) onClose();
@@ -290,7 +294,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         ))}
       </div>
 
-      <form action={stopAction} className="f4-modal__section">
+      <form {...stopForm} className="f4-modal__section">
         <label className="f4-modal__section-title" htmlFor="position-stop">
           Cập nhật cắt lỗ
         </label>
@@ -308,6 +312,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
             aria-describedby="position-stop-note"
             inputMode="decimal"
             defaultValue={row.stopLoss ?? ""}
+            readOnly={stopPending}
             style={{ width: 130 }}
           />
           <button
@@ -327,7 +332,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
         ) : null}
       </form>
 
-      <form action={closeAction} className="f4-modal__section" style={{ borderBottom: "none" }}>
+      <form {...closeForm} className="f4-modal__section" style={{ borderBottom: "none" }}>
         <div className="f4-modal__section-title">Đóng vị thế</div>
         <input type="hidden" name="tradeId" value={row.id} />
         <div className="tm-field">
@@ -417,6 +422,7 @@ export function ClosedTradeModal({
     updateTradeExitNote,
     undefined
   );
+  const form = useKeepInput(state, formAction);
 
   return (
     <ModalFrame
@@ -450,7 +456,7 @@ export function ClosedTradeModal({
         ))}
       </div>
 
-      <form action={formAction} className="f4-modal__section" style={{ borderBottom: "none" }}>
+      <form {...form} className="f4-modal__section" style={{ borderBottom: "none" }}>
         <label className="f4-modal__section-title" htmlFor="closed-exit-note">
           Ghi chú sau lệnh
         </label>
@@ -460,6 +466,8 @@ export function ClosedTradeModal({
           className="tm-input"
           name="exitNote"
           defaultValue={exitNote}
+          // Lưu xong thì ô về giá trị mới của máy chủ; gõ thêm lúc này sẽ mất.
+          readOnly={pending}
           rows={4}
           style={{ height: "auto", padding: 8, resize: "vertical" }}
         />

@@ -90,6 +90,13 @@
   flex-direction: column;
   gap: 14px;
 }
+/* fieldset chỉ để khoá cả form trong lúc lưu, không vẽ khung. */
+.lt-st-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
 .lt-st-field {
   display: flex;
   flex-wrap: wrap;
@@ -132,6 +139,7 @@
 .lt-st-input input {
   text-align: right;
 }
+.lt-st-input input:disabled,
 .lt-st-text:disabled {
   background: var(--lt-sunken);
   color: var(--lt-muted);
