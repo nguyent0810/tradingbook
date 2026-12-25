@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import type { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { resetSimulation } from "./reset-simulation";
 
 /** Tables of the Paper Lab and the Arena a reset leaves alone, and why. */
@@ -10,7 +10,7 @@ const KEPT: Record<string, string> = {
   paperPortfolio: "kept, with its cash restored",
   promptVersion: "written by people",
   promptExperiment: "set up by people",
-  promptExperimentArm: "set up by people",
+  promptExperimentArm: "set up by people; its results, measured on the simulation, are cleared",
   promptPromotionEvent: "the history of the prompts",
   experimentRun: "set up by people",
   experimentPortfolio: "links an experiment to a portfolio, which is kept",
@@ -35,13 +35,15 @@ const ELSEWHERE = `
 function fakeDb(options: { failOn?: string } = {}) {
   const committed: string[] = [];
   const outside: string[] = [];
+  const updates: Record<string, unknown> = {};
   let limits: unknown;
   const client = (log: (op: string) => void) =>
     new Proxy({} as Record<string, unknown>, {
       get: (_t, table: string) => {
-        const run = (op: string, result: unknown) => async () => {
+        const run = (op: string, result: unknown) => async (args: { data?: unknown }) => {
           if (options.failOn === table) throw new Error("connection lost");
           log(`${table}.${op}`);
+          if (op === "updateMany") updates[table] = args.data;
           return result;
         };
         return { deleteMany: run("deleteMany", { count: 2 }), updateMany: run("updateMany", { count: 10 }), create: run("create", {}) };
@@ -60,7 +62,7 @@ function fakeDb(options: { failOn?: string } = {}) {
           }
         : t[key],
   }) as unknown as PrismaClient;
-  return { prisma, committed, outside, limits: () => limits as { timeout: number } };
+  return { prisma, committed, outside, updates, limits: () => limits as { timeout: number } };
 }
 
 it("every table of the schema is emptied by the reset, or is known not to be", async () => {
@@ -72,6 +74,13 @@ it("every table of the schema is emptied by the reset, or is known not to be", a
   );
   // A new table fails here: put it in the reset, or in one of the lists above.
   expect([...emptied, ...CASCADES, ...Object.keys(KEPT), ...ELSEWHERE].sort()).toEqual(inSchema.sort());
+});
+
+it("an experiment stays, without what its arms scored in the deleted simulation", async () => {
+  const db = fakeDb();
+  await resetSimulation(db.prisma);
+  expect(db.committed).toContain("promptExperimentArm.updateMany");
+  expect(db.updates.promptExperimentArm).toEqual({ metricsJson: Prisma.DbNull });
 });
 
 it("a reset is whole or not at all: everything, the marker and the cash included, is in one transaction", async () => {

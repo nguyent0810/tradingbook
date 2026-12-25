@@ -215,8 +215,8 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   an order is not executed again. An agent is no longer passed over just
   because it had written one decision before the crash.
 - **A decision that could not be stored fails the session** instead of being
-  dropped: an `error` row "Paper lab session … failed and will be resumed: N
-  decision(s) could not be stored …" is logged, the session stays `STARTED`
+  dropped: an `error` row "Paper lab session … failed in this run; the next
+  run looks at it again first: N decision(s) could not be stored …" is logged, the session stays `STARTED`
   and later sessions wait. The agents concerned execute nothing until their
   decisions are all stored. The next run resumes it. On the third such failure
   (`decisionWriteFailures`, counted apart from `attempts`) it is completed

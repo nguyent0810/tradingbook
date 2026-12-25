@@ -947,7 +947,7 @@ export async function recordSessionCompleted(
 export function failedSessionMessage(failed: { session: string; error: string; lost?: true }): string {
   return failed.lost
     ? `Paper lab session ${failed.session} was taken over by another run, or is already finished; this run stopped: ${failed.error}`
-    : `Paper lab session ${failed.session} failed in this run; the next run goes on with it if it is not finished by then: ${failed.error}`;
+    : `Paper lab session ${failed.session} failed in this run; the next run looks at it again first: ${failed.error}`;
 }
 
 /**

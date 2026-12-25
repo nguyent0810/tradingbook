@@ -122,7 +122,7 @@ async function main(): Promise<number> {
   if (!apply) console.error("[backfill-market-bars] dry run: nothing was written. Add --apply to write.");
   for (const line of reconcileWarnings(reconciled)) console.log(line);
   if (failed.length > 0) {
-    console.error(`[backfill-market-bars] ${failed.length} session(s) could not be loaded: ${failed.join(", ")}. Run it again for these and for any listed as not tried.`);
+    console.error(`[backfill-market-bars] ${failed.length} session(s) could not be loaded: ${failed.join(", ")}. Run it again for these and for any listed as not tried. If it stops at the same sessions again, go on past them: --from the day after ${failed.at(-1)}.`);
   }
   return reconcileIsClean(reconciled) && failed.length === 0 ? 0 : 1;
 }

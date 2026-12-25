@@ -8,12 +8,12 @@
  * leave portfolios with the old cash, no positions and no ledger to say so.
  *
  * Kept: the agents with their versions, prompts and experiments (what people set
- * up, not what the simulation did), their portfolios (cash restored), the
+ * up; the results measured on the simulation are cleared), their portfolios (cash restored), the
  * market's own tables (bars, market memory) and the job log.
  * reset-simulation.test.ts sorts every table of the schema into one or the
  * other, so a new table has to be decided on.
  */
-import type { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { PAPER_INITIAL_CAPITAL_VND } from "@/lib/paper-lab/constants";
 import { forgetProcessedSessions } from "@/lib/paper-lab/jobs/forget-sessions";
 
@@ -45,6 +45,9 @@ export async function resetSimulation(
       await tx.allocationReview.deleteMany({});
       // Its records are only replaced by better ones: the old simulation's would keep the new one's out.
       await tx.hallOfFameEntry.deleteMany({});
+
+      // The experiments stay; what their arms scored in this simulation does not.
+      await tx.promptExperimentArm.updateMany({ data: { metricsJson: Prisma.DbNull } });
 
       // Trade attributions go with their trades.
       await tx.paperTrade.deleteMany({});
