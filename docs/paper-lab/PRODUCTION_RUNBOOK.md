@@ -164,7 +164,9 @@ written to the system log):
   running. If the bars never arrive the session is skipped once a later session
   appears.
 - The run had already used 150 s of its 300 s.
-- An earlier session is being processed by another run, or failed.
+- An earlier session is being processed by another run, or failed less than
+  15 minutes ago (the answer is the same: it can be resumed 15 minutes after it
+  was started).
 
 **When a session fails**, its row stays `STARTED`, the route answers 500 and an
 `error` row is logged. The next run 15 minutes or more later resumes that

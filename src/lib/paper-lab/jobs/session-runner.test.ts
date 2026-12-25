@@ -224,6 +224,9 @@ describe("runPendingSessions", () => {
 
     expect(log).toEqual(["claim 2026-12-21 -> busy"]);
     expect(outcomes(result)).toEqual(["2026-12-21:busy", "2026-12-22:deferred"]);
+    // The run may also have failed a moment ago: the row cannot tell, so the message says both.
+    expect(result[0]).toMatchObject({ detail: expect.stringMatching(/less than 15 minutes ago.*still working on it, or that run failed.*resumed 15 minutes after/) });
+    expect(JSON.stringify(result)).not.toMatch(/another run is processing|processed by another run/);
   });
 
   it("moves past a session that finished between listing and claiming", async () => {

@@ -36,6 +36,14 @@ export const STARTED_STALE_MS = 15 * 60 * 1000;
 /** No new session is started once the run has used this much of its 300 s. */
 export const SESSION_TIME_BUDGET_MS = 150_000;
 
+/**
+ * A STARTED row that is not stale does not say which of the two it is: a run
+ * at work, or one that failed a moment ago (its row stays STARTED).
+ */
+const BUSY_DETAIL =
+  `this session was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished: ` +
+  `either a run is still working on it, or that run failed. It can be resumed ${STARTED_STALE_MS / 60_000} minutes after it was started`;
+
 export type ClaimResult =
   /** Newly claimed by this run. */
   | "claimed"
@@ -43,7 +51,7 @@ export type ClaimResult =
   | "resumed"
   /** Already COMPLETED or SKIPPED. */
   | "done"
-  /** STARTED recently: another run is working on it right now. */
+  /** STARTED recently: another run is working on it, or failed on it less than 15 minutes ago. */
   | "busy";
 
 /**
@@ -141,8 +149,8 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     const session = pending[i]!;
     const result = await deps.skip(session, reason, detail);
     if (result === "busy") {
-      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      out.push({ session, outcome: "busy", detail: BUSY_DETAIL });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished`);
       return false;
     }
     if (result === "skipped") out.push({ session, outcome: "skipped", reason, detail });
@@ -204,8 +212,8 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     const claimAttempts = typeof claimed === "string" ? null : claimed.attempts;
     if (claim === "done") continue;
     if (claim === "busy") {
-      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      out.push({ session, outcome: "busy", detail: BUSY_DETAIL });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished`);
       break;
     }
 
