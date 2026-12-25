@@ -23,12 +23,13 @@ export async function GET(req: NextRequest) {
             }
           : {}),
       },
-      orderBy: { sessionDate: "asc" },
+      // The newest rows, given back oldest first.
+      orderBy: { sessionDate: "desc" },
       take: 365,
       include: { agent: true },
     });
     return NextResponse.json({
-      series: rows.map((r) => ({
+      series: rows.reverse().map((r) => ({
         agentId: r.agent.slug,
         sessionDate: r.sessionDate.toISOString().slice(0, 10),
         navVnd: Number(r.navVnd),
