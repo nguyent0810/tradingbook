@@ -15,7 +15,9 @@ import {
   consentLine,
   creatorConflicts,
   disclosureLine,
+  keyWasAccepted,
   parsePost,
+  postMayHaveGoneThrough,
   PRIVACY_LABEL,
   safeName,
   UsageError,
@@ -51,6 +53,9 @@ Tuỳ chọn của post:
 Cấu hình:
   TRADELOG_API_KEY     Khoá API (ưu tiên hơn tệp cấu hình)
   TRADELOG_URL         Địa chỉ TradeLog (mặc định ${DEFAULT_URL})
+
+Mã thoát: 0 xong; 1 lỗi; 2 sai cú pháp; 3 KHÔNG RÕ bài đã được nhận hay chưa,
+xem \`tradelog status\` trước khi chạy lại để khỏi đăng hai lần.
 `;
 
 const ERRORS = {
@@ -80,6 +85,10 @@ const ERRORS = {
 class CliError extends Error {
   /** HTTP status of the reply that caused it, when there was one. */
   status = 0;
+  /** The server's own error code, when the reply was one of TradeLog's. */
+  code = null;
+  outcome = null;
+  exitCode = 1;
 }
 
 function explain(code) {
@@ -130,6 +139,9 @@ async function api(config, path, init = {}) {
     if (Array.isArray(body?.messages)) lines.push(...body.messages.map((m) => `  - ${m}`));
     const error = new CliError(lines.join("\n"));
     error.status = res.status;
+    error.code = body?.error ?? null;
+    error.outcome = body?.outcome ?? null;
+    error.postId = body?.id ?? null;
     throw error;
   }
   return body;
@@ -156,12 +168,24 @@ async function cmdLogin() {
   const key = await ask("Dán khoá API (tạo ở Cài đặt → Khoá API; sẽ không hiện khi dán): ", { secret: true });
   if (!key.startsWith("tlk_")) throw new CliError("Khoá API phải bắt đầu bằng tlk_.");
   const config = { url: current.url, key };
-  const { creator } = await api(config, "/api/tiktok/creator-info");
+  let creator = null;
+  let problem = null;
+  try {
+    ({ creator } = await api(config, "/api/tiktok/creator-info"));
+  } catch (err) {
+    // The key is good and TikTok is not ready yet: that is no reason to forget the key.
+    if (!(err instanceof CliError) || !keyWasAccepted(err)) throw err;
+    problem = err.message;
+  }
   await mkdir(dirname(CONFIG_PATH), { recursive: true });
   await writeFile(CONFIG_PATH, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
   // `mode` only applies to a new file; tighten one that already existed.
   await chmod(CONFIG_PATH, 0o600).catch(() => undefined);
-  console.log(`Đã lưu khoá vào ${CONFIG_PATH}. Tài khoản TikTok: ${creator.nickname} (@${creator.username}).`);
+  if (creator) {
+    console.log(`Đã lưu khoá vào ${CONFIG_PATH}. Tài khoản TikTok: ${creator.nickname} (@${creator.username}).`);
+  } else {
+    console.log(`Đã lưu khoá vào ${CONFIG_PATH}. Khoá hợp lệ, nhưng chưa dùng được TikTok: ${problem}`);
+  }
 }
 
 function printCreator(creator) {
@@ -241,6 +265,34 @@ async function waitForPost(config, id) {
   return null;
 }
 
+/** Sends the post; an unclear answer is told as unclear, never as a failure. */
+async function sendPost(config, body) {
+  let reply = null;
+  let problem = "Máy chủ trả lời không đọc được.";
+  let postId = null;
+  try {
+    reply = await api(config, "/api/tiktok/post", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    if (!(err instanceof CliError) || !postMayHaveGoneThrough(err)) throw err;
+    problem = err.message;
+    postId = err.postId ?? null;
+  }
+  if (reply?.id) return reply.id;
+  const unclear = new CliError(
+    [
+      problem,
+      "KHÔNG RÕ kết quả: bài CÓ THỂ đã được TikTok nhận.",
+      `Trước khi chạy lại, xem \`tradelog status${postId ? ` ${postId}` : ""}\` và kiểm tra trên TikTok, để khỏi đăng hai lần.`,
+    ].join("\n")
+  );
+  unclear.exitCode = 3;
+  throw unclear;
+}
+
 async function cmdPost(argv) {
   const { file, draft, yes, wait } = parsePost(argv);
   const contentType = videoType(file);
@@ -296,11 +348,7 @@ async function cmdPost(argv) {
   });
   process.stdout.write("\rĐang tải video lên… xong \n");
 
-  const { id } = await api(config, "/api/tiktok/post", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...draft, blobUrl: blob.url, consent: true }),
-  });
+  const id = await sendPost(config, { ...draft, blobUrl: blob.url, consent: true });
   console.log(`TikTok đã nhận bài. Mã bài đăng: ${id}`);
   if (!wait) {
     console.log(`Xem trạng thái: tradelog status ${id}`);
@@ -347,7 +395,7 @@ main().then(
   (err) => {
     if (err instanceof UsageError || err instanceof CliError) {
       console.error(err.message);
-      process.exitCode = err instanceof UsageError ? 2 : 1;
+      process.exitCode = err instanceof UsageError ? 2 : err.exitCode;
     } else {
       console.error(err);
       process.exitCode = 1;
