@@ -85,3 +85,53 @@ export function toBackfillRows(plan: FinfoImportPlan, loadedAt: Date): FinfoBack
     capturedAt: loadedAt,
   }));
 }
+
+export type BackfillSessionReport =
+  | { session: string; outcome: "skipped"; reason: BackfillSkipReason | "filled_meanwhile" }
+  /** The load ended here. */
+  | { session: string; outcome: "failed"; error: string }
+  /** Came after the one that failed. */
+  | { session: string; outcome: "not_tried" }
+  | {
+      session: string;
+      outcome: "would_write" | "written";
+      rows: number;
+      ok: number;
+      allZero: number;
+      missingFromSource: number;
+    };
+
+/**
+ * Goes through the plan with `load`, which does the fetching and writing of one
+ * session. An error ends the load, but not the report: the sessions before it
+ * are written and have to be named. The caller must answer with an error then.
+ */
+export async function runBackfillSessions(
+  plan: readonly BackfillSessionPlan[],
+  load: (session: string) => Promise<BackfillSessionReport>,
+  pause?: () => Promise<void>
+): Promise<BackfillSessionReport[]> {
+  const reports: BackfillSessionReport[] = [];
+  let fetched = 0;
+  let failed = false;
+  for (const item of plan) {
+    if (item.action === "skip") {
+      reports.push({ session: item.session, outcome: "skipped", reason: item.reason });
+      continue;
+    }
+    if (failed) {
+      reports.push({ session: item.session, outcome: "not_tried" });
+      continue;
+    }
+    if (fetched > 0) await pause?.();
+    fetched += 1;
+    try {
+      reports.push(await load(item.session));
+    } catch (error) {
+      failed = true;
+      const message = error instanceof Error ? error.message : String(error);
+      reports.push({ session: item.session, outcome: "failed", error: message.replace(/\s+/g, " ").slice(0, 300) });
+    }
+  }
+  return reports;
+}

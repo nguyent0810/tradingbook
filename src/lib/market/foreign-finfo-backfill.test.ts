@@ -5,6 +5,7 @@ import {
   FINFO_FOREIGN_BACKFILL_SOURCE,
   assertCalendarDay,
   planBackfillSessions,
+  runBackfillSessions,
   toBackfillRows,
 } from "@/lib/market/foreign-finfo-backfill";
 import { planFinfoImport } from "@/lib/market/foreign-finfo-import";
@@ -128,5 +129,37 @@ describe("toBackfillRows", () => {
     expect(out.find((r) => r.symbol === "A00")).toMatchObject({ buyVolume: 100, sellVolume: 50, dataQuality: "OK" });
     expect(out.find((r) => r.symbol === "ZERO")).toMatchObject({ dataQuality: "ALL_ZERO" });
     expect(out.every((r) => r.captureMethod === "VNDIRECT_FINFO_EOD")).toBe(true);
+  });
+});
+
+describe("runBackfillSessions", () => {
+  const plan = [
+    { session: "2026-12-14", action: "skip" as const, reason: "already_has_rows" as const },
+    ...["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"].map((session) => ({ session, action: "fetch" as const })),
+  ];
+  const written = (session: string) => ({ session, outcome: "written" as const, rows: 280, ok: 280, allZero: 0, missingFromSource: 0 });
+
+  it("an error half-way does not hide what was already written", async () => {
+    const asked: string[] = [];
+    const reports = await runBackfillSessions(plan, async (session) => {
+      asked.push(session);
+      if (session === "2026-12-17") throw new Error("Can't reach database\n  server");
+      return written(session);
+    });
+    // As before, the load ends at the error; the sessions after it are named, not forgotten.
+    expect(asked).toEqual(["2026-12-15", "2026-12-16", "2026-12-17"]);
+    expect(reports).toEqual([
+      { session: "2026-12-14", outcome: "skipped", reason: "already_has_rows" },
+      written("2026-12-15"),
+      written("2026-12-16"),
+      { session: "2026-12-17", outcome: "failed", error: "Can't reach database server" },
+      { session: "2026-12-18", outcome: "not_tried" },
+    ]);
+  });
+
+  it("waits between two sessions that are fetched, not before the first", async () => {
+    let pauses = 0;
+    await runBackfillSessions(plan, async (session) => written(session), async () => void (pauses += 1));
+    expect(pauses).toBe(3);
   });
 });

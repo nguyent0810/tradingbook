@@ -23,6 +23,9 @@
  *   market 5-session total returns after 5 sessions built with foreign data,
  *   the 10-session total after 10.
  *
+ * An error ends the load. The report is printed all the same: what was written
+ * before it, the session it happened on, and the ones not tried.
+ *
  * Exit codes: 0 done (also when every session was skipped), 1 error.
  */
 import "./load-env";
@@ -33,8 +36,9 @@ import {
   FINFO_FOREIGN_BACKFILL_SOURCE,
   assertCalendarDay,
   planBackfillSessions,
+  runBackfillSessions,
   toBackfillRows,
-  type BackfillSkipReason,
+  type BackfillSessionReport,
 } from "../src/lib/market/foreign-finfo-backfill";
 import { FinfoImportRefused, planFinfoImport } from "../src/lib/market/foreign-finfo-import";
 import { isoDayUtc, parseSessionDateUtc } from "../src/lib/market/session-date";
@@ -51,17 +55,6 @@ function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
-
-type SessionReport =
-  | { session: string; outcome: "skipped"; reason: BackfillSkipReason | "filled_meanwhile" }
-  | {
-      outcome: "would_write" | "written";
-      session: string;
-      rows: number;
-      ok: number;
-      allZero: number;
-      missingFromSource: number;
-    };
 
 async function main(): Promise<number> {
   const from = arg("from");
@@ -114,54 +107,42 @@ async function main(): Promise<number> {
     now: new Date(),
   });
 
-  const reports: SessionReport[] = [];
-  let fetched = 0;
-  for (const item of sessions) {
-    if (item.action === "skip") {
-      reports.push({ session: item.session, outcome: "skipped", reason: item.reason });
-      continue;
-    }
-    if (fetched > 0) await new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS));
-    fetched += 1;
-
+  const load = async (session: string): Promise<BackfillSessionReport> => {
     const now = new Date();
     const result = await fetchFinfoForeignSession({
-      sessionDate: item.session,
+      sessionDate: session,
       now,
       fetchImpl: (url, init) => fetch(url, init),
     });
     if (!result.ok) {
-      reports.push({ session: item.session, outcome: "skipped", reason: result.refusal });
-      continue;
+      return { session, outcome: "skipped", reason: result.refusal };
     }
 
     let importPlan;
     try {
-      importPlan = planFinfoImport({ file: result.file, wanted, symbolIds, now, expectSession: item.session });
+      importPlan = planFinfoImport({ file: result.file, wanted, symbolIds, now, expectSession: session });
     } catch (error) {
       if (error instanceof FinfoImportRefused) {
-        reports.push({ session: item.session, outcome: "skipped", reason: error.refusal });
-        continue;
+        return { session, outcome: "skipped", reason: error.refusal };
       }
       throw error;
     }
 
     const rows = toBackfillRows(importPlan, new Date());
     const counts = {
-      session: item.session,
+      session,
       rows: rows.length,
       ok: importPlan.qualityCounts.OK,
       allZero: importPlan.qualityCounts.ALL_ZERO,
       missingFromSource: importPlan.missingFromSource.length,
     };
     if (!apply) {
-      reports.push({ outcome: "would_write", ...counts });
-      continue;
+      return { outcome: "would_write", ...counts };
     }
 
     // Checked again inside the transaction: a session someone filled since the
     // first read is left alone, whole.
-    const sessionDate = parseSessionDateUtc(item.session);
+    const sessionDate = parseSessionDateUtc(session);
     const written = await prisma.$transaction(async (tx) => {
       const already = await tx.foreignTradeDaily.count({ where: { sessionDate } });
       if (already > 0) return null;
@@ -184,16 +165,23 @@ async function main(): Promise<number> {
       });
       return created.count;
     });
-    if (written === null) {
-      reports.push({ session: item.session, outcome: "skipped", reason: "filled_meanwhile" });
-    } else {
-      reports.push({ outcome: "written", ...counts, rows: written });
-    }
-  }
+    return written === null
+      ? { session, outcome: "skipped", reason: "filled_meanwhile" }
+      : { outcome: "written", ...counts, rows: written };
+  };
+  const reports = await runBackfillSessions(
+    sessions,
+    load,
+    () => new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS))
+  );
 
   for (const r of reports) {
     if (r.outcome === "skipped") {
       console.log(`${r.session}  skipped      ${r.reason}`);
+    } else if (r.outcome === "failed") {
+      console.log(`${r.session}  FAILED       ${r.error}`);
+    } else if (r.outcome === "not_tried") {
+      console.log(`${r.session}  not tried`);
     } else {
       console.log(
         `${r.session}  ${r.outcome.padEnd(11)}  rows ${r.rows}  OK ${r.ok}  ALL_ZERO ${r.allZero}` +
@@ -201,7 +189,9 @@ async function main(): Promise<number> {
       );
     }
   }
-  const stored = reports.filter((r) => r.outcome !== "skipped") as Extract<SessionReport, { rows: number }>[];
+  const stored = reports.flatMap((r) => (r.outcome === "written" || r.outcome === "would_write" ? [r] : []));
+  const failed = reports.find((r) => r.outcome === "failed");
+  const notTried = reports.filter((r) => r.outcome === "not_tried").length;
   const skipped = reports.filter((r) => r.outcome === "skipped");
   console.log(
     JSON.stringify(
@@ -219,12 +209,17 @@ async function main(): Promise<number> {
           if (r.outcome === "skipped") acc[r.reason] = (acc[r.reason] ?? 0) + 1;
           return acc;
         }, {}),
+        ...(failed ? { failedAt: failed.session, sessionsNotTried: notTried } : {}),
       },
       null,
       2
     )
   );
   if (!apply) console.error("[backfill-foreign-finfo] dry run: nothing was written. Add --apply to write.");
+  if (failed) {
+    console.error(`[backfill-foreign-finfo] stopped by an error on ${failed.session}. What is listed as written is stored; run it again for the rest.`);
+    return 1;
+  }
   return 0;
 }
 
