@@ -12,7 +12,8 @@
  * updated or deleted by the load itself. Only trading sessions (a VNINDEX bar)
  * are looked at; a session the source has nothing for is skipped and listed.
  * It can be run again: sessions an earlier run stored are skipped. A session
- * that cannot be read or written is listed as FAILED and the load goes on.
+ * that cannot be read or written is listed as FAILED and the load goes on, unless
+ * several fail in a row: then the rest are listed as not tried.
  *
  * Rows it writes carry source "vndirect:finfo:backfill". Their adjusted prices
  * are as of the day of the load. If the table already held rows read on earlier
@@ -121,7 +122,7 @@ async function main(): Promise<number> {
   if (!apply) console.error("[backfill-market-bars] dry run: nothing was written. Add --apply to write.");
   for (const line of reconcileWarnings(reconciled)) console.log(line);
   if (failed.length > 0) {
-    console.error(`[backfill-market-bars] ${failed.length} session(s) could not be loaded: ${failed.join(", ")}. The others were; run it again for these.`);
+    console.error(`[backfill-market-bars] ${failed.length} session(s) could not be loaded: ${failed.join(", ")}. Run it again for these and for any listed as not tried.`);
   }
   return reconcileIsClean(reconciled) && failed.length === 0 ? 0 : 1;
 }

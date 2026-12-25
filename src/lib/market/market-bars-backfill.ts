@@ -6,6 +6,9 @@
  * a single bad row in the feed used to end the whole call, and every later
  * session stayed unloaded for as long as that row was there. The caller must
  * answer with an error when any session failed.
+ *
+ * Several failures in a row are something else: the source or the database is
+ * gone. The load then stops, and the sessions left are listed as not tried.
  */
 import {
   MARKET_BARS_BACKFILL_SOURCE,
@@ -16,6 +19,9 @@ import {
 } from "@/lib/market/market-bars-finfo";
 import type { BackfillSessionPlan } from "@/lib/market/market-bars-reconcile";
 import type { SessionWriteResult } from "@/lib/market/market-bars-write";
+
+/** This many failures one after another end the load. */
+export const MAX_FAILURES_IN_A_ROW = 5;
 
 export type BackfillLine =
   | { session: string; outcome: "skipped"; reason: string }
@@ -51,16 +57,23 @@ export async function loadBackfillSessions(
 
   const lines: BackfillLine[] = [];
   let fetched = 0;
+  let failuresInARow = 0;
   for (const item of plan) {
     if (item.action === "skip") {
       lines.push({ session: item.session, outcome: "skipped", reason: item.reason });
+      continue;
+    }
+    if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+      lines.push({ session: item.session, outcome: "skipped", reason: `not_tried_after_${MAX_FAILURES_IN_A_ROW}_failures_in_a_row` });
       continue;
     }
     if (fetched > 0) await deps.pause?.();
     fetched += 1;
     try {
       lines.push(await one(item.session));
+      failuresInARow = 0;
     } catch (error) {
+      failuresInARow += 1;
       lines.push({
         session: item.session,
         outcome: "failed",
