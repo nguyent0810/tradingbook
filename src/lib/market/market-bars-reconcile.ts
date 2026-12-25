@@ -272,10 +272,11 @@ export function reconcileWarnings(result: ReconcileResult): string[] {
     out.push(
       `${title}the run stopped at its time limit: ${late.sessions} stored session(s) not read again` +
         (late.symbols.length > 0
-          ? `, and ${late.symbols.length} re-adjusted symbol(s) NOT reloaded (on two bases until the next run): ${names(late.symbols)}`
+          ? `, and ${late.symbols.length} re-adjusted symbol(s) NOT reloaded (on two bases${result.mode === "exact" ? "" : " until the next run"}): ${names(late.symbols)}`
           : "") +
         (result.mode === "exact"
-          ? `. An exact run always starts at the oldest session: run it by hand with a larger --budget-seconds, or none.`
+          ? `. An exact run always starts at the oldest session, so the next one will not get further: run it by hand with a larger --budget-seconds, or none` +
+            (late.symbols.length > 0 ? `, and reload what it finds: ${manual.replace(" --apply", " --exact --apply")}` : "")
           : `. The next run starts from what is stored and does them.`)
     );
   }

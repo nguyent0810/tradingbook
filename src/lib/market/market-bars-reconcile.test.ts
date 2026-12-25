@@ -450,6 +450,18 @@ describe("the weekly exact check", () => {
     expect(line).toContain("--budget-seconds");
   });
 
+  it("stopped after it had found symbols, says how to reload them: no later run will", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    const [line] = reconcileWarnings({
+      ...(await w.run(D(15), {}, "exact")),
+      stoppedForTime: { sessions: 3, symbols: ["LSG", "SIV"] },
+    } as never);
+    expect(line).toContain("LSG, SIV");
+    expect(line).toContain("npx tsx scripts/reconcile-market-bars.ts --exact --apply");
+    expect(line).not.toContain("until the next run");
+  });
+
   it("ends by itself well before GitHub stops the job, which would print nothing", () => {
     const yml = readFileSync(".github/workflows/market-bars-exact-check.yml", "utf8");
     const jobMinutes = Number(/timeout-minutes: (\d+)/.exec(yml)![1]);
