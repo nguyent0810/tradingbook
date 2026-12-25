@@ -115,8 +115,17 @@ export function TradingParamsCard({
   const [capitalMode, setCapitalMode] = useState<"FLOW" | "CORRECTION">("FLOW");
   const [capitalReason, setCapitalReason] = useState("");
   const [capitalTargetId, setCapitalTargetId] = useState<string | null>(null);
-  /** Kết quả đã bị "Hoàn tác" bỏ qua. */
-  const [undone, setUndone] = useState<TradingSettingsState>(undefined);
+  // Câu server đang hỏi. Sống qua mọi lần bị từ chối (sai một ô khác, hết phiên,
+  // sổ vừa đổi); chỉ hết khi lưu xong hoặc bấm Hoàn tác, câu mới thay câu cũ. Dấu
+  // của nó luôn đi cùng form: đổi số tiền hay kiểu rồi lưu thì server thấy dấu lệch
+  // và hỏi lại về điều mới, thay vì ghi thẳng vào sổ không sửa được.
+  const [asked, setAsked] = useState(state?.needsConfirmation ?? null);
+  const [seenState, setSeenState] = useState(state);
+  if (state !== seenState) {
+    setSeenState(state);
+    if (state?.needsConfirmation) setAsked(state.needsConfirmation);
+    else if (state?.success) setAsked(null);
+  }
   const clearCapitalChange = () => {
     setCapitalMode("FLOW");
     setCapitalReason("");
@@ -154,10 +163,6 @@ export function TradingParamsCard({
           return { lo: others + min, hi: others + max };
         })()
       : null;
-  // Câu server đang hỏi, cho tới khi lưu xong hoặc bấm Hoàn tác. Dấu của nó luôn đi
-  // cùng form: đổi số tiền hay kiểu rồi lưu thì server thấy dấu lệch và hỏi lại về
-  // điều mới, thay vì ghi thẳng vào sổ không sửa được.
-  const asked = state === undone ? undefined : state?.needsConfirmation;
   // Chỉ còn hiện (và nút chỉ còn là "Xác nhận lưu") khi form đang có ĐÚNG điều đó.
   const confirmation =
     asked &&
@@ -396,15 +401,14 @@ export function TradingParamsCard({
               role="alert"
               data-testid="capital-lock-confirm"
               // Lưu xong thì tiêu điểm vào đây, không vào nút: giữ Enter không tự xác nhận.
-              data-focus-result=""
+              data-focus-result={state?.needsConfirmation ? "" : undefined}
               tabIndex={-1}
             >
               <strong>Cần xác nhận thay đổi vốn</strong>
               {confirmation.description}
             </div>
-          ) : (
-            <Feedback state={state?.needsConfirmation ? undefined : state} />
-          )}
+          ) : null}
+          <Feedback state={state?.needsConfirmation ? undefined : state} />
           <div className="lt-actions">
             <button type="submit" className="lt-btn lt-btn--primary" disabled={pending}>
               {pending ? "Đang lưu…" : confirmation ? "Xác nhận lưu" : "Lưu tham số"}
@@ -415,7 +419,7 @@ export function TradingParamsCard({
               onClick={() => {
                 setValues(initialValues);
                 clearCapitalChange();
-                setUndone(state);
+                setAsked(null);
               }}
             >
               Hoàn tác

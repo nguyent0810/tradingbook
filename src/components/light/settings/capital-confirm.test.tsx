@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { fakeRiskDb } from "@/lib/risk-locks/fake-risk-db.test-helper";
 
 /**
@@ -41,6 +41,9 @@ const pick = (mode: "FLOW" | "CORRECTION") =>
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const banner = () => screen.queryByTestId("capital-lock-confirm");
 const token = () => document.querySelector<Field>('input[name="confirmLockChange"]')?.value;
+
+// Mặc định 1 giây không đủ khi máy bận chạy cả bộ test.
+configure({ asyncUtilTimeout: 5000 });
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -152,6 +155,48 @@ describe("Xác nhận đổi vốn, từ form tới sổ", () => {
     await waitFor(() => expect(db.capitalEvent.rows).toHaveLength(2));
     expect(db.capitalEvent.rows[1]).toMatchObject({ kind, amountVnd });
     await screen.findByText(/^Đã ghi/);
+  });
+
+  it.each([
+    [
+      "sai % rủi ro",
+      () => type(screen.getByLabelText("Rủi ro mỗi lệnh"), "abc"),
+      () => type(screen.getByLabelText("Rủi ro mỗi lệnh"), "1"),
+      /phải là phần trăm/,
+    ],
+    [
+      "hết phiên",
+      () => getSession.mockResolvedValue(null),
+      () => getSession.mockResolvedValue({ userId: "u1", email: "a@b.c" }),
+      /Phiên đăng nhập đã hết hạn/,
+    ],
+  ] as const)("một lần bị từ chối xen giữa (%s) không làm mất câu hỏi: đổi sang nạp/rút vẫn được hỏi lại", async (_n, breakIt, fixIt, error) => {
+    const old = await askedAboutCorrection();
+    pick("FLOW");
+    breakIt();
+    press("Lưu tham số");
+    await screen.findByText(error);
+    expect(token()).toBe(old);
+    fixIt();
+    press("Lưu tham số");
+    await waitFor(() => expect(banner()?.textContent).toMatch(/một lần rút vốn 470\.000\.000 ₫/));
+    nothingWritten();
+    expect(token()).not.toBe(old);
+  });
+
+  it("bị từ chối ngay ở lần Xác nhận lưu: thấy lỗi, câu hỏi còn đó, xác nhận lại thì ghi đúng", async () => {
+    await askedAboutCorrection();
+    getSession.mockResolvedValue(null);
+    press("Xác nhận lưu");
+    await screen.findByText(/Phiên đăng nhập đã hết hạn/);
+    expect(banner()).toBeTruthy();
+    nothingWritten();
+    getSession.mockResolvedValue({ userId: "u1", email: "a@b.c" });
+    press("Xác nhận lưu");
+    await screen.findByText(/Đã ghi bản sửa nhập nhầm/);
+    expect(db.capitalEvent.rows).toHaveLength(2);
+    expect(db.capitalEvent.rows[1]).toMatchObject({ kind: "CORRECTION", amountVnd: -470_000_000 });
+    expect(token()).toBeUndefined();
   });
 
   it("Hoàn tác bỏ luôn câu hỏi: một lần nạp sau đó được lưu thẳng", async () => {
