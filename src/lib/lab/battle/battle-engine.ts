@@ -84,9 +84,11 @@ export async function registerBattlesForSession(
 }
 
 /**
- * The symbol's return over the `sessions` sessions after `fromDate`, or null
- * while it is not known: no bar on the session itself, or fewer than that many
- * after it. A shorter window is not the return over `sessions`.
+ * The symbol's return over the `sessions` MARKET sessions after `fromDate`
+ * (VNINDEX bars), or null when it is not known: that many have not been held
+ * yet, or the symbol has no bar on the first or the last of them. The symbol's
+ * own next bars are not the measure: for a stock that was suspended they can
+ * reach weeks further.
  */
 async function forwardReturnPct(
   prisma: PrismaClient,
@@ -95,12 +97,49 @@ async function forwardReturnPct(
   sessions: number,
   mode: UniverseMode
 ): Promise<number | null> {
+  const calendar = await prisma.indexDailyBar.findMany({
+    where: { symbol: "VNINDEX", date: { gte: fromDate } },
+    orderBy: { date: "asc" },
+    take: sessions + 1,
+    select: { date: true },
+  });
+  const last = calendar[sessions];
+  if (!last) return null;
   const bars = await loadBarsFrom(prisma, symbol, fromDate, sessions, mode);
-  if (bars.length < sessions + 1) return null;
-  const start = bars[0]!.close;
-  const end = bars[bars.length - 1]!.close;
-  if (!(start > 0)) return null;
+  const start = bars[0]?.close;
+  const end = bars.find((b) => b.date.getTime() === last.date.getTime())?.close;
+  if (start == null || end == null || !(start > 0)) return null;
   return ((end / start) - 1) * 100;
+}
+
+/**
+ * The position a filled buy went into. Not just the agent's position in that
+ * symbol: it may have held the stock before, closed it and bought it again, and
+ * the old trade's result is not this decision's.
+ *
+ * A buy that opened the position is named on it. One that added to a position
+ * already open is not; that is the one open on the session.
+ */
+async function positionOfFill(
+  prisma: PrismaClient,
+  fill: { agentId: string; symbol: string; decisionId: string; sessionDate: Date }
+) {
+  const mine = { portfolio: { agentId: fill.agentId }, symbol: fill.symbol };
+  return (
+    (await prisma.paperPosition.findFirst({
+      where: { ...mine, entryDecisionId: fill.decisionId },
+      include: { trades: true },
+    })) ??
+    (await prisma.paperPosition.findFirst({
+      where: {
+        ...mine,
+        openedAt: { lte: fill.sessionDate },
+        OR: [{ closedAt: null }, { closedAt: { gte: fill.sessionDate } }],
+      },
+      orderBy: { openedAt: "desc" },
+      include: { trades: true },
+    }))
+  );
 }
 
 const NO_FORWARD_RETURN = "The return over the next 5 sessions is not known yet";
@@ -139,12 +178,11 @@ export async function resolveBattleOutcomes(
       const order = decision.order;
 
       if (["BUY", "ADD"].includes(bd.action) && order?.status === "FILLED") {
-        const position = await prisma.paperPosition.findFirst({
-          where: {
-            portfolio: { agentId: bd.agentId },
-            symbol: battle.symbol,
-          },
-          include: { trades: true },
+        const position = await positionOfFill(prisma, {
+          agentId: bd.agentId,
+          symbol: battle.symbol,
+          decisionId: decision.id,
+          sessionDate,
         });
 
         const closedTrade = position?.trades.find(
@@ -164,9 +202,10 @@ export async function resolveBattleOutcomes(
           verdict = fwd5 > 0 ? "WRONG_BUY" : "CORRECT_BUY";
           explanation = `No fill; symbol ${fwd5 >= 0 ? "rose" : "fell"} ${fwd5.toFixed(1)}% over 5d`;
         }
-      } else if (fwd5 == null && ["HOLD", "REDUCE", "EXIT", "SELL"].includes(bd.action)) {
+      } else if (fwd5 == null) {
+        // Every other decision, a buy that was refused or not filled included.
         verdict = "PENDING";
-      } else if (fwd5 != null && ["HOLD"].includes(bd.action)) {
+      } else if (["HOLD"].includes(bd.action)) {
         if (fwd5 > BENCHMARK_OUTPERFORM_THRESHOLD) {
           verdict = "WRONG_AVOID";
           explanation = `Held cash while symbol +${fwd5.toFixed(1)}% vs 5d`;
@@ -177,7 +216,7 @@ export async function resolveBattleOutcomes(
           verdict = "NEUTRAL";
           explanation = "Hold aligned with flat performance";
         }
-      } else if (fwd5 != null && ["REDUCE", "EXIT", "SELL"].includes(bd.action)) {
+      } else if (["REDUCE", "EXIT", "SELL"].includes(bd.action)) {
         verdict = fwd5 < 0 ? "CORRECT_RISK" : "NEUTRAL";
         explanation =
           fwd5 < 0
