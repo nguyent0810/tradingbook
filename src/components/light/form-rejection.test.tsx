@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RiskLockView } from "@/lib/risk-locks/view";
@@ -53,7 +54,70 @@ const submit = (name: string | RegExp) => fireEvent.click(screen.getByRole("butt
 beforeEach(() => Object.values(a).forEach((f) => f.mockReset()));
 afterEach(cleanup);
 
+/** Next (cacheComponents) giữ trang cũ trong <Activity> ẩn khi chuyển trang. */
+const page = (visible: boolean, children: React.ReactNode) => (
+  <Activity mode={visible ? "visible" : "hidden"}>{children}</Activity>
+);
+
+describe("Rời trang rồi quay lại", () => {
+  it("form đã lưu thành công không bị đặt lại lần nữa; lưu lần hai vẫn đặt lại", async () => {
+    a.createApiKeyAction
+      .mockResolvedValueOnce({ success: true, key: "khoa-1" })
+      .mockResolvedValueOnce({ success: true, key: "khoa-2" });
+    const card = <ApiKeysCard keys={[]} max={5} />;
+    const { rerender } = render(page(true, card));
+    const key = screen.getByLabelText("Tên khoá mới") as Field;
+    set(key, "Máy một");
+    submit("Tạo khoá");
+    await screen.findByText("khoa-1");
+    await waitFor(() => expect(key.value).toBe(""));
+
+    set(key, "đang gõ dở");
+    rerender(page(false, card));
+    rerender(page(true, card));
+    expect((screen.getByLabelText("Tên khoá mới") as Field).value).toBe("đang gõ dở");
+
+    submit("Tạo khoá");
+    await screen.findByText("khoa-2");
+    await waitFor(() => expect(key.value).toBe(""));
+  });
+});
+
 describe("Khoá rủi ro", () => {
+  it("câu báo của kill switch khớp trạng thái đang có, và vẫn thấy xác nhận sau khi bật/mở", async () => {
+    const ON = "Kill switch đã bật: tạo lệnh tiền thật mới đang khoá.";
+    const OFF = "Đã mở lại kill switch.";
+    // Mỗi lần gọi trả một object MỚI, như máy chủ thật.
+    a.engageKillSwitch.mockImplementation(async () => ({ success: true, message: ON }));
+    a.releaseKillSwitch.mockResolvedValueOnce(REJECTED).mockImplementation(async () => ({ success: true, message: OFF }));
+    const view = (killSwitchActive: boolean) => <RiskLockPanel view={{ ...BASE, killSwitchActive } as RiskLockView} />;
+    const { rerender } = render(view(false));
+
+    submit("Bật kill switch");
+    await waitFor(() => expect(a.engageKillSwitch).toHaveBeenCalled());
+    rerender(view(true));
+    await screen.findByText(ON);
+
+    set(screen.getByLabelText(/Lý do mở lại/), "đã nghỉ đủ");
+    submit("Mở lại kill switch");
+    await screen.findByText("Máy chủ từ chối.");
+    submit("Mở lại kill switch");
+    await waitFor(() => expect(a.releaseKillSwitch).toHaveBeenCalledTimes(2));
+    rerender(view(false));
+    await screen.findByText(OFF);
+    expect(screen.queryByText(ON)).toBeNull();
+
+    submit("Bật kill switch");
+    await waitFor(() => expect(a.engageKillSwitch).toHaveBeenCalledTimes(2));
+    rerender(view(true));
+    await screen.findByText(ON);
+    expect(screen.queryByText(OFF)).toBeNull();
+
+    // Mở lại từ nơi khác: câu "đã bật" không còn đúng nên không được hiện.
+    rerender(view(false));
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
   it("review sau tạm dừng giữ nguyên nhân và điều chỉnh khi bị từ chối, xoá khi thành công", async () => {
     a.recordHaltReview.mockResolvedValueOnce(REJECTED).mockResolvedValueOnce({ success: true, message: "Đã ghi." });
     render(<RiskLockPanel view={HALT} />);
@@ -67,7 +131,7 @@ describe("Khoá rủi ro", () => {
     expect(adjustment.value).toBe("tối đa hai lệnh mỗi tuần");
     submit("Ghi review");
     await screen.findByText("Đã ghi.");
-    expect(cause.value).toBe("");
+    await waitFor(() => expect(cause.value).toBe(""));
   });
 
   it("lý do bật và mở lại kill switch", async () => {
@@ -103,7 +167,7 @@ describe("Khoá rủi ro", () => {
     expect(fpt.value).toBe("FOLLOWED_PLAN");
     fireEvent.click(button());
     await screen.findByText("Đã gán.");
-    expect(fpt.value).toBe("");
+    await waitFor(() => expect(fpt.value).toBe(""));
     expect(hpg.value).toBe("EMOTIONAL_EXIT");
   });
 });
@@ -159,6 +223,38 @@ describe("Cài đặt", () => {
     await waitFor(() => expect(a.updateTradingSettings).toHaveBeenCalledTimes(2));
     expect(sent(0)).toMatchObject({ capitalChangeMode: "CORRECTION", capitalCorrectsEventId: "e2" });
     expect(sent(1)).toEqual(sent(0));
+  });
+
+  it("lưu xong một bản sửa vốn: lần đổi vốn tiếp theo trở về nạp/rút, không mang lý do và lần nhập cũ", async () => {
+    a.updateTradingSettings.mockResolvedValue({ success: true, message: "Đã lưu." });
+    submitCorrection();
+    await screen.findByText("Đã lưu.");
+    set(screen.getByLabelText("Vốn tài khoản"), "450000000");
+    await waitFor(() => expect((document.querySelector('input[value="FLOW"]') as Field).checked).toBe(true));
+    submit("Lưu tham số");
+    await waitFor(() => expect(a.updateTradingSettings).toHaveBeenCalledTimes(2));
+    expect(sent(1)).toMatchObject({ capitalChangeMode: "FLOW", capitalReason: "" });
+    expect(sent(1)).not.toHaveProperty("capitalCorrectsEventId");
+  });
+
+  it("lưu xong, chọn sửa nhập nhầm cho lần mới, rời trang rồi quay lại: lựa chọn còn nguyên", async () => {
+    a.updateTradingSettings.mockResolvedValue({ success: true, message: "Đã lưu." });
+    const card = (
+      <TradingParamsCard
+        initial={{ accountEquityVnd: 500_000_000, riskPerTradePct: null, maxPositionPct: null, liquidityCapPct: null }}
+        capital={{ hasLedger: true, correctables: [entry("e1", 100_000_000)] }}
+      />
+    );
+    const { rerender } = render(page(true, card));
+    submit("Lưu tham số");
+    await screen.findByText("Đã lưu.");
+    set(screen.getByLabelText("Vốn tài khoản"), "480000000");
+    fireEvent.click(document.querySelector('input[value="CORRECTION"]')!);
+    set(screen.getByLabelText(/^Lý do/), "gõ thừa");
+    rerender(page(false, card));
+    rerender(page(true, card));
+    expect((document.querySelector('input[value="CORRECTION"]') as Field).checked).toBe(true);
+    expect((screen.getByLabelText(/^Lý do/) as Field).value).toBe("gõ thừa");
   });
 
   it("tham số vốn cần xác nhận: 'Xác nhận lưu' ghi đúng thay đổi đã xem, không thành nạp/rút", async () => {

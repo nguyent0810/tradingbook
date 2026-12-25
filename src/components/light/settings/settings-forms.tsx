@@ -11,7 +11,7 @@ import {
   updatePassword,
   type ProfileState,
 } from "@/app/actions/profile";
-import { useKeepInput } from "@/components/forms/use-keep-input";
+import { useKeepInput, useOnSuccessOnce } from "@/components/forms/use-keep-input";
 import { Drawer } from "@/components/light/drawer";
 import { fmtNum, fmtPct, fmtSessionStamp, fmtVnd, fmtVndCompact } from "@/lib/format/vn";
 import { POSITION_SIZING_DEFAULTS, computePositionSizing } from "@/lib/position-sizing";
@@ -114,6 +114,14 @@ export function TradingParamsCard({
   const [capitalMode, setCapitalMode] = useState<"FLOW" | "CORRECTION">("FLOW");
   const [capitalReason, setCapitalReason] = useState("");
   const [capitalTargetId, setCapitalTargetId] = useState<string | null>(null);
+  const clearCapitalChange = () => {
+    setCapitalMode("FLOW");
+    setCapitalReason("");
+    setCapitalTargetId(null);
+  };
+  // Lưu xong thì lần đổi vốn sau là một việc khác: không mang theo "sửa nhập
+  // nhầm" của lần trước. Bị từ chối hay cần xác nhận thì giữ nguyên lựa chọn.
+  useOnSuccessOnce(state, clearCapitalChange);
 
   // Cùng bộ phân tích với server: dấu chấm là thập phân, dấu phẩy là phân cách nghìn.
   const equity = parseSettingsPositive(values.accountEquityVnd);
@@ -389,9 +397,7 @@ export function TradingParamsCard({
             className="lt-btn"
             onClick={() => {
               setValues(initialValues);
-              setCapitalMode("FLOW");
-              setCapitalReason("");
-              setCapitalTargetId(null);
+              clearCapitalChange();
             }}
           >
             Hoàn tác
@@ -418,7 +424,7 @@ export function ProfileCard({ name, email }: { name: string | null; email: strin
           <label htmlFor="lt-st-name" className="lt-st-label">
             Tên hiển thị
           </label>
-          <input id="lt-st-name" className="lt-st-text" name="name" defaultValue={name ?? ""} />
+          <input id="lt-st-name" className="lt-st-text" name="name" defaultValue={name ?? ""} readOnly={namePending} />
         </div>
         <div className="lt-st-stack">
           <label htmlFor="lt-st-email" className="lt-st-label">

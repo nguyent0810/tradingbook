@@ -81,6 +81,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
             maxLength={60}
             placeholder="ví dụ: Máy tính ở nhà"
             disabled={full}
+            readOnly={pending}
           />
         </div>
         <div className="lt-actions">

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
@@ -122,6 +123,46 @@ describe("Form ở Sổ lệnh: máy chủ từ chối thì giữ nguyên nhữn
 });
 
 describe("Form ở Sổ lệnh: thành công thì như cũ", () => {
+  it("đóng vị thế xong, mở hộp thoại khác, rời trang rồi quay lại: hộp thoại không tự đóng", async () => {
+    actions.closeTrade.mockResolvedValue({ success: true, message: "ok" });
+    function Page() {
+      const [id, setId] = useState<string | null>("t1");
+      return (
+        <>
+          <button onClick={() => setId("t9")}>Mở lệnh khác</button>
+          {id ? <PositionModal row={{ ...OPEN, id }} onClose={() => setId(null)} /> : null}
+        </>
+      );
+    }
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Page />
+      </Activity>
+    );
+    const { rerender } = render(page("visible"));
+    submit("Đóng vị thế");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    submit("Mở lệnh khác");
+    type("position-exit-note", "đang gõ dở");
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(field("position-exit-note").value).toBe("đang gõ dở");
+  });
+
+  it("ghi chú: không gõ thêm được trong lúc đang lưu, nên không có chữ nào bị mất", async () => {
+    let done!: (v: unknown) => void;
+    actions.updateTradeExitNote.mockReturnValue(new Promise((r) => (done = r)));
+    render(<ClosedTradeModal row={CLOSED} exitNote="cũ" onClose={vi.fn()} />);
+    expect(field("closed-exit-note").readOnly).toBe(false);
+    submit("Lưu ghi chú");
+    await screen.findByText("Đang lưu…");
+    expect(field("closed-exit-note").readOnly).toBe(true);
+    done(REJECTED);
+    await screen.findByText("Máy chủ từ chối.");
+    expect(field("closed-exit-note").readOnly).toBe(false);
+  });
+
   it("đóng vị thế và ghi lệnh tay: đóng hộp thoại", async () => {
     actions.closeTrade.mockResolvedValue({ success: true, message: "ok" });
     actions.createManualTrade.mockResolvedValue({ success: true, message: "ok" });

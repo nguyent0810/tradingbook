@@ -312,6 +312,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
             aria-describedby="position-stop-note"
             inputMode="decimal"
             defaultValue={row.stopLoss ?? ""}
+            readOnly={stopPending}
             style={{ width: 130 }}
           />
           <button
@@ -465,6 +466,8 @@ export function ClosedTradeModal({
           className="tm-input"
           name="exitNote"
           defaultValue={exitNote}
+          // Lưu xong thì ô về giá trị mới của máy chủ; gõ thêm lúc này sẽ mất.
+          readOnly={pending}
           rows={4}
           style={{ height: "auto", padding: 8, resize: "vertical" }}
         />

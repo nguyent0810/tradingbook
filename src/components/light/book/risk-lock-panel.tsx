@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   engageKillSwitch,
   labelClosedTradeDiscipline,
@@ -94,6 +94,27 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const releaseForm = useKeepInput(releaseState, releaseAction);
   const reviewForm = useKeepInput(reviewState, reviewAction);
   const labelForm = useKeepInput(labelState, labelAction);
+
+  // Hai form kill switch thay chỗ nhau theo trạng thái, còn kết quả của chúng thì
+  // ở lại. Chỉ nói kết quả MỚI NHẤT, và chỉ khi nó còn đúng với trạng thái đang
+  // có: báo thành công hiện ở trạng thái nó vừa tạo ra, báo lỗi hiện ở trạng thái
+  // còn form đã gửi.
+  const [lastSwitch, setLastSwitch] = useState<{
+    engage: RiskLockActionState;
+    release: RiskLockActionState;
+    kind: "engage" | "release" | null;
+  }>({ engage: engageState, release: releaseState, kind: null });
+  if (lastSwitch.engage !== engageState || lastSwitch.release !== releaseState) {
+    setLastSwitch({
+      engage: engageState,
+      release: releaseState,
+      kind: lastSwitch.engage !== engageState ? "engage" : "release",
+    });
+  }
+  const switchResult =
+    lastSwitch.kind === "engage" ? engageState : lastSwitch.kind === "release" ? releaseState : undefined;
+  const activeWhenTrue = (lastSwitch.kind === "engage") === (switchResult?.success === true);
+  const switchFeedback = view.killSwitchActive === activeWhenTrue ? switchResult : undefined;
 
   const chip = CHIP[view.status];
   const tiles = view.status === "UNAVAILABLE" ? [] : (view.tiles ?? []);
@@ -214,7 +235,7 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
       ) : null}
 
       {view.killSwitchActive ? (
-        <form {...releaseForm} style={{ display: "grid", gap: 8 }}>
+        <form key="release" {...releaseForm} style={{ display: "grid", gap: 8 }}>
           <label>
             <span className="lt-note">Lý do mở lại kill switch (bắt buộc, được ghi lại)</span>
             <textarea name="reason" rows={2} required style={{ width: "100%" }} />
@@ -224,10 +245,9 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
               Mở lại kill switch
             </button>
           </div>
-          <Feedback state={releaseState} />
         </form>
       ) : view.hardCap ? null : (
-        <form {...engageForm} className="lt-actions" style={{ alignItems: "center" }}>
+        <form key="engage" {...engageForm} className="lt-actions" style={{ alignItems: "center" }}>
           <input
             name="reason"
             placeholder="Lý do (tuỳ chọn, được ghi lại)"
@@ -237,9 +257,9 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
           <button type="submit" className="lt-btn" disabled={engaging}>
             Bật kill switch
           </button>
-          <Feedback state={engageState} />
         </form>
       )}
+      <Feedback state={switchFeedback} />
     </section>
   );
 }

@@ -2,6 +2,24 @@
 
 import { startTransition, useEffect, useRef, type FormEvent } from "react";
 
+type ActionResult = { success?: boolean } | undefined;
+
+/**
+ * Chạy `onSuccess` đúng MỘT lần cho mỗi kết quả thành công của một action.
+ *
+ * Không đủ nếu chỉ dựa vào mảng phụ thuộc: với `cacheComponents`, Next giữ trang
+ * cũ trong `<Activity>` ẩn, và khi quay lại thì mọi effect chạy lại trong khi
+ * state (kết quả cũ) vẫn còn.
+ */
+export function useOnSuccessOnce(state: ActionResult, onSuccess: () => void) {
+  const handled = useRef<ActionResult>(undefined);
+  useEffect(() => {
+    if (!state?.success || handled.current === state) return;
+    handled.current = state;
+    onSuccess();
+  }, [state, onSuccess]);
+}
+
 /**
  * Giữ nguyên những gì người dùng đã gõ khi máy chủ từ chối một form.
  *
@@ -17,16 +35,16 @@ import { startTransition, useEffect, useRef, type FormEvent } from "react";
  * là nguồn đúng, đặt lại DOM sẽ làm hai bên lệch nhau.
  */
 export function useKeepInput(
-  state: { success?: boolean } | undefined,
+  state: ActionResult,
   formAction: (data: FormData) => void,
   { resetOnSuccess = true }: { resetOnSuccess?: boolean } = {},
 ) {
   // Form vừa gửi: nhiều form có thể dùng chung một action (mỗi dòng một form).
   const submitted = useRef<HTMLFormElement | null>(null);
 
-  useEffect(() => {
-    if (state?.success && resetOnSuccess) submitted.current?.reset();
-  }, [state, resetOnSuccess]);
+  useOnSuccessOnce(state, () => {
+    if (resetOnSuccess) submitted.current?.reset();
+  });
 
   return {
     action: formAction,
