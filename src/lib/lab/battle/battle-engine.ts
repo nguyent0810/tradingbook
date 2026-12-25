@@ -203,7 +203,8 @@ export async function resolveBattleOutcomes(
           explanation = `No fill; symbol ${fwd5 >= 0 ? "rose" : "fell"} ${fwd5.toFixed(1)}% over 5d`;
         }
       } else if (fwd5 == null) {
-        // Every other decision, a buy that was refused or not filled included.
+        // Every other decision, a buy that led to no order included. (A buy that
+        // was refused is INVALID and never becomes part of a battle.)
         verdict = "PENDING";
       } else if (["HOLD"].includes(bd.action)) {
         if (fwd5 > BENCHMARK_OUTPERFORM_THRESHOLD) {

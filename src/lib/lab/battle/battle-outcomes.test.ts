@@ -10,7 +10,7 @@ function fakeDb(
   closes: (number | null)[],
   options: { marketSessions?: number; positions?: Record<string, unknown>[] } = {}
 ) {
-  // BUY was filled, ADD was refused.
+  // BUY was filled, ADD led to no order.
   const actions = ["HOLD", "EXIT", "BUY", "ADD"];
   const outcomes = new Map<string, Record<string, unknown>>();
   let battle: Record<string, unknown> = {};
@@ -41,7 +41,7 @@ function fakeDb(
           id: "b", symbol: "KLB",
           battleDecisions: actions.map((action) => ({
             agentId: "a", action, outcome: { id: action },
-            decision: { id: action, order: action === "BUY" ? { status: "FILLED" } : action === "ADD" ? { status: "REJECTED" } : null },
+            decision: { id: action, order: action === "BUY" ? { status: "FILLED" } : null },
           })),
         },
       ],
