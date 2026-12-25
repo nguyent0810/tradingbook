@@ -267,7 +267,7 @@ export async function runDnaManagersForSession(
 
     try {
       const navFallback = bundles[0]?.portfolioState.navVnd ?? PAPER_INITIAL_CAPITAL_VND;
-      const state = await buildManagerStateSnapshot(prisma, agent.id, navFallback);
+      const state = await buildManagerStateSnapshot(prisma, agent.id, sessionDate, navFallback);
 
       // Rotation pass first: if the manager is capacity/cash-blocked on a strong
       // candidate, it may reduce/exit its weakest holding to fund it. The laggard

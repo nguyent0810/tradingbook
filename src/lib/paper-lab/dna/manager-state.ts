@@ -5,6 +5,10 @@
  * summarize a manager's recent equity-curve state. Deterministic given DB state;
  * the snapshot is hashed into each decision's metadata for replay. No schema
  * change.
+ *
+ * As the manager stood when the session's decisions are made: nothing dated
+ * after it is read, so a session caught up late decides on what it would have
+ * decided on that evening.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 
@@ -21,6 +25,9 @@ export interface ManagerStateSnapshot {
 }
 
 const DEFAULT_BRIER = 0.25;
+
+/** NAV snapshots the drawdown is measured over: the newest ones. */
+export const MANAGER_STATE_SNAPSHOT_WINDOW = 120;
 
 /** Neutral snapshot for managers with no history (deterministic). */
 export function neutralManagerState(agentId: string, navVnd: number): ManagerStateSnapshot {
@@ -40,14 +47,18 @@ export function neutralManagerState(agentId: string, navVnd: number): ManagerSta
 export async function buildManagerStateSnapshot(
   prisma: PrismaClient,
   agentId: string,
+  sessionDate: Date,
   fallbackNavVnd: number
 ): Promise<ManagerStateSnapshot> {
-  const snaps = await prisma.portfolioSnapshot.findMany({
-    where: { portfolio: { agentId } },
-    orderBy: { sessionDate: "asc" },
-    take: 120,
+  // Before the session: its own snapshot is written after the decisions.
+  // From the newest end: oldest first with a limit stopped moving at snapshot 120.
+  const newestFirst = await prisma.portfolioSnapshot.findMany({
+    where: { portfolio: { agentId }, sessionDate: { lt: sessionDate } },
+    orderBy: { sessionDate: "desc" },
+    take: MANAGER_STATE_SNAPSHOT_WINDOW,
     select: { navVnd: true },
   });
+  const snaps = newestFirst.reverse();
 
   let navVnd = fallbackNavVnd;
   let currentDdPct = 0;
@@ -61,8 +72,9 @@ export async function buildManagerStateSnapshot(
     currentDdPct = peak > 0 ? Math.max(0, ((peak - navVnd) / peak) * 100) : 0;
   }
 
+  // Up to and including the session: an exit that was waiting is sold before the agent decides.
   const trades = await prisma.paperTrade.findMany({
-    where: { position: { portfolio: { agentId } } },
+    where: { position: { portfolio: { agentId } }, closedSessionDate: { lte: sessionDate } },
     orderBy: { closedSessionDate: "desc" },
     take: 100,
     select: { realizedPnlVnd: true },
@@ -87,8 +99,9 @@ export async function buildManagerStateSnapshot(
     }
   }
 
+  // Before the session: a session's calibration is computed after it.
   const cal = await prisma.agentCalibrationDaily.findFirst({
-    where: { agentId },
+    where: { agentId, sessionDate: { lt: sessionDate } },
     orderBy: { sessionDate: "desc" },
     select: { brierScore: true },
   });

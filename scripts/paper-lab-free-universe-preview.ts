@@ -74,6 +74,7 @@ async function main(): Promise<number> {
     const state = await buildManagerStateSnapshot(
       prisma,
       agent.id,
+      sessionDate,
       view.bundles[0]?.portfolioState.navVnd ?? PAPER_INITIAL_CAPITAL_VND
     );
     out.push({
