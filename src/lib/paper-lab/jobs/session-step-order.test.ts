@@ -61,6 +61,14 @@ describe("the steps of a Paper Lab session", () => {
     expect(text.indexOf("await applyCorporateActions(")).toBeLessThan(text.indexOf("await settlePendingExits(prisma,"));
   });
 
+  it("a resumed session reads what was already rescaled before it rescales the rest, and reports both", () => {
+    const text = body("async function processFreeUniverseSession(");
+    const read = text.indexOf("ctx.resumed ? await loadAppliedCorporateActions(prisma, sessionDate) : []");
+    expect(read).toBeGreaterThan(0);
+    expect(read).toBeLessThan(text.indexOf("await applyCorporateActions("));
+    expect(text).toContain("const corporateActionsApplied = [...appliedBefore, ...corporate.applied];");
+  });
+
   it("both universes give positions with no bar an estimate, and size, show and close out with it", () => {
     for (const signature of ["export async function processPaperLabSession(", "async function processFreeUniverseSession("]) {
       const text = body(signature);

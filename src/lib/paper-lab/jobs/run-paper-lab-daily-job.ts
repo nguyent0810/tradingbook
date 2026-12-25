@@ -5,7 +5,7 @@ import {
   type BlockedExit,
 } from "@/lib/paper-lab/engine/paper-trading-engine";
 import {
-  applyCorporateActions,
+  applyCorporateActions, loadAppliedCorporateActions,
   type AppliedCorporateAction,
   type NotAdjustedPosition,
   type CorporateActionStep,
@@ -742,6 +742,8 @@ async function processFreeUniverseSession(
     sessionRow: (symbol) => session.rows.get(symbol) ?? null,
     previousSession: session.previousSession,
   });
+  // Rescaled by a run of this session that did not finish: passed over below, and still this session's.
+  const appliedBefore = ctx.resumed ? await loadAppliedCorporateActions(prisma, sessionDate) : [];
   const corporate = await applyCorporateActions(
     prisma,
     sessionDate,
@@ -758,7 +760,10 @@ async function processFreeUniverseSession(
     },
     errors
   );
-  const corporateActionsApplied = corporate.applied;
+  const corporateActionsApplied = [...appliedBefore, ...corporate.applied];
+  for (const { symbol, factor, source } of appliedBefore) {
+    heldSteps.set(`${symbol}|${factor.toFixed(6)}|${source}`, { symbol, factor, source });
+  }
   // A position the adjustment could not be put on is not traded this session.
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
   const notAdjustedSymbols = (portfolioId: string) =>
