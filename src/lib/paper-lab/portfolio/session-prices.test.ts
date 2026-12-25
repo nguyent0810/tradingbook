@@ -71,6 +71,16 @@ describe("bars around a trade", () => {
     expect(await loadBarsFrom(scan, "FPT", d("2026-12-24"), 5, "scan")).toEqual([]);
   });
 
+  it("nothing after `through` is asked for", async () => {
+    const asked: unknown[] = [];
+    const table = { findMany: async ({ where }: { where: { date: unknown } }) => (asked.push(where.date), rows) };
+    const db = { marketDailyBar: table, stockDailyBar: table } as unknown as PrismaClient;
+    await loadBarsFrom(db, "KLB", DAY, 5, "free", d("2026-12-26"));
+    await loadBarsFrom(db, "KLB", DAY, 5, "scan", d("2026-12-26"));
+    await loadBarsFrom(db, "KLB", DAY, 5, "free");
+    expect(asked).toEqual([{ gte: DAY, lte: d("2026-12-26") }, { gte: DAY, lte: d("2026-12-26") }, { gte: DAY }]);
+  });
+
   it("the entry day's range is in the price of the exit session", async () => {
     expect(await loadRangeAsOf(prisma, "KLB", DAY, d("2026-12-28"), "free")).toEqual({ low: 49, high: 51 });
     expect(await loadRangeAsOf(prisma, "KLB", DAY, d("2026-12-29"), "free")).toBeNull();

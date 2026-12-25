@@ -82,17 +82,22 @@ export type PricedBar = { date: Date; high: number; low: number; close: number }
  * market_daily_bars keeps raw and adjusted prices, so its rows are put back on
  * the session's price (a split in between is not a fall). stock_daily_bars
  * keeps one series and is returned as stored.
+ *
+ * @param through nothing later is read. For a job that may run on an older
+ *   session: bars that did not exist on that evening are not its to use.
  */
 export async function loadBarsFrom(
   prisma: PrismaClient,
   symbol: string,
   session: Date,
   after: number,
-  mode: UniverseMode
+  mode: UniverseMode,
+  through?: Date
 ): Promise<PricedBar[]> {
+  const date = { gte: session, ...(through ? { lte: through } : {}) };
   if (mode === "free") {
     const rows = await prisma.marketDailyBar.findMany({
-      where: { symbol, date: { gte: session } },
+      where: { symbol, date },
       orderBy: { date: "asc" },
       take: after + 1,
       select: { date: true, close: true, adHigh: true, adLow: true, adClose: true },
@@ -108,7 +113,7 @@ export async function loadBarsFrom(
     }));
   }
   const rows = await prisma.stockDailyBar.findMany({
-    where: { symbol: { symbol }, date: { gte: session } },
+    where: { symbol: { symbol }, date },
     orderBy: { date: "asc" },
     take: after + 1,
     select: { date: true, high: true, low: true, close: true },

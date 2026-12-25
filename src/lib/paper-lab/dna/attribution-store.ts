@@ -72,7 +72,7 @@ export async function finalizeTradeAttributions(prisma: PrismaClient, sessionDat
     // Everything in the price of the exit session, as the trade's own prices are.
     const mode = await modeOf(trade.closedSessionDate);
     const entrySessionRange = await loadRangeAsOf(prisma, position.symbol, position.openedAt, trade.closedSessionDate, mode);
-    const postBars = (await loadBarsFrom(prisma, position.symbol, trade.closedSessionDate, POST_EXIT_WINDOW, mode)).slice(1);
+    const postBars = (await loadBarsFrom(prisma, position.symbol, trade.closedSessionDate, POST_EXIT_WINDOW, mode, sessionDate)).slice(1);
 
     const r = computeTradeAttribution({
       trade: { id: trade.id, entryKvnd: trade.entryKvnd, exitKvnd: trade.exitKvnd, quantity: trade.quantity, realizedPnlVnd: Number(trade.realizedPnlVnd), rMultiple: trade.rMultiple, holdingDays: trade.holdingDays, exitReason: trade.exitReason },
