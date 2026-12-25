@@ -27,7 +27,7 @@ import {
 import { heldAdjustmentLookup, heldAdjustmentReads } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
-import { loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
+import { loadMarksWithoutClose, loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
 import {
   computeAgentPerformance,
   computeAndPersistRankings,
@@ -437,7 +437,7 @@ export async function executeAgentDecisions(
      * not be put on the position: nothing is traded on them this session.
      */
     notAdjustedSymbols?: ReadonlySet<string>;
-    /** Estimates for those positions: the NAV the orders are sized on is the NAV that is written. */
+    /** Estimates (position-valuation.ts): the NAV the orders are sized on is the NAV that is written. */
     markOverrides?: MarkOverrides;
   }
 ): Promise<void> {
@@ -547,7 +547,7 @@ async function closeOutSession(
     closeMarks: Map<string, number>;
     errors: string[];
     skipPositionIds?: ReadonlySet<string>;
-    /** Estimates for positions an adjustment could not be put on; none on the scanner universe. */
+    /** Estimates: positions with no bar on the session, or that an adjustment could not be put on. */
     markOverrides?: MarkOverrides;
     /** What settlePendingExits already did on this session. */
     pendingFirst: { exitsClosed: number; blockedExits: BlockedExit[] };
@@ -614,6 +614,9 @@ export async function processPaperLabSession(
   const notWritten: UnwrittenDecision[] = [];
   const writeGate = await readDecisionWriteGate(prisma, sessionDate, ctx.claimAttempts ?? null);
 
+  // Held positions with no bar keep the mark of the session before.
+  const markOverrides = await loadMarksWithoutClose(prisma, sessionDate, closeMarks);
+
   const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
 
   for (const agent of agents) {
@@ -622,7 +625,8 @@ export async function processPaperLabSession(
       prisma,
       sessionDate,
       agent.id,
-      universe.bundleSymbols
+      universe.bundleSymbols,
+      markOverrides
     );
     bundlesBuilt = Math.max(bundlesBuilt, bundles.length);
     const run = (await hasBegunExecuting(prisma, agent.portfolio.id, sessionDate))
@@ -643,6 +647,7 @@ export async function processPaperLabSession(
       bundles,
       barMarks,
       closeMarks,
+      markOverrides,
     });
   }
 
@@ -654,6 +659,7 @@ export async function processPaperLabSession(
     barMarks,
     closeMarks,
     errors,
+    markOverrides,
     pendingFirst,
   });
 
@@ -757,10 +763,15 @@ async function processFreeUniverseSession(
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
   const notAdjustedSymbols = (portfolioId: string) =>
     new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
-  // What those positions are worth: an estimate, named, made ONCE here. The
-  // NAV an agent is shown, the NAV its orders are sized on and the NAV the
-  // close-out writes are the same figure.
-  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
+  // What those positions, and the ones with no bar on the session, are worth:
+  // an estimate, named, made ONCE here. The NAV an agent is shown, the NAV its
+  // orders are sized on and the NAV the close-out writes are the same figure.
+  const markOverrides = await loadMarksWithoutClose(
+    prisma,
+    sessionDate,
+    session.closeMarks,
+    await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks)
+  );
 
   const pendingFirst = await settlePendingExits(prisma, {
     sessionDate,

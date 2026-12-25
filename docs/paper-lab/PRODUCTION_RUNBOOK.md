@@ -227,7 +227,8 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   that session is unfinished; the job will not move until that is resolved by
   hand.
 - **A held symbol with no bar on the session is not checked** that session. It
-  is named in `heldWithoutBar` of the session's summary.
+  is named in `heldWithoutBar` of the session's summary, and is valued at its
+  mark of the session before (`valuation: carried_forward` in the snapshot).
 - **Data more than 7 days old still stops the job on Vercel** before any
   session is looked at (the "Stale data" guard above).
 - **The manual "mark to market" action** (`/api/paper-lab/mark-to-market`)
