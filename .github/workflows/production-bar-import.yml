@@ -198,7 +198,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${ONLY_MARKET_BARS}" = "true" ] && [ "${MARKET_BARS_OUTCOME}" != "success" ]; then
-            echo "::warning::Run cancelled. The settled session was already imported and scanned, but its whole-market bars were NOT loaded (step outcome: ${MARKET_BARS_OUTCOME}). A later run tries again."
+            echo "::warning::Run cancelled. The settled session was already imported and scanned, and the step that loads its whole-market bars did not finish cleanly (step outcome: ${MARKET_BARS_OUTCOME}): they may be missing, or stored with an earlier session or an adjustment check left undone. The step's own warnings say which. A later run goes on from what is stored."
           elif [ "${ONLY_MARKET_BARS}" = "true" ]; then
             echo "::notice::Run cancelled after loading the whole-market bars: the settled session was already imported and scanned."
           else

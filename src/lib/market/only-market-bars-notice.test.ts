@@ -17,7 +17,9 @@ describe("the notice after loading only the whole-market bars", () => {
   it("says they were loaded only when the step succeeded", () => {
     expect(notice("true", "success")).toMatch(/^::notice::.*after loading the whole-market bars/);
     for (const outcome of ["failure", "cancelled"]) {
-      expect(notice("true", outcome)).toMatch(/^::warning::.*NOT loaded/);
+      expect(notice("true", outcome)).toMatch(/^::warning::.*did not finish cleanly .*may be missing, or stored with/);
+      // The step also fails when the bars were stored and something else was not done.
+      expect(notice("true", outcome)).not.toMatch(/NOT loaded/);
     }
     expect(notice("false", "skipped")).toMatch(/^::notice::.*already imported\. Use the force/);
   });
