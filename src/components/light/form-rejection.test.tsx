@@ -40,11 +40,11 @@ const HALT = {
   ...BASE,
   status: "SOFT_HALT",
   locked: true,
-  softHalt: { unlabeledTrades: [] },
+  softHalt: { lockedAt: "2026-12-20T08:00:00.000Z", unlabeledTrades: [] },
 } as unknown as RiskLockView;
 const HALT_UNLABELED = {
   ...HALT,
-  softHalt: { unlabeledTrades: [{ id: "t1", symbol: "FPT" }, { id: "t2", symbol: "HPG" }] },
+  softHalt: { lockedAt: "2026-12-20T08:00:00.000Z", unlabeledTrades: [{ id: "t1", symbol: "FPT" }, { id: "t2", symbol: "HPG" }] },
 } as unknown as RiskLockView;
 
 type Field = HTMLInputElement;
@@ -83,7 +83,91 @@ describe("Rời trang rồi quay lại", () => {
   });
 });
 
+describe("Khoá API vừa tạo", () => {
+  const FAKE = "tl_KHOA_GIA_CHO_TEST";
+  const card = <ApiKeysCard keys={[]} max={5} />;
+
+  it("hiện một lần rồi mất khi rời trang; không gửi ngược lên máy chủ, không nằm trong bộ nhớ trình duyệt", async () => {
+    a.createApiKeyAction.mockImplementation(async () => ({ success: true, key: FAKE }));
+    const { rerender, container } = render(page(true, card));
+    set(screen.getByLabelText("Tên khoá mới"), "Máy một");
+    submit("Tạo khoá");
+    await screen.findByText(FAKE);
+    // Vẽ lại khi vẫn ở trên trang thì khoá còn đó để sao chép.
+    rerender(page(true, card));
+    expect(screen.getByText(FAKE)).toBeTruthy();
+
+    rerender(page(false, card));
+    await waitFor(() => expect(container.innerHTML).not.toContain(FAKE));
+    rerender(page(true, card));
+    expect(container.innerHTML).not.toContain(FAKE);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(FAKE);
+
+    set(screen.getByLabelText("Tên khoá mới"), "Máy hai");
+    submit("Tạo khoá");
+    await waitFor(() => expect(a.createApiKeyAction).toHaveBeenCalledTimes(2));
+    expect(JSON.stringify(a.createApiKeyAction.mock.calls[1][0] ?? null)).not.toContain(FAKE);
+  });
+
+  it("rời trang khi đang tạo: khoá hiện ở lần quay lại đầu tiên, vì chưa ai thấy nó", async () => {
+    let done!: (v: unknown) => void;
+    a.createApiKeyAction.mockReturnValue(new Promise((r) => (done = r)));
+    const { rerender } = render(page(true, card));
+    submit("Tạo khoá");
+    await screen.findByText("Đang tạo…");
+    rerender(page(false, card));
+    done({ success: true, key: FAKE });
+    rerender(page(true, card));
+    await screen.findByText(FAKE);
+    rerender(page(false, card));
+    rerender(page(true, card));
+    expect(screen.queryByText(FAKE)).toBeNull();
+  });
+});
+
 describe("Khoá rủi ro", () => {
+  it("review xong: câu xác nhận còn thấy sau khi khối review biến mất, và không hiện lại ở lần tạm dừng sau", async () => {
+    const DONE = "Đã ghi review; soft halt đã mở.";
+    a.recordHaltReview.mockImplementation(async () => ({ success: true, message: DONE }));
+    const { rerender } = render(<RiskLockPanel view={HALT} />);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    submit("Ghi review");
+    await screen.findByText(DONE);
+    rerender(<RiskLockPanel view={BASE} />);
+    expect(screen.getByText(DONE)).toBeTruthy();
+    const later = { lockedAt: "2027-01-05T08:00:00.000Z", unlabeledTrades: [] };
+    rerender(<RiskLockPanel view={{ ...HALT, softHalt: later } as RiskLockView} />);
+    expect(screen.queryByText(DONE)).toBeNull();
+  });
+
+  it("gán nhãn cho lệnh cuối cùng: câu xác nhận còn thấy sau khi danh sách biến mất", async () => {
+    a.labelClosedTradeDiscipline.mockImplementation(async () => ({ success: true, message: "Đã gán cho FPT." }));
+    const { rerender } = render(<RiskLockPanel view={HALT_UNLABELED} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Gán nhãn" })[0]);
+    await screen.findByText("Đã gán cho FPT.");
+    rerender(<RiskLockPanel view={HALT} />);
+    expect(screen.getByText("Đã gán cho FPT.")).toBeTruthy();
+  });
+
+  it("mở kill switch khi còn tạm dừng, rồi review: chỉ còn kết quả mới nhất", async () => {
+    const OLD = "Kill switch đã mở; tạo lệnh vẫn khoá vì một khoá khác đang hiệu lực.";
+    a.releaseKillSwitch.mockImplementation(async () => ({ success: true, message: OLD }));
+    a.recordHaltReview.mockImplementation(async () => ({ success: true, message: "Đã ghi review; soft halt đã mở." }));
+    const { rerender } = render(<RiskLockPanel view={{ ...HALT, killSwitchActive: true } as RiskLockView} />);
+    set(screen.getByLabelText(/Lý do mở lại/), "đã nghỉ đủ");
+    submit("Mở lại kill switch");
+    await waitFor(() => expect(a.releaseKillSwitch).toHaveBeenCalled());
+    rerender(<RiskLockPanel view={HALT} />);
+    await screen.findByText(OLD);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    submit("Ghi review");
+    await screen.findByText("Đã ghi review; soft halt đã mở.");
+    rerender(<RiskLockPanel view={BASE} />);
+    expect(screen.queryByText(OLD)).toBeNull();
+  });
+
   it("câu báo của kill switch khớp trạng thái đang có, và vẫn thấy xác nhận sau khi bật/mở", async () => {
     const ON = "Kill switch đã bật: tạo lệnh tiền thật mới đang khoá.";
     const OFF = "Đã mở lại kill switch.";

@@ -95,26 +95,31 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const reviewForm = useKeepInput(reviewState, reviewAction);
   const labelForm = useKeepInput(labelState, labelAction);
 
-  // Hai form kill switch thay chỗ nhau theo trạng thái, còn kết quả của chúng thì
-  // ở lại. Chỉ nói kết quả MỚI NHẤT, và chỉ khi nó còn đúng với trạng thái đang
-  // có: báo thành công hiện ở trạng thái nó vừa tạo ra, báo lỗi hiện ở trạng thái
-  // còn form đã gửi.
-  const [lastSwitch, setLastSwitch] = useState<{
-    engage: RiskLockActionState;
-    release: RiskLockActionState;
-    kind: "engage" | "release" | null;
-  }>({ engage: engageState, release: releaseState, kind: null });
-  if (lastSwitch.engage !== engageState || lastSwitch.release !== releaseState) {
-    setLastSwitch({
-      engage: engageState,
-      release: releaseState,
-      kind: lastSwitch.engage !== engageState ? "engage" : "release",
-    });
-  }
-  const switchResult =
-    lastSwitch.kind === "engage" ? engageState : lastSwitch.kind === "release" ? releaseState : undefined;
-  const activeWhenTrue = (lastSwitch.kind === "engage") === (switchResult?.success === true);
-  const switchFeedback = view.killSwitchActive === activeWhenTrue ? switchResult : undefined;
+  // Form ở đây biến mất hoặc thay chỗ nhau ngay khi thao tác thành công, còn kết
+  // quả của chúng thì ở lại. Nên chỉ nói kết quả MỚI NHẤT của cả khung: báo lỗi
+  // nằm cạnh form đã gửi, báo thành công nằm ở một chỗ không phụ thuộc form nào.
+  const results = { engage: engageState, release: releaseState, review: reviewState, label: labelState };
+  const haltAt = view.softHalt?.lockedAt ?? null;
+  const [last, setLast] = useState<{
+    results: typeof results;
+    kind: keyof typeof results | null;
+    /** Lần tạm dừng đang có lúc nhận kết quả. */
+    haltAt: string | null;
+  }>({ results, kind: null, haltAt });
+  const changed = (Object.keys(results) as (keyof typeof results)[]).find((k) => results[k] !== last.results[k]);
+  if (changed) setLast({ results, kind: changed, haltAt });
+
+  const failed = (kind: keyof typeof results) =>
+    last.kind === kind && results[kind]?.success !== true ? results[kind] : undefined;
+  // Chỉ hiện khi câu báo còn đúng với trạng thái đang có (khoá có thể đổi từ nơi khác).
+  const stillTrue =
+    last.kind === "engage"
+      ? view.killSwitchActive
+      : last.kind === "release"
+        ? !view.killSwitchActive
+        : haltAt === null || haltAt === last.haltAt;
+  const succeeded =
+    last.kind && stillTrue && results[last.kind]?.success === true ? results[last.kind] : undefined;
 
   const chip = CHIP[view.status];
   const tiles = view.status === "UNAVAILABLE" ? [] : (view.tiles ?? []);
@@ -179,6 +184,7 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
         ))}
         <NextAction view={view} />
       </div>
+      <Feedback state={succeeded} />
 
       {view.softHalt && !view.hardCap ? (
         <div>
@@ -206,7 +212,7 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
                   </button>
                 </form>
               ))}
-              <Feedback state={labelState} />
+              <Feedback state={failed("label")} />
             </>
           ) : null}
 
@@ -230,7 +236,7 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
               </button>
             </div>
           </form>
-          <Feedback state={reviewState} />
+          <Feedback state={failed("review")} />
         </div>
       ) : null}
 
@@ -259,7 +265,7 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
           </button>
         </form>
       )}
-      <Feedback state={switchFeedback} />
+      <Feedback state={failed(view.killSwitchActive ? "release" : "engage")} />
     </section>
   );
 }

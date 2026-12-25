@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useLayoutEffect, useState } from "react";
 import { createApiKeyAction, revokeApiKeyAction, type ApiKeyState } from "@/app/actions/api-keys";
 import { useKeepInput } from "@/components/forms/use-keep-input";
 import type { ApiKeyView } from "@/lib/api-keys";
@@ -11,10 +11,16 @@ import { fmtSessionStamp } from "@/lib/format/vn";
  * lần ngay sau khi tạo; máy chủ chỉ giữ bản băm.
  */
 export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) {
-  const [state, formAction, pending] = useActionState<ApiKeyState, FormData>(
-    createApiKeyAction,
-    undefined
-  );
+  // Khoá đầy đủ để riêng, KHÔNG nằm trong kết quả của action: kết quả đó sống theo
+  // trang (Next giữ trang cũ ẩn) và được gửi ngược lên máy chủ ở lần gọi sau.
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const [state, formAction, pending] = useActionState<ApiKeyState, FormData>(async (prev, data) => {
+    const result = await createApiKeyAction(prev, data);
+    setNewKey(result?.key ?? null);
+    return result && { success: result.success, message: result.message };
+  }, undefined);
+  // Rời trang thì quên khoá: dọn dẹp chạy cả khi trang bị ẩn lẫn khi bị gỡ.
+  useLayoutEffect(() => () => setNewKey(null), []);
   const form = useKeepInput(state, formAction);
   const full = keys.length >= max;
 
@@ -30,11 +36,11 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
         </div>
       </div>
 
-      {state?.key ? (
+      {newKey ? (
         <div className="lt-st-ok" role="status">
           <div>Đã tạo khoá. Hãy sao chép ngay — khoá sẽ không hiện lại.</div>
           <code className="lt-st-key" data-testid="settings-api-key-value">
-            {state.key}
+            {newKey}
           </code>
         </div>
       ) : null}
