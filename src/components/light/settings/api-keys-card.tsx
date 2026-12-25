@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { createApiKeyAction, revokeApiKeyAction, type ApiKeyState } from "@/app/actions/api-keys";
+import { useKeepInput } from "@/components/forms/use-keep-input";
 import type { ApiKeyView } from "@/lib/api-keys";
 import { fmtSessionStamp } from "@/lib/format/vn";
 
@@ -14,6 +15,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
     createApiKeyAction,
     undefined
   );
+  const form = useKeepInput(state, formAction);
   const full = keys.length >= max;
 
   return (
@@ -66,7 +68,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
         <p className="lt-note">Chưa có khoá nào.</p>
       )}
 
-      <form action={formAction} className="lt-st-form">
+      <form {...form} className="lt-st-form">
         <div className="lt-st-stack">
           <label htmlFor="lt-st-apikey-name" className="lt-st-label">
             Tên khoá mới

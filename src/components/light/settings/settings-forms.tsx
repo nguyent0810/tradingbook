@@ -11,6 +11,7 @@ import {
   updatePassword,
   type ProfileState,
 } from "@/app/actions/profile";
+import { useKeepInput } from "@/components/forms/use-keep-input";
 import { Drawer } from "@/components/light/drawer";
 import { fmtNum, fmtPct, fmtSessionStamp, fmtVnd, fmtVndCompact } from "@/lib/format/vn";
 import { POSITION_SIZING_DEFAULTS, computePositionSizing } from "@/lib/position-sizing";
@@ -97,6 +98,10 @@ export function TradingParamsCard({
     updateTradingSettings,
     undefined
   );
+  // Mọi ô ở đây có kiểm soát. Nếu để React đặt lại form, nút chọn và danh sách
+  // lệch khỏi state: màn hình nói "sửa nhập nhầm" mà lần gửi sau (kể cả lần bấm
+  // "Xác nhận lưu") lại mang "nạp/rút thực tế" vào sổ vốn không sửa được.
+  const form = useKeepInput(state, formAction, { resetOnSuccess: false });
 
   const asPct = (frac: number | null) => (frac != null ? String(frac * 100) : "");
   const initialValues = {
@@ -199,7 +204,7 @@ export function TradingParamsCard({
         <div className="lt-card__sub">Dùng để tính khối lượng cho mọi thiết lập.</div>
       </div>
 
-      <form action={formAction} className="lt-st-form">
+      <form {...form} className="lt-st-form">
         {fields.map((field) => (
           <div key={field.name} className="lt-st-field">
             <div className="lt-st-field__text">
@@ -402,12 +407,13 @@ export function ProfileCard({ name, email }: { name: string | null; email: strin
     updateDisplayName,
     undefined
   );
+  const nameForm = useKeepInput(nameState, nameAction);
   return (
     <section className="lt-card" aria-labelledby="lt-st-profile">
       <h2 id="lt-st-profile" className="lt-card__title">
         Hồ sơ
       </h2>
-      <form action={nameAction} className="lt-st-form">
+      <form {...nameForm} className="lt-st-form">
         <div className="lt-st-stack">
           <label htmlFor="lt-st-name" className="lt-st-label">
             Tên hiển thị
