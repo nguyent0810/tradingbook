@@ -1,11 +1,16 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { getTikTokConfig, type TikTokConfig } from "./config";
+import { getTikTokConfig, TIKTOK_TOKEN_TIMEOUT_MS, type TikTokConfig } from "./config";
 import { refreshTokens, revokeToken, TikTokOAuthError, type TikTokTokenSet } from "./oauth";
 import { decryptToken, encryptToken } from "./token-crypto";
 
 /** Refresh this long before expiry so a request never starts with a dying token. */
 const REFRESH_MARGIN_MS = 10 * 60 * 1000;
+
+/** The refresh transaction: waiting for the row, asking TikTok, storing the answer. */
+const REFRESH_TX_TIMEOUT_MS = 20_000;
+/** Kept back for storing the new tokens. */
+const REFRESH_SAVE_MS = 3_000;
 
 function tokenColumns(t: TikTokTokenSet, now: Date) {
   return {
@@ -43,6 +48,11 @@ function isFresh(accessExpiresAt: Date, now: Date): boolean {
  * holding a dead token. The refresh therefore runs under a row lock: the second
  * request waits, re-reads the row, and finds the token the first one stored.
  * A refresh TikTok rejects means the user must connect again.
+ *
+ * A transaction that ran out of time could not store what TikTok just rotated,
+ * and the connection would be lost. So TikTok is only asked while there is time
+ * left for its slowest answer and for storing it; otherwise this throws with
+ * nothing changed, and the next request tries again.
  */
 export async function getAccess(userId: string): Promise<AccessResult> {
   const config = getTikTokConfig();
@@ -55,6 +65,7 @@ export async function getAccess(userId: string): Promise<AccessResult> {
 
   return prisma.$transaction(
     async (tx): Promise<AccessResult> => {
+      const started = Date.now();
       await tx.$queryRaw`SELECT id FROM tiktok_accounts WHERE user_id = ${userId} FOR UPDATE`;
       const locked = await tx.tikTokAccount.findUnique({ where: { userId } });
       if (!locked) return { ok: false, reason: "not_connected" };
@@ -64,6 +75,9 @@ export async function getAccess(userId: string): Promise<AccessResult> {
         return { ok: true, accessToken: decryptToken(locked.accessTokenEnc), config };
       }
       if (locked.refreshExpiresAt <= now) return { ok: false, reason: "reconnect_required" };
+      if (now.getTime() - started > REFRESH_TX_TIMEOUT_MS - TIKTOK_TOKEN_TIMEOUT_MS - REFRESH_SAVE_MS) {
+        throw new Error("TikTok token refresh: waited too long for the row lock");
+      }
 
       try {
         const fresh = await refreshTokens(config, decryptToken(locked.refreshTokenEnc));
@@ -74,7 +88,7 @@ export async function getAccess(userId: string): Promise<AccessResult> {
         throw err;
       }
     },
-    { maxWait: 10_000, timeout: 20_000 }
+    { maxWait: 10_000, timeout: REFRESH_TX_TIMEOUT_MS }
   );
 }
 

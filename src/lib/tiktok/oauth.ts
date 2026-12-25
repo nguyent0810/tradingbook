@@ -1,4 +1,4 @@
-import { tiktokApiBase, TIKTOK_AUTHORIZE_URL, TIKTOK_SCOPES, type TikTokConfig } from "./config";
+import { tiktokApiBase, TIKTOK_AUTHORIZE_URL, TIKTOK_SCOPES, TIKTOK_TOKEN_TIMEOUT_MS, type TikTokConfig } from "./config";
 
 export type TikTokTokenSet = {
   accessToken: string;
@@ -74,6 +74,7 @@ async function postForm(path: string, fields: Record<string, string>): Promise<R
     headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-cache" },
     body: new URLSearchParams(fields),
     cache: "no-store",
+    signal: AbortSignal.timeout(TIKTOK_TOKEN_TIMEOUT_MS),
   });
   const text = await res.text();
   if (!text) return {};

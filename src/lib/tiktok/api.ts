@@ -1,4 +1,4 @@
-import { tiktokApiBase } from "./config";
+import { TIKTOK_REQUEST_TIMEOUT_MS, tiktokApiBase } from "./config";
 
 /** Privacy levels TikTok may offer; the per-creator subset comes from creator_info. */
 export const PRIVACY_LEVELS = [
@@ -47,6 +47,8 @@ async function call<T>(accessToken: string, path: string, init: { method: "GET" 
     },
     body: init.method === "POST" ? JSON.stringify(init.body ?? {}) : undefined,
     cache: "no-store",
+    // Running out of time is not a TikTokApiError: TikTok may have acted on the request.
+    signal: AbortSignal.timeout(TIKTOK_REQUEST_TIMEOUT_MS),
   });
   let json: Envelope<T> = {};
   try {

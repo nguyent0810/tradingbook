@@ -17,6 +17,14 @@ export function tiktokApiBase(): string {
   return process.env.NODE_ENV !== "production" && override ? override : TIKTOK_API_ORIGIN;
 }
 
+/**
+ * How long one request to TikTok may take, answer included. A refresh runs inside
+ * a database transaction and must leave it time to store the new tokens
+ * (account.ts), so its limit is the shorter one.
+ */
+export const TIKTOK_REQUEST_TIMEOUT_MS = 15_000;
+export const TIKTOK_TOKEN_TIMEOUT_MS = 8_000;
+
 /** Only what the product uses: account identity and Direct Post. */
 export const TIKTOK_SCOPES = ["user.info.basic", "video.publish"] as const;
 
