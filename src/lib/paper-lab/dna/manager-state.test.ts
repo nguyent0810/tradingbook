@@ -16,7 +16,23 @@ function fakeDb(db: { navs: [number, number][]; trades?: [number, number][]; bri
   type Q = Parameters<typeof pick>[3];
   return {
     portfolioSnapshot: { findMany: async (q: Q) => pick(db.navs, "sessionDate", "navVnd", q) },
-    paperTrade: { findMany: async (q: Q) => pick(db.trades ?? [], "closedSessionDate", "realizedPnlVnd", q) },
+    paperTrade: {
+      // Later in the list: written later. Returned as the database may: in any order the query left open.
+      findMany: async (q: { where: { closedSessionDate: Range }; orderBy: Record<string, string>[]; take: number }) => {
+        const rows = (db.trades ?? []).map(([day, pnl], i) => ({ closedSessionDate: at(day), createdAt: i, id: String(i), realizedPnlVnd: pnl }));
+        return rows
+          .filter((r) => within(r.closedSessionDate, q.where.closedSessionDate))
+          .sort((a, b) => {
+            for (const key of q.orderBy) {
+              const [k, dir] = Object.entries(key)[0]! as [keyof typeof a, string];
+              const d = Number(a[k]) - Number(b[k]);
+              if (d !== 0) return dir === "desc" ? -d : d;
+            }
+            return 0;
+          })
+          .slice(0, q.take);
+      },
+    },
     agentCalibrationDaily: { findFirst: async (q: Q) => pick(db.brier ?? [], "sessionDate", "brierScore", q)[0] ?? null },
   } as unknown as PrismaClient;
 }
@@ -41,5 +57,12 @@ describe("buildManagerStateSnapshot", () => {
     });
     // Before any history: the fallback.
     expect(await buildManagerStateSnapshot(prisma, "a", at(0), 777)).toMatchObject({ navVnd: 777, tradeCount: 0, brierScore: 0.25 });
+  });
+
+  it("among trades closed on one session the streak starts at the one written last", async () => {
+    const trades: [number, number][] = [[1, 5], [2, -3], [2, -4], [2, 6]];
+    expect(await buildManagerStateSnapshot(fakeDb({ navs: [], trades }), "a", at(3), 1)).toMatchObject({ winStreakLen: 1, lossStreakLen: 0 });
+    const other: [number, number][] = [[1, 5], [2, 6], [2, -4], [2, -3]];
+    expect(await buildManagerStateSnapshot(fakeDb({ navs: [], trades: other }), "a", at(3), 1)).toMatchObject({ winStreakLen: 0, lossStreakLen: 2 });
   });
 });

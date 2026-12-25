@@ -75,7 +75,9 @@ export async function buildManagerStateSnapshot(
   // Up to and including the session: an exit that was waiting is sold before the agent decides.
   const trades = await prisma.paperTrade.findMany({
     where: { position: { portfolio: { agentId } }, closedSessionDate: { lte: sessionDate } },
-    orderBy: { closedSessionDate: "desc" },
+    // The day alone does not order trades closed on one session, and the streak
+    // (which sizes orders) is read from the newest one back.
+    orderBy: [{ closedSessionDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     take: 100,
     select: { realizedPnlVnd: true },
   });
