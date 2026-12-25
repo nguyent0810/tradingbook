@@ -33,11 +33,17 @@ export function useOnSuccessOnce(state: ActionResult, onSuccess: () => void) {
  *
  * `resetOnSuccess: false` cho form mà mọi ô đều có kiểm soát: state của nó mới
  * là nguồn đúng, đặt lại DOM sẽ làm hai bên lệch nhau.
+ *
+ * `pending` cho form tự khoá bằng `<fieldset disabled={pending}>`: trình duyệt bỏ
+ * tiêu điểm khỏi ô vừa bị khoá, nên hook trả nó về khi xong, trừ khi người dùng
+ * đã sang chỗ khác. Phần tử có `data-focus-result` trong form được ưu tiên: đó là
+ * chỗ cần đọc trước khi bấm tiếp. Dữ liệu gửi được đọc TRƯỚC khi form khoá, nên
+ * ô bị khoá vẫn có mặt.
  */
 export function useKeepInput(
   state: ActionResult,
   formAction: (data: FormData) => void,
-  { resetOnSuccess = true }: { resetOnSuccess?: boolean } = {},
+  { resetOnSuccess = true, pending = false }: { resetOnSuccess?: boolean; pending?: boolean } = {},
 ) {
   // Form vừa gửi: nhiều form có thể dùng chung một action (mỗi dòng một form).
   const submitted = useRef<HTMLFormElement | null>(null);
@@ -46,11 +52,30 @@ export function useKeepInput(
     if (resetOnSuccess) submitted.current?.reset();
   });
 
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const before = focused.current;
+    if (pending || !before) return;
+    focused.current = null;
+    const form = submitted.current;
+    const now = document.activeElement;
+    // Nhấp vào ô đang khoá đưa tiêu điểm lên khung bao ngoài form (`main`): đó
+    // vẫn là mất tiêu điểm, không phải người dùng đã sang chỗ khác.
+    if (now && now !== before && !now.contains(form)) return;
+    const target =
+      form?.querySelector<HTMLElement>("[data-focus-result]") ??
+      (before.isConnected ? before : form?.querySelector<HTMLElement>('button[type="submit"]'));
+    target?.focus({ preventScroll: true });
+  }, [pending]);
+
   return {
     action: formAction,
     onSubmit: (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       submitted.current = event.currentTarget;
+      const active = document.activeElement;
+      focused.current =
+        active instanceof HTMLElement && event.currentTarget.contains(active) ? active : null;
       const data = new FormData(event.currentTarget);
       startTransition(() => formAction(data));
     },
