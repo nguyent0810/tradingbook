@@ -16,6 +16,7 @@ import {
 } from "@/lib/paper-lab/constants";
 import { lastResetAt } from "@/lib/paper-lab/jobs/forget-sessions";
 import {
+  SessionLostError,
   resolveExistingClaim,
   type ClaimResult,
   type SessionClaim,
@@ -244,7 +245,7 @@ export async function completeSession(
     data: { status: "COMPLETED", finishedAt: now, summaryJson: summary, contextSchemaVersion },
   });
   if (claimAttempts != null && done.count === 0) {
-    throw new Error(
+    throw new SessionLostError(
       `session ${session} is no longer this run's (it was taken over by another run, or finished): it is not completed by this run`
     );
   }

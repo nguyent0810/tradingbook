@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { failedSessionMessage } from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
 import {
   CATCH_UP_WINDOW_SESSIONS,
   STARTED_STALE_MS,
+  SessionLostError,
   beyondCatchUpWindow,
   resolveExistingClaim,
   runPendingSessions,
@@ -140,11 +142,20 @@ describe("the claim's proof travels with the session", () => {
     const { deps, log } = harness({ pending: ["2026-12-21", "2026-12-22"] });
     deps.claim = async () => ({ result: "claimed", attempts: 1 });
     deps.complete = async (s) => {
-      throw new Error(`session ${s} is no longer this run's`);
+      throw new SessionLostError(`session ${s} is no longer this run's`);
     };
     const result = await runPendingSessions(deps);
     expect(log).toEqual(["process 2026-12-21"]);
     expect(outcomes(result)).toEqual(["2026-12-21:failed", "2026-12-22:deferred"]);
+    // Not told as a failure that waits to be resumed: the other run has it.
+    expect(result[0]).toMatchObject({ lost: true });
+    expect(result[1]).toMatchObject({ detail: expect.stringContaining("taken over by another run") });
+    const lost = failedSessionMessage(result[0] as never);
+    expect(lost).toContain("was taken over by another run");
+    expect(lost).not.toContain("will be resumed");
+    expect(failedSessionMessage({ session: "2026-12-21", error: "boom" })).toBe(
+      "Paper lab session 2026-12-21 failed and will be resumed: boom"
+    );
   });
 
   it("a bare result is a claim without proof", async () => {

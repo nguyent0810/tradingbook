@@ -13,7 +13,7 @@ import {
   sessionHasBegun,
   skipSession,
 } from "@/lib/paper-lab/jobs/session-ledger";
-import { STARTED_STALE_MS, beyondCatchUpWindow } from "@/lib/paper-lab/jobs/session-runner";
+import { STARTED_STALE_MS, SessionLostError, beyondCatchUpWindow } from "@/lib/paper-lab/jobs/session-runner";
 
 type RunRow = {
   sessionDate: Date;
@@ -213,7 +213,7 @@ describe("a claim carries its own proof", () => {
     await completeSession(db.prisma, "2026-12-22", { from: "fresh" }, later(STARTED_STALE_MS + 9000), undefined, fresh.attempts);
     expect(db.runs[0]).toMatchObject({ status: "COMPLETED", summaryJson: { from: "fresh" } });
     // And the slow run, trying once more, is refused again.
-    await expect(completeSession(db.prisma, "2026-12-22", { from: "slow" }, later(9e8), undefined, slow.attempts)).rejects.toThrow();
+    await expect(completeSession(db.prisma, "2026-12-22", { from: "slow" }, later(9e8), undefined, slow.attempts)).rejects.toBeInstanceOf(SessionLostError);
     expect(db.runs[0]!.summaryJson).toEqual({ from: "fresh" });
   });
 

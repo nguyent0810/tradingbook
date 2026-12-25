@@ -43,7 +43,7 @@ import { assertSessionReady } from "@/lib/paper-lab/job-guards";
 import { getPaperLabExecutionMode } from "@/lib/paper-lab/llm-config";
 import { PAPER_CONTEXT_SCHEMA_VERSION, PAPER_FREE_UNIVERSE_VERSION } from "@/lib/paper-lab/constants";
 import { parseSessionDateUtc } from "@/lib/market/session-date";
-import { runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
+import { SessionLostError, runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
 import {
   PAPER_LAB_DAILY_JOB_NAME,
   claimSessionOwned,
@@ -257,7 +257,7 @@ export async function readDecisionWriteGate(
     select: { status: true, summaryJson: true, attempts: true },
   });
   if (claimAttempts != null && row != null && row.attempts !== claimAttempts) {
-    throw new Error(
+    throw new SessionLostError(
       `the session's ledger row is no longer this run's (claimed at attempt ${claimAttempts}, now at ${row.attempts}): this run stops`
     );
   }
@@ -302,7 +302,7 @@ async function writeWaitingState(
     data: { summaryJson: value },
   });
   if (written.count === 0) {
-    throw new Error(
+    throw new SessionLostError(
       `the session's ledger row is no longer this run's (it was taken over by another run, or finished): this run stops without recording or executing anything more`
     );
   }
@@ -942,6 +942,13 @@ export async function recordSessionCompleted(
   }
 }
 
+/** The job log's line for a session this run did not finish. */
+export function failedSessionMessage(failed: { session: string; error: string; lost?: true }): string {
+  return failed.lost
+    ? `Paper lab session ${failed.session} was taken over by another run, or is already finished; this run stopped: ${failed.error}`
+    : `Paper lab session ${failed.session} failed and will be resumed: ${failed.error}`;
+}
+
 /**
  * The daily job: every session with a VNINDEX bar that has not been finished,
  * oldest first (rules in session-runner.ts). Safe to call any number of times
@@ -988,12 +995,12 @@ export async function runPaperLabDailyJob(
     await prisma.systemLog.create({
       data: {
         jobName: PAPER_LAB_DAILY_JOB_NAME,
-        level: "error",
-        message: `Paper lab session ${failed.session} failed and will be resumed: ${failed.error}`,
-        contextJson: { failedSession: failed.session, error: failed.error },
+        level: failed.lost ? "warn" : "error",
+        message: failedSessionMessage(failed),
+        contextJson: { failedSession: failed.session, error: failed.error, ...(failed.lost ? { lost: true } : {}) },
       },
     });
-    return { ok: false, error: `Session ${failed.session} failed: ${failed.error}` };
+    return { ok: false, error: `Session ${failed.session} ${failed.lost ? "was taken over" : "failed"}: ${failed.error}` };
   }
 
   return {

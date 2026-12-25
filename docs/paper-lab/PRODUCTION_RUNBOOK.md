@@ -223,6 +223,10 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   without those decisions: `decisionsNotWritten` in its summary and a line
   starting `GAVE UP:` in its `errors`. If that happens, read `agent_errors`
   for the cause.
+- **A run that lost its session says so.** A run slow enough to be taken over
+  (15 minutes) stops at its next write to the ledger and logs a `warn` row
+  "Paper lab session … was taken over by another run, or is already finished".
+  There is nothing to resume: look at the session's ledger row.
 - **A `STARTED` session that has decisions or orders is never skipped**, however
   far behind. If the job answers "… was begun and not finished, and … dated
   after …: a person has to look", something is recorded for a later day while

@@ -73,6 +73,12 @@ export type SessionClaim = { result: ClaimResult; attempts: number | null };
  */
 export type SkipResult = "skipped" | "done" | "busy";
 
+/**
+ * Thrown by a write that found the session no longer this run's: another run
+ * took it over, or it is finished. Nothing is left to resume on its account.
+ */
+export class SessionLostError extends Error {}
+
 export type SkipReason =
   | "beyond_catch_up_window"
   | "equity_bars_missing"
@@ -83,7 +89,8 @@ export type SessionOutcome<S> =
   | { session: string; outcome: "skipped"; reason: SkipReason; detail: string }
   | { session: string; outcome: "deferred"; reason: "equity_bars_incomplete" | "time_budget" | "earlier_session_unfinished"; detail: string }
   | { session: string; outcome: "busy"; detail: string }
-  | { session: string; outcome: "failed"; error: string };
+  /** `lost`: this run stopped because the session is another run's now (SessionLostError). */
+  | { session: string; outcome: "failed"; error: string; lost?: true };
 
 export type SessionDeps<S> = {
   /** Milliseconds; only differences are used. */
@@ -102,7 +109,7 @@ export type SessionDeps<S> = {
   /** A bare result is a claim without proof (`attempts` null): nothing is conditional on it. */
   claim: (session: string) => Promise<ClaimResult | SessionClaim>;
   process: (session: string, ctx: { resumed: boolean; claimAttempts: number | null }) => Promise<S>;
-  /** Must throw when the session is no longer this run's: it is then reported as failed, not completed. */
+  /** Must throw a SessionLostError when the session is no longer this run's: it is then reported as failed and lost, not completed. */
   complete: (session: string, summary: S, ctx: { claimAttempts: number | null }) => Promise<void>;
   skip: (session: string, reason: SkipReason, detail: string) => Promise<SkipResult>;
   timeBudgetMs?: number;
@@ -223,9 +230,15 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
       await deps.complete(session, summary, { claimAttempts });
       out.push({ session, outcome: "completed", resumed, summary });
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof SessionLostError) {
+        out.push({ session, outcome: "failed", error: message, lost: true });
+        deferRest(i + 1, "earlier_session_unfinished", `${session} was taken over by another run, which goes on with it`);
+        break;
+      }
       // The row stays STARTED: a later run resumes this session before any
       // other. Later sessions must not run ahead of it.
-      out.push({ session, outcome: "failed", error: error instanceof Error ? error.message : String(error) });
+      out.push({ session, outcome: "failed", error: message });
       deferRest(i + 1, "earlier_session_unfinished", `${session} failed and has to be resumed first`);
       break;
     }
