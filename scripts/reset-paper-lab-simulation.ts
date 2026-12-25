@@ -5,6 +5,7 @@
 import "./load-env";
 import { prisma } from "@/lib/prisma";
 import { PAPER_INITIAL_CAPITAL_VND } from "@/lib/paper-lab/constants";
+import { forgetProcessedSessions } from "@/lib/paper-lab/jobs/forget-sessions";
 
 async function main() {
   console.log("Resetting Paper Lab simulation data (agents preserved)...");
@@ -38,6 +39,8 @@ async function main() {
   await prisma.cioRecommendation.deleteMany({});
   await prisma.marketRegimeSnapshot.deleteMany({});
 
+  const sessionsForgotten = await forgetProcessedSessions(prisma);
+
   const portfolios = await prisma.paperPortfolio.findMany();
   for (const p of portfolios) {
     await prisma.paperPortfolio.update({
@@ -54,6 +57,7 @@ async function main() {
       {
         ok: true,
         portfoliosReset: portfolios.length,
+        sessionsForgotten,
         initialCapitalVnd: PAPER_INITIAL_CAPITAL_VND,
       },
       null,

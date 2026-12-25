@@ -276,7 +276,7 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
 1. **Disable crons:** Remove or comment paper-lab / lab-analytics entries in `vercel.json`, redeploy.
 2. **Schema rollback:** Do not revert migrations in production without DBA review. Phase 2 tables are additive.
 3. **UI rollback:** Redeploy previous Vercel deployment from dashboard.
-4. **Data reset (non-prod only):** `POST /api/paper-lab/reset-simulation` (blocked in prod by default).
+4. **Data reset (non-prod only):** `POST /api/paper-lab/reset-simulation` (blocked in prod by default). It also empties `paper_lab_session_runs`; the next run then processes the newest session only.
 
 ---
 

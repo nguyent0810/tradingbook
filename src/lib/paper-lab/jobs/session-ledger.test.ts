@@ -111,6 +111,7 @@ function fakeDb(seed: {
       },
     },
     systemLog: {
+      findFirst: async () => null, // never reset
       findMany: async () => logs.filter((l) => l.level === "info"),
       create: async ({ data }: { data: { level: string; contextJson: unknown } }) => {
         logs.push(data);

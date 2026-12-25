@@ -14,6 +14,7 @@ import {
   PAPER_FREE_UNIVERSE_VERSION,
   contextVersionAtLeast,
 } from "@/lib/paper-lab/constants";
+import { lastResetAt } from "@/lib/paper-lab/jobs/forget-sessions";
 import {
   resolveExistingClaim,
   type ClaimResult,
@@ -35,7 +36,8 @@ function isUniqueViolation(error: unknown): boolean {
  *
  * Before the ledger has any finished row, the job's own log is the record of
  * what the older code processed: its newest `sessionDate` is used, so the first
- * run with the ledger does not go back over sessions already handled.
+ * run with the ledger does not go back over sessions already handled. Log rows
+ * from before a reset of the simulation do not count (forget-sessions.ts).
  */
 export async function resolveFrontier(prisma: PrismaClient): Promise<string | null> {
   return (await resolveStart(prisma)).frontier;
@@ -75,8 +77,13 @@ async function resolveStart(
   });
   if (last) return { frontier: isoDayUtc(last.sessionDate), resumeFrom };
 
+  const resetAt = await lastResetAt(prisma);
   const logs = await prisma.systemLog.findMany({
-    where: { jobName: PAPER_LAB_DAILY_JOB_NAME, level: "info" },
+    where: {
+      jobName: PAPER_LAB_DAILY_JOB_NAME,
+      level: "info",
+      ...(resetAt ? { createdAt: { gt: resetAt } } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 200,
     select: { contextJson: true },

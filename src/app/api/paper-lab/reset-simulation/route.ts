@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PAPER_INITIAL_CAPITAL_VND } from "@/lib/paper-lab/constants";
 import { isDestructiveResetAllowed } from "@/lib/paper-lab/job-guards";
+import { forgetProcessedSessions } from "@/lib/paper-lab/jobs/forget-sessions";
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
   await prisma.agentPerformanceDaily.deleteMany({});
   await prisma.agentRanking.deleteMany({});
   await prisma.cioRecommendation.deleteMany({});
+  await forgetProcessedSessions(prisma);
 
   return NextResponse.json({ reset: portfolios.length });
 }
