@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Activity } from "react";
+import { Activity, startTransition, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RiskLockView } from "@/lib/risk-locks/view";
@@ -200,6 +200,27 @@ describe("Khoá rủi ro", () => {
     done(REJECTED);
     await screen.findByText("Máy chủ từ chối.");
     expect(open()).not.toEqual([]);
+  });
+
+  it("form biến mất cùng lúc có kết quả: tiêu điểm về câu báo thành công", async () => {
+    const DONE = "Đã ghi review; soft halt đã mở.";
+    // Như Next: kết quả và trạng thái mới tới trong cùng một lần vẽ.
+    function Page() {
+      const [halted, setHalted] = useState(true);
+      a.recordHaltReview.mockImplementation(async () => {
+        startTransition(() => setHalted(false));
+        return { success: true, message: DONE };
+      });
+      return <RiskLockPanel view={halted ? HALT : BASE} />;
+    }
+    render(<Page />);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    screen.getByRole("button", { name: "Ghi review" }).focus();
+    submit("Ghi review");
+    const done = await screen.findByText(DONE);
+    expect(screen.queryByLabelText("Nguyên nhân")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(done));
   });
 
   it("gán nhãn cho lệnh cuối cùng: câu xác nhận còn thấy sau khi danh sách biến mất", async () => {

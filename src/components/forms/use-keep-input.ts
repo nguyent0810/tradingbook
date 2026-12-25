@@ -84,6 +84,7 @@ export function useKeepInput(
 
   const focused = useRef<HTMLElement | null>(null);
   const awaiting = useRef(false);
+  const home = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (pending || !awaiting.current) return;
     awaiting.current = false;
@@ -93,7 +94,9 @@ export function useKeepInput(
     const now = document.activeElement;
     // Nhấp vào ô đang khoá đưa tiêu điểm lên khung bao ngoài form (`main`): đó
     // vẫn là mất tiêu điểm, không phải người dùng đã sang chỗ khác.
-    if (now && now !== before && !now.contains(form)) return;
+    // (Form có thể đã rời trang, nên hỏi theo khung chứa nó.)
+    const around = form?.isConnected ? form : home.current;
+    if (now && now !== document.body && now !== before && !now.contains(around)) return;
     const result = form?.querySelector<HTMLElement>("[data-focus-result]");
     if (result) {
       result.focus({ preventScroll: true });
@@ -103,7 +106,13 @@ export function useKeepInput(
     // Không ô nào giữ tiêu điểm lúc gửi (Safari không đưa tiêu điểm vào nút khi
     // nhấp chuột) thì không có gì để trả về.
     if (!before) return;
-    const target = before.isConnected ? before : form?.querySelector<HTMLElement>('button[type="submit"]');
+    // Cả form có thể đã biến mất vì thao tác thành công: khi đó về câu báo kết quả
+    // (`data-focus-fallback`) của khung chứa nó.
+    const target = before.isConnected
+      ? before
+      : form?.isConnected
+        ? form.querySelector<HTMLElement>('button[type="submit"]')
+        : home.current?.querySelector<HTMLElement>("[data-focus-fallback]");
     target?.focus({ preventScroll: true });
   }, [pending]);
 
@@ -115,6 +124,7 @@ export function useKeepInput(
       window.addEventListener("keydown", swallowHeldEnter, true);
       window.addEventListener("keyup", swallowHeldEnter, true);
       awaiting.current = true;
+      home.current = event.currentTarget.closest("section");
       const active = document.activeElement;
       focused.current =
         active instanceof HTMLElement &&

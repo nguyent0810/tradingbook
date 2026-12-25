@@ -28,7 +28,13 @@ function Feedback({ state }: { state: RiskLockActionState }) {
   const lines = [...errors, ...(state.message ? [state.message] : [])];
   if (lines.length === 0) return null;
   return (
-    <p ref={ref} className="lt-note" role={state.success ? "status" : "alert"}>
+    <p
+      ref={ref}
+      className="lt-note"
+      role={state.success ? "status" : "alert"}
+      // Form vừa gửi biến mất khi thành công: tiêu điểm bàn phím về đây.
+      {...(state.success ? { tabIndex: -1, "data-focus-fallback": "" } : {})}
+    >
       {lines.join(" · ")}
     </p>
   );
