@@ -11,14 +11,13 @@
  * After it the next run is that of a fresh install: it processes the newest
  * session only.
  */
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 /** Its own job name: the ops page and the job guards read the daily job's log rows by name. */
 export const PAPER_LAB_RESET_LOG_NAME = "paper-lab-reset";
 
-/** @returns how many ledger rows were removed. */
-export async function forgetProcessedSessions(prisma: PrismaClient): Promise<number> {
-  // The marker first: if the delete then fails, the ledger still decides, as before the reset.
+/** Part of the reset's transaction (reset-simulation.ts). @returns how many ledger rows were removed. */
+export async function forgetProcessedSessions(prisma: Prisma.TransactionClient): Promise<number> {
   await prisma.systemLog.create({
     data: {
       jobName: PAPER_LAB_RESET_LOG_NAME,

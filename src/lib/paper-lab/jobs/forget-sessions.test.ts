@@ -85,19 +85,59 @@ describe("a reset and the sessions", () => {
     }
   });
 
-  it("the shared reset empties what later sessions would learn from, and forgets the sessions", async () => {
-    const emptied: string[] = [];
-    const { prisma: sessions } = fakeDb();
-    const prisma = new Proxy(sessions, {
-      get: (t, table: string) =>
-        table === "paperLabSessionRun" || table === "systemLog"
-          ? Reflect.get(t, table)
-          : { deleteMany: async () => void emptied.push(table), updateMany: async () => ({ count: 10 }) },
-    }) as PrismaClient;
-    expect(await resetSimulation(prisma)).toEqual({ portfoliosReset: 10, sessionsForgotten: 2 });
-    expect(emptied).toEqual(
-      expect.arrayContaining(["arenaBattle", "agentCalibrationDaily", "agentSetupMemory", "paperTrade", "paperPosition", "agentDecision", "portfolioSnapshot", "managerAttributionMonthly"])
-    );
-    expect(await resolveFrontier(sessions)).toBeNull();
+  /** Every table the reset touches outside the sessions; what is done only counts if the transaction ends well. */
+  function resettable(options: { failOn?: string } = {}) {
+    const committed: string[] = [];
+    const outside: string[] = [];
+    let limits: unknown;
+    const client = (log: (op: string) => void) =>
+      new Proxy({}, {
+        get: (_t, table: string) => {
+          const run = (op: string, result: unknown) => async () => {
+            if (options.failOn === table) throw new Error("connection lost");
+            log(`${table}.${op}`);
+            return result;
+          };
+          return { deleteMany: run("deleteMany", { count: 2 }), updateMany: run("updateMany", { count: 10 }), create: run("create", {}) };
+        },
+      });
+    const base = client((op) => outside.push(op)) as Record<string, unknown>;
+    const prisma = new Proxy(base, {
+      get: (t, key: string) =>
+        key === "$transaction"
+          ? async (fn: (tx: unknown) => Promise<unknown>, opts: unknown) => {
+              limits = opts;
+              const done: string[] = [];
+              const result = await fn(client((op) => done.push(op)));
+              committed.push(...done);
+              return result;
+            }
+          : t[key],
+    }) as unknown as PrismaClient;
+    return { prisma, committed, outside, limits: () => limits as { timeout: number } };
+  }
+
+  it("the shared reset empties what later sessions would learn from or be measured against", async () => {
+    const db = resettable();
+    expect(await resetSimulation(db.prisma)).toEqual({ portfoliosReset: 10, sessionsForgotten: 2 });
+    const tables = [
+      "arenaBattle", "agentCalibrationDaily", "agentSetupMemory", "managerAttributionMonthly", "hallOfFameEntry",
+      "paperTrade", "paperPosition", "agentDecision", "portfolioSnapshot", "paperLabSessionRun",
+    ];
+    expect(db.committed).toEqual(expect.arrayContaining(tables.map((t) => `${t}.deleteMany`)));
+  });
+
+  it("a reset is whole or not at all: everything, the marker and the cash included, is in one transaction", async () => {
+    const db = resettable();
+    await resetSimulation(db.prisma);
+    expect(db.outside).toEqual([]);
+    expect(db.committed).toEqual(expect.arrayContaining(["systemLog.create", "paperLabSessionRun.deleteMany", "paperPortfolio.updateMany"]));
+    // Prisma's own limit is 5 seconds.
+    expect(db.limits().timeout).toBeGreaterThanOrEqual(60_000);
+
+    // The last step fails: nothing before it stays.
+    const failing = resettable({ failOn: "paperPortfolio" });
+    await expect(resetSimulation(failing.prisma)).rejects.toThrow("connection lost");
+    expect([failing.committed, failing.outside]).toEqual([[], []]);
   });
 });
