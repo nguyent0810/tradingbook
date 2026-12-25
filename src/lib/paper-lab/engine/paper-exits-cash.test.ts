@@ -322,4 +322,32 @@ describe("paper-lab exits and the portfolio's cash", () => {
     expect(state.trades).toHaveLength(1);
     expect(state.decisions.get("dec-1")).toMatchObject({ validationStatus: "VALID" });
   });
+
+  const agentSells = (state: ReturnType<typeof freshState>, action: "EXIT" | "REDUCE", quantity: number | null = null) =>
+    executeValidatedDecision(makeFakePrisma(state), {
+      portfolioId: "pf-1",
+      decisionDbId: "dec-1",
+      sessionDate: SESSION,
+      bar: { open: 20, low: 19.5, high: 20.5, close: 20 },
+      decision: { symbol: "AAA", action, quantity } as never,
+      validationCtx: { hasOpenPositionOnSymbol: true, tradable: true } as never,
+    } as never);
+
+  it.each([625, 25])("an agent's EXIT sells all %i shares a price adjustment left, odd lot included", async (quantity) => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", quantity })]);
+    expect(await agentSells(state, "EXIT")).toMatchObject({ rejected: false });
+    expect(state.positions[0]).toMatchObject({ status: "CLOSED", quantity: 0 });
+    expect(state.trades).toHaveLength(1);
+    expect(state.trades[0]).toMatchObject({ quantity });
+    expect(state.portfolios.get("pf-1")!.cashVnd).toBe(START_CASH + netProceeds(20, quantity));
+  });
+
+  it("a REDUCE is still held to the board lot", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA", quantity: 625 })]);
+    expect(await agentSells(state, "REDUCE", 312)).toMatchObject({ rejected: false });
+    expect(state.positions[0]).toMatchObject({ status: "PARTIAL", quantity: 325 });
+    const small = freshState([position({ id: "pos-a", symbol: "AAA", quantity: 25 })]);
+    expect(await agentSells(small, "REDUCE", 12)).toMatchObject({ rejected: true });
+    expect(small.positions[0]).toMatchObject({ status: "OPEN", quantity: 25 });
+  });
 });

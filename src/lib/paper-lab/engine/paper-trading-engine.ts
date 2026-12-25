@@ -311,11 +311,18 @@ async function closeOrReducePosition(
       ? Math.max(1, Math.min(position.quantity, decision.quantity ?? Math.floor(position.quantity / 2)))
       : position.quantity;
 
-  const sellLot = roundDownSellQuantity(reduceQtyRaw);
-  if (!sellLot.ok) {
-    return rejectOrder(prisma, params, formatBoardLotRejectionReason(sellLot));
+  // An exit sells the whole holding, odd lot included: a price adjustment can
+  // leave 625 shares, and rounded down to 600 the last 25 could never be sold
+  // (below one lot, every later order for them was refused). Only a part sale
+  // is held to the board lot.
+  let reduceQty = position.quantity;
+  if (decision.action === "REDUCE") {
+    const sellLot = roundDownSellQuantity(reduceQtyRaw);
+    if (!sellLot.ok) {
+      return rejectOrder(prisma, params, formatBoardLotRejectionReason(sellLot));
+    }
+    reduceQty = sellLot.quantity;
   }
-  const reduceQty = sellLot.quantity;
 
   // The agent's exit is not filled today; nothing is carried over. An agent
   // whose reason to sell still holds decides the same again next session.
