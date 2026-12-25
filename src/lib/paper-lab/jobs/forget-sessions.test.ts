@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { wasJobCompletedForSession } from "@/lib/paper-lab/job-guards";
 import { forgetProcessedSessions } from "./forget-sessions";
+import { resetSimulation } from "./reset-simulation";
 import { listPendingSessions, resolveFrontier } from "./session-ledger";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -53,6 +55,21 @@ describe("a reset and the sessions", () => {
     expect(await listPendingSessions(prisma)).toEqual(["2026-12-25"]);
   });
 
+  it("the analytics of a session are done again after a reset", async () => {
+    const { prisma } = fakeDb();
+    const done = () => wasJobCompletedForSession(prisma, "lab-analytics-daily", d("2026-12-23"));
+    const log = () =>
+      prisma.systemLog.create({
+        data: { jobName: "lab-analytics-daily", level: "info", message: "done", contextJson: { sessionDate: "2026-12-23" } },
+      });
+    await log();
+    expect(await done()).toBe(true);
+    await forgetProcessedSessions(prisma);
+    expect(await done()).toBe(false);
+    await log();
+    expect(await done()).toBe(true);
+  });
+
   it("a session logged after the reset counts again", async () => {
     const { prisma } = fakeDb();
     await forgetProcessedSessions(prisma);
@@ -62,7 +79,25 @@ describe("a reset and the sessions", () => {
 
   it("both ways to reset do it", () => {
     for (const path of ["scripts/reset-paper-lab-simulation.ts", "src/app/api/paper-lab/reset-simulation/route.ts"]) {
-      expect(readFileSync(path, "utf8")).toContain("await forgetProcessedSessions(prisma)");
+      const source = readFileSync(path, "utf8");
+      expect(source).toContain("await resetSimulation(prisma)");
+      expect(source).not.toContain("deleteMany");
     }
+  });
+
+  it("the shared reset empties what later sessions would learn from, and forgets the sessions", async () => {
+    const emptied: string[] = [];
+    const { prisma: sessions } = fakeDb();
+    const prisma = new Proxy(sessions, {
+      get: (t, table: string) =>
+        table === "paperLabSessionRun" || table === "systemLog"
+          ? Reflect.get(t, table)
+          : { deleteMany: async () => void emptied.push(table), updateMany: async () => ({ count: 10 }) },
+    }) as PrismaClient;
+    expect(await resetSimulation(prisma)).toEqual({ portfoliosReset: 10, sessionsForgotten: 2 });
+    expect(emptied).toEqual(
+      expect.arrayContaining(["arenaBattle", "agentCalibrationDaily", "agentSetupMemory", "paperTrade", "paperPosition", "agentDecision", "portfolioSnapshot", "managerAttributionMonthly"])
+    );
+    expect(await resolveFrontier(sessions)).toBeNull();
   });
 });
