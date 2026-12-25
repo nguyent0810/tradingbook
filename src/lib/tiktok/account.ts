@@ -8,7 +8,7 @@ import { decryptToken, encryptToken } from "./token-crypto";
 const REFRESH_MARGIN_MS = 10 * 60 * 1000;
 
 /** The refresh transaction: waiting for the row, asking TikTok, storing the answer. */
-const REFRESH_TX_TIMEOUT_MS = 20_000;
+const REFRESH_TX_TIMEOUT_MS = 30_000;
 /** Kept back for storing the new tokens. */
 const REFRESH_SAVE_MS = 3_000;
 
@@ -43,16 +43,20 @@ function isFresh(accessExpiresAt: Date, now: Date): boolean {
 /**
  * A usable access token for the user, refreshing it when it is about to expire.
  *
- * TikTok rotates the refresh token on every refresh and the old one dies at
- * once, so two requests refreshing at the same time would leave one of them
+ * TikTok returns another refresh token on every refresh and stops taking the old
+ * one (its documentation does not say how soon), so two requests refreshing at the same time would leave one of them
  * holding a dead token. The refresh therefore runs under a row lock: the second
  * request waits, re-reads the row, and finds the token the first one stored.
  * A refresh TikTok rejects means the user must connect again.
  *
  * A transaction that ran out of time could not store what TikTok just rotated,
  * and the connection would be lost. So TikTok is only asked while there is time
- * left for its slowest answer and for storing it; otherwise this throws with
- * nothing changed, and the next request tries again.
+ * left for the longest wait and for storing the answer; otherwise this throws
+ * before asking, and the next request tries again.
+ *
+ * What is left: TikTok may rotate the token and answer after our time limit. The
+ * new one is then lost and the user may have to connect again. That is why the
+ * limit is long.
  */
 export async function getAccess(userId: string): Promise<AccessResult> {
   const config = getTikTokConfig();
