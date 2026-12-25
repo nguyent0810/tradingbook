@@ -30,6 +30,10 @@ describe("sessionTooltip", () => {
     expect(tone(1)).toBe("var(--tm-up)");
     expect(tone(-1)).toBe("var(--tm-down)");
     expect(tone(0)).toBe("var(--tm-text-faint)");
+    // Colored as it is shown: a change that reads "0,00%" is no change.
+    expect(tone(0.004)).toBe("var(--tm-text-faint)");
+    expect(tone(-0.004)).toBe("var(--tm-text-faint)");
+    expect(tone(0.006)).toBe("var(--tm-up)");
     expect(sessionTooltip(s).rows.filter((r) => r.tone != null)).toHaveLength(1);
   });
   it("missing previous close is a gap, spelled out in the live summary", () => {

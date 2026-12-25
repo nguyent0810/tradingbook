@@ -44,7 +44,7 @@ export function sessionTooltip(s: ChartSession): SessionTooltip {
       key: "change",
       label: "Thay đổi",
       value: fmtPctSigned(s.changePct),
-      tone: valueToneVar(s.changePct),
+      tone: valueToneVar(s.changePct, 2),
     },
     { key: "volume", label: "Khối lượng", value: fmtNum(s.volume, 0) },
   ];
