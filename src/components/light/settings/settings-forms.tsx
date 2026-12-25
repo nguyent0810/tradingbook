@@ -11,7 +11,7 @@ import {
   updatePassword,
   type ProfileState,
 } from "@/app/actions/profile";
-import { useKeepInput, useOnSuccessOnce } from "@/components/forms/use-keep-input";
+import { useKeepInput, useOnSuccessOnce, useRevealResult } from "@/components/forms/use-keep-input";
 import { Drawer } from "@/components/light/drawer";
 import { fmtNum, fmtPct, fmtSessionStamp, fmtVnd, fmtVndCompact } from "@/lib/format/vn";
 import { POSITION_SIZING_DEFAULTS, computePositionSizing } from "@/lib/position-sizing";
@@ -35,10 +35,11 @@ const FALLBACK = {
 const PREVIEW = { label: "Mã ví dụ", entryKVnd: 27.85, stopKVnd: 25.8 };
 
 function Feedback({ state }: { state: TradingSettingsState | ProfileState }) {
+  const ref = useRevealResult<HTMLDivElement>(state);
   if (!state) return null;
   if (state.success) {
     return (
-      <div className="lt-st-ok" role="status">
+      <div ref={ref} className="lt-st-ok" role="status">
         {state.message ?? "Đã lưu."}
       </div>
     );
@@ -49,7 +50,7 @@ function Feedback({ state }: { state: TradingSettingsState | ProfileState }) {
   const lines = [...errors, ...(state.message ? [state.message] : [])];
   if (lines.length === 0) return null;
   return (
-    <div className="lt-banner lt-banner--error" role="alert">
+    <div ref={ref} className="lt-banner lt-banner--error" role="alert">
       {lines.map((l) => (
         <div key={l}>{l}</div>
       ))}
@@ -114,6 +115,8 @@ export function TradingParamsCard({
   const [capitalMode, setCapitalMode] = useState<"FLOW" | "CORRECTION">("FLOW");
   const [capitalReason, setCapitalReason] = useState("");
   const [capitalTargetId, setCapitalTargetId] = useState<string | null>(null);
+  /** Kết quả đã bị "Hoàn tác" bỏ qua. */
+  const [undone, setUndone] = useState<TradingSettingsState>(undefined);
   const clearCapitalChange = () => {
     setCapitalMode("FLOW");
     setCapitalReason("");
@@ -151,13 +154,17 @@ export function TradingParamsCard({
           return { lo: others + min, hi: others + max };
         })()
       : null;
-  // Xác nhận của server chỉ còn hiệu lực khi người dùng gửi lại ĐÚNG giá trị đó.
+  // Câu server đang hỏi, cho tới khi lưu xong hoặc bấm Hoàn tác. Dấu của nó luôn đi
+  // cùng form: đổi số tiền hay kiểu rồi lưu thì server thấy dấu lệch và hỏi lại về
+  // điều mới, thay vì ghi thẳng vào sổ không sửa được.
+  const asked = state === undone ? undefined : state?.needsConfirmation;
+  // Chỉ còn hiện (và nút chỉ còn là "Xác nhận lưu") khi form đang có ĐÚNG điều đó.
   const confirmation =
-    state?.needsConfirmation &&
-    state.needsConfirmation.accountEquityVnd === values.accountEquityVnd &&
-    state.needsConfirmation.capitalChangeMode === mode &&
-    (mode === "FLOW" || state.needsConfirmation.capitalCorrectsEventId === targetId)
-      ? state.needsConfirmation
+    asked &&
+    asked.accountEquityVnd === values.accountEquityVnd &&
+    asked.capitalChangeMode === mode &&
+    (mode === "FLOW" || asked.capitalCorrectsEventId === targetId)
+      ? asked
       : null;
 
   const sizing =
@@ -382,6 +389,7 @@ export function TradingParamsCard({
             )}
           </div>
 
+          {asked ? <input type="hidden" name="confirmLockChange" value={asked.token} /> : null}
           {confirmation ? (
             <div
               className="lt-banner"
@@ -391,9 +399,8 @@ export function TradingParamsCard({
               data-focus-result=""
               tabIndex={-1}
             >
-              <strong>Trạng thái khoá rủi ro sẽ đổi</strong>
+              <strong>Cần xác nhận thay đổi vốn</strong>
               {confirmation.description}
-              <input type="hidden" name="confirmLockChange" value="1" />
             </div>
           ) : (
             <Feedback state={state?.needsConfirmation ? undefined : state} />
@@ -408,6 +415,7 @@ export function TradingParamsCard({
               onClick={() => {
                 setValues(initialValues);
                 clearCapitalChange();
+                setUndone(state);
               }}
             >
               Hoàn tác

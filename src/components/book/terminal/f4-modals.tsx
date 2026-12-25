@@ -19,7 +19,7 @@ import {
 } from "@/lib/format/vn";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
 import { FormLock } from "@/components/forms/form-lock";
-import { useKeepInput } from "@/components/forms/use-keep-input";
+import { useKeepInput, useRevealResult } from "@/components/forms/use-keep-input";
 import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
 /** Khung lớp phủ dùng chung: ESC đóng, click nền đóng, focus vào nút đóng. */
@@ -88,6 +88,7 @@ function ModalFrame({
 }
 
 function ActionFeedback({ state }: { state: TradeActionState }) {
+  const ref = useRevealResult<HTMLPreElement>(state);
   if (!state) return null;
   const lines = [
     ...Object.entries(state.errors ?? {}).map(([field, msgs]) => `${field}: ${msgs.join(" · ")}`),
@@ -95,7 +96,7 @@ function ActionFeedback({ state }: { state: TradeActionState }) {
   ];
   if (lines.length === 0) return null;
   return (
-    <pre className="tm-evidence" style={{ margin: "0 11px 9px" }}>
+    <pre ref={ref} className="tm-evidence" style={{ margin: "0 11px 9px" }}>
       {lines.join("\n")}
     </pre>
   );

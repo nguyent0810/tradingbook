@@ -393,6 +393,7 @@ describe("Cài đặt", () => {
     done({
       success: false,
       needsConfirmation: {
+        token: "v1:dau",
         accountEquityVnd: "480000000",
         capitalChangeMode: "CORRECTION",
         capitalCorrectsEventId: "e2",
@@ -404,7 +405,7 @@ describe("Cài đặt", () => {
     submit("Xác nhận lưu");
     await screen.findByText("Đang lưu…");
     expect(controls().filter((el) => !el.matches(":disabled"))).toEqual([]);
-    expect(sent(1)).toEqual({ ...full, confirmLockChange: "1" });
+    expect(sent(1)).toEqual({ ...full, confirmLockChange: "v1:dau" });
     done({ success: true, message: "Đã lưu." });
     await screen.findByText("Đã lưu.");
   });
@@ -443,6 +444,7 @@ describe("Cài đặt", () => {
     await save(reason, {
       success: false,
       needsConfirmation: {
+        token: "v1:dau",
         accountEquityVnd: "480000000",
         capitalChangeMode: "CORRECTION",
         capitalCorrectsEventId: "e2",
@@ -450,6 +452,42 @@ describe("Cài đặt", () => {
       },
     });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("capital-lock-confirm")));
+  });
+
+  it("không ô nào giữ tiêu điểm lúc gửi (Safari): khối cảnh báo vẫn được nhận, trừ khi người dùng đã sang chỗ khác", async () => {
+    const ask = {
+      success: false,
+      needsConfirmation: {
+        token: "v1:dau",
+        accountEquityVnd: "480000000",
+        capitalChangeMode: "CORRECTION",
+        capitalCorrectsEventId: "e2",
+        description: "Khoá sẽ mở.",
+      },
+    };
+    a.updateTradingSettings.mockImplementation(async () => ({ ...ask }));
+    expect(document.activeElement).toBe(document.body);
+    submitCorrection();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("capital-lock-confirm")));
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    elsewhere.focus();
+    submit("Xác nhận lưu");
+    await waitFor(() => expect(a.updateTradingSettings).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Xác nhận lưu" });
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it("giữ phím Enter: phím lặp sau khi gửi bị chặn cho tới khi nhả", async () => {
+    a.updateTradingSettings.mockImplementation(async () => ({ ...REJECTED }));
+    submitCorrection();
+    await screen.findByText("Máy chủ từ chối.");
+    const save = screen.getByRole("button", { name: "Lưu tham số" });
+    // fireEvent trả false khi hành vi mặc định (bấm nút) đã bị chặn.
+    expect(fireEvent.keyDown(save, { key: "Enter", repeat: true })).toBe(false);
+    fireEvent.keyUp(save, { key: "Enter" });
+    expect(fireEvent.keyDown(save, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(save, { key: "Enter", repeat: true })).toBe(true);
   });
 
   it("đổi vốn ngay sau khi lần lưu trước xong: lựa chọn sửa nhập nhầm và lý do được giữ và gửi đúng", async () => {
@@ -524,6 +562,7 @@ describe("Cài đặt", () => {
   it("tham số vốn cần xác nhận: 'Xác nhận lưu' ghi đúng thay đổi đã xem, không thành nạp/rút", async () => {
     a.updateTradingSettings.mockResolvedValue({
       needsConfirmation: {
+        token: "v1:dau",
         description: "Khoá sẽ mở.",
         accountEquityVnd: "480000000",
         capitalChangeMode: "CORRECTION",
@@ -534,6 +573,6 @@ describe("Cài đặt", () => {
     await screen.findByTestId("capital-lock-confirm");
     submit("Xác nhận lưu");
     await waitFor(() => expect(a.updateTradingSettings).toHaveBeenCalledTimes(2));
-    expect(sent(1)).toEqual({ ...sent(0), confirmLockChange: "1" });
+    expect(sent(1)).toEqual({ ...sent(0), confirmLockChange: "v1:dau" });
   });
 });

@@ -10,7 +10,7 @@ import {
   type RiskLockActionState,
 } from "@/app/actions/risk-locks";
 import { FormLock } from "@/components/forms/form-lock";
-import { useKeepInput } from "@/components/forms/use-keep-input";
+import { useKeepInput, useRevealResult } from "@/components/forms/use-keep-input";
 import { MISSING_CAPITAL_REASON } from "@/lib/risk-locks/compute-lock-state";
 import type { RiskLockView } from "@/lib/risk-locks/view";
 
@@ -22,12 +22,13 @@ const DISCIPLINE_OPTIONS = [
 ] as const;
 
 function Feedback({ state }: { state: RiskLockActionState }) {
+  const ref = useRevealResult<HTMLParagraphElement>(state);
   if (!state) return null;
   const errors = state.errors ? Object.values(state.errors).flat() : [];
   const lines = [...errors, ...(state.message ? [state.message] : [])];
   if (lines.length === 0) return null;
   return (
-    <p className="lt-note" role={state.success ? "status" : "alert"}>
+    <p ref={ref} className="lt-note" role={state.success ? "status" : "alert"}>
       {lines.join(" · ")}
     </p>
   );

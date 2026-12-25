@@ -21,6 +21,36 @@ export function useOnSuccessOnce(state: ActionResult, onSuccess: () => void) {
 }
 
 /**
+ * Kết quả vừa có thì cuộn vừa đủ cho nó lộ ra (ở điện thoại, thanh mục cố định
+ * dưới đáy che dòng cuối; `scroll-padding` trong light.css đã chừa chỗ). Mỗi kết
+ * quả một lần: quay lại trang không làm màn hình tự nhảy.
+ */
+export function useRevealResult<T extends HTMLElement>(result: unknown) {
+  const ref = useRef<T>(null);
+  const shown = useRef<unknown>(undefined);
+  useEffect(() => {
+    if (!ref.current || shown.current === result) return;
+    shown.current = result;
+    ref.current.scrollIntoView?.({ block: "nearest" });
+  }, [result]);
+  return ref;
+}
+
+/**
+ * Từ lúc gửi tới lúc nhả phím, Enter lặp không bấm gì: tiêu điểm được trả về nút
+ * gửi khi xong, nên giữ phím sẽ gửi thêm lần nữa.
+ */
+function swallowHeldEnter(event: KeyboardEvent) {
+  if (event.type === "keydown" && event.repeat) {
+    if (event.key === "Enter") event.preventDefault();
+    return;
+  }
+  if (event.type === "keyup" && event.key !== "Enter") return;
+  window.removeEventListener("keydown", swallowHeldEnter, true);
+  window.removeEventListener("keyup", swallowHeldEnter, true);
+}
+
+/**
  * Giữ nguyên những gì người dùng đã gõ khi máy chủ từ chối một form.
  *
  * React 19 tự gọi `form.reset()` sau khi `<form action={fn}>` chạy xong, KỂ CẢ
@@ -53,18 +83,27 @@ export function useKeepInput(
   });
 
   const focused = useRef<HTMLElement | null>(null);
+  const awaiting = useRef(false);
   useEffect(() => {
+    if (pending || !awaiting.current) return;
+    awaiting.current = false;
     const before = focused.current;
-    if (pending || !before) return;
     focused.current = null;
     const form = submitted.current;
     const now = document.activeElement;
     // Nhấp vào ô đang khoá đưa tiêu điểm lên khung bao ngoài form (`main`): đó
     // vẫn là mất tiêu điểm, không phải người dùng đã sang chỗ khác.
     if (now && now !== before && !now.contains(form)) return;
-    const target =
-      form?.querySelector<HTMLElement>("[data-focus-result]") ??
-      (before.isConnected ? before : form?.querySelector<HTMLElement>('button[type="submit"]'));
+    const result = form?.querySelector<HTMLElement>("[data-focus-result]");
+    if (result) {
+      result.focus({ preventScroll: true });
+      result.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+    // Không ô nào giữ tiêu điểm lúc gửi (Safari không đưa tiêu điểm vào nút khi
+    // nhấp chuột) thì không có gì để trả về.
+    if (!before) return;
+    const target = before.isConnected ? before : form?.querySelector<HTMLElement>('button[type="submit"]');
     target?.focus({ preventScroll: true });
   }, [pending]);
 
@@ -73,6 +112,9 @@ export function useKeepInput(
     onSubmit: (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       submitted.current = event.currentTarget;
+      window.addEventListener("keydown", swallowHeldEnter, true);
+      window.addEventListener("keyup", swallowHeldEnter, true);
+      awaiting.current = true;
       const active = document.activeElement;
       focused.current =
         active instanceof HTMLElement &&

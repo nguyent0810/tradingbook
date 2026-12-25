@@ -2,7 +2,7 @@
 
 import { useActionState, useLayoutEffect, useState } from "react";
 import { createApiKeyAction, revokeApiKeyAction, type ApiKeyState } from "@/app/actions/api-keys";
-import { useKeepInput } from "@/components/forms/use-keep-input";
+import { useKeepInput, useRevealResult } from "@/components/forms/use-keep-input";
 import type { ApiKeyView } from "@/lib/api-keys";
 import { fmtSessionStamp } from "@/lib/format/vn";
 
@@ -19,6 +19,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
     setNewKey(result?.key ?? null);
     return result && { success: result.success, message: result.message };
   }, undefined);
+  const errorRef = useRevealResult<HTMLDivElement>(state);
   // Rời trang thì quên khoá: dọn dẹp chạy cả khi trang bị ẩn lẫn khi bị gỡ.
   useLayoutEffect(() => () => setNewKey(null), []);
   const form = useKeepInput(state, formAction);
@@ -45,7 +46,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
         </div>
       ) : null}
       {state && !state.success && state.message ? (
-        <div className="lt-banner lt-banner--error" role="alert">
+        <div ref={errorRef} className="lt-banner lt-banner--error" role="alert">
           {state.message}
         </div>
       ) : null}
