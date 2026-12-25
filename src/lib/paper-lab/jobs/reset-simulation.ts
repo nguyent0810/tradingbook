@@ -7,8 +7,11 @@
  * All of it or none, in one transaction: a reset that stopped half way could
  * leave portfolios with the old cash, no positions and no ledger to say so.
  *
- * Kept: the agents, their portfolios (cash restored), the market's own tables
- * (bars, market memory) and the job log.
+ * Kept: the agents with their versions, prompts and experiments (what people set
+ * up, not what the simulation did), their portfolios (cash restored), the
+ * market's own tables (bars, market memory) and the job log.
+ * reset-simulation.test.ts sorts every table of the schema into one or the
+ * other, so a new table has to be decided on.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { PAPER_INITIAL_CAPITAL_VND } from "@/lib/paper-lab/constants";
@@ -37,6 +40,9 @@ export async function resetSimulation(
       await tx.agentMemoryStats.deleteMany({});
       await tx.agentError.deleteMany({});
       await tx.managerAttributionMonthly.deleteMany({});
+      // The shadow review scores the simulation's track record, and a stored
+      // review keeps a new one for the same month from being written.
+      await tx.allocationReview.deleteMany({});
       // Its records are only replaced by better ones: the old simulation's would keep the new one's out.
       await tx.hallOfFameEntry.deleteMany({});
 
