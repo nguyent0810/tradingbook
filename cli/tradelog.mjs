@@ -23,6 +23,7 @@ import {
   UsageError,
   videoType,
 } from "./args.mjs";
+import { videoDurationSec } from "./video.mjs";
 
 const DEFAULT_URL = "https://tradingbook-phi.vercel.app";
 const CONFIG_PATH = join(homedir(), ".tradelog", "config.json");
@@ -305,11 +306,13 @@ async function cmdPost(argv) {
   const config = await requireConfig();
   // Fresh creator info every time, as TikTok requires before a post is made.
   const { creator, uploadPrefix } = await api(config, "/api/tiktok/creator-info");
-  const conflicts = creatorConflicts(draft, creator);
+  const durationSec = await videoDurationSec(file);
+  const conflicts = creatorConflicts(draft, creator, durationSec);
   if (conflicts.length > 0) throw new CliError(conflicts.join("\n"));
 
   console.log(`Đăng lên:      ${creator.nickname} (@${creator.username})`);
   console.log(`Tệp:           ${file} (${(info.size / 1024 / 1024).toFixed(1)} MB)`);
+  console.log(`Độ dài:        ${durationSec == null ? "không đọc được, TikTok sẽ kiểm tra" : `${Math.ceil(durationSec)} giây`}`);
   console.log(`Tiêu đề:       ${draft.title || "(trống)"}`);
   console.log(`Ai được xem:   ${PRIVACY_LABEL[draft.privacyLevel]} (${draft.privacyLevel})`);
   const allowed = [draft.allowComment && "bình luận", draft.allowDuet && "duet", draft.allowStitch && "stitch"].filter(Boolean);

@@ -120,9 +120,16 @@ export function disclosureLine(draft) {
   return "Your video will be labeled as 'Promotional content'.";
 }
 
-/** Settings the creator's TikTok account does not currently allow. */
-export function creatorConflicts(draft, creator) {
+/**
+ * What the creator's TikTok account does not currently allow.
+ * @param durationSec length of the video, null when the file does not say
+ */
+export function creatorConflicts(draft, creator, durationSec = null) {
   const out = [];
+  const longest = creator.maxVideoPostDurationSec;
+  if (durationSec != null && longest > 0 && durationSec > longest) {
+    out.push(`Video dài ${Math.ceil(durationSec)} giây, vượt giới hạn ${longest} giây của tài khoản TikTok này.`);
+  }
   if (!creator.privacyLevelOptions.includes(draft.privacyLevel)) {
     out.push(`Tài khoản này không có chế độ ${draft.privacyLevel}. Có: ${creator.privacyLevelOptions.join(", ")}`);
   }

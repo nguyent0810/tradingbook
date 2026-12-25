@@ -98,4 +98,11 @@ describe("tradelog post", { timeout: 60_000 }, () => {
     expect(out).not.toMatch(/CÓ THỂ/);
     expect(code).toBe(1);
   });
+
+  it("a video longer than the account allows is not uploaded", async () => {
+    const { code, out } = await run(61);
+    expect(out).toContain("61 giây");
+    expect(code).toBe(1);
+    expect(requests).toEqual(["GET /api/tiktok/creator-info"]);
+  });
 });
