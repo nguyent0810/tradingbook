@@ -237,7 +237,8 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   latest session and not finished it. Run the daily job first. The check is
   made once, before the marking, and holds no lock: two calls a moment apart,
   or a call landing as the daily job claims the session, can still overlap.
-  Nothing in the app calls this route.
+  Nothing in the app calls this route. On a session of the free universe it
+  always answers 409: only the daily job can value one.
 - **An exit whose position changed while it was being sold** (an agent's
   REDUCE or ADD in between) is read again and sold as it then stands, once. If
   it changes a second time nothing is sold, the position is not stamped as

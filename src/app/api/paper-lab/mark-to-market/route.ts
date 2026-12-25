@@ -5,6 +5,7 @@ import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-se
 import { markPositionsAndDetectExits } from "@/lib/paper-lab/engine/paper-trading-engine";
 import { snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
 import { manualMarkBlocker } from "@/lib/paper-lab/jobs/session-ledger";
+import { sessionUniverseMode } from "@/lib/paper-lab/portfolio/session-prices";
 import { isoDayUtc } from "@/lib/market/session-date";
 
 export async function POST() {
@@ -20,6 +21,22 @@ export async function POST() {
   if (blocked) {
     return NextResponse.json(
       { error: blocked, code: "paper_lab_sessions_pending", sessionDate: isoDayUtc(sessionDate) },
+      { status: 409 }
+    );
+  }
+
+  // The bars below are the scanner's symbols only. A session of the free universe
+  // holds stocks that are not among them, and may hold estimates this route
+  // cannot make again: it would write a wrong NAV over the right one.
+  if ((await sessionUniverseMode(prisma, sessionDate)) === "free") {
+    return NextResponse.json(
+      {
+        error:
+          `${isoDayUtc(sessionDate)} is a session of the free universe: only the daily job can value it. ` +
+          `Nothing was changed.`,
+        code: "paper_lab_free_universe_session",
+        sessionDate: isoDayUtc(sessionDate),
+      },
       { status: 409 }
     );
   }
