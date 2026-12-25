@@ -23,6 +23,8 @@ export async function POST(request: Request) {
         const userId = await requestUserId(request);
         if (!userId) throw new Error("unauthorized");
         if (!pathname.startsWith(userBlobPrefix(userId))) throw new Error("forbidden_path");
+        // The post would refuse it (publicMediaUrl): say so before the upload, not after.
+        if (pathname.includes("..")) throw new Error("invalid_media");
         return {
           allowedContentTypes: [...ACCEPTED_VIDEO_TYPES],
           maximumSizeInBytes: MAX_VIDEO_BYTES,

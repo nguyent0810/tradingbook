@@ -13,6 +13,19 @@ export const ACCEPTED_VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm
 /** TikTok's hard ceiling is 4 GB; the app keeps uploads to a size a browser handles well. */
 export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 
+/**
+ * The name an upload is stored under. No two dots in a row: the server refuses
+ * any path with ".." (media.ts), and "clip..mp4" would be uploaded for nothing.
+ * The CLI has the same rule (cli/args.mjs); a test keeps the two alike.
+ */
+export function safeName(name: string): string {
+  const cleaned = name
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^-+|-+$/g, "");
+  return /[a-zA-Z0-9]/.test(cleaned) ? cleaned : "video";
+}
+
 export type PostDraft = {
   title: string;
   /** Empty string = the user has not chosen yet (there is no default). */

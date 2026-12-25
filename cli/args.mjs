@@ -29,8 +29,27 @@ export function videoType(fileName) {
 
 /** Same rule as the web form, so both write to the same kind of path. */
 export function safeName(name) {
-  const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-  return cleaned || "video";
+  const cleaned = name
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^-+|-+$/g, "");
+  return /[a-zA-Z0-9]/.test(cleaned) ? cleaned : "video";
+}
+
+/*
+ * What an error from the server means. `status` is 0 when no answer came;
+ * `code` is null when the answer was not TradeLog's own (a gateway's page).
+ */
+
+/** The server checks the key before it asks TikTok, so these answers prove the key is good. */
+export function keyWasAccepted({ status, code }) {
+  return code != null && (status === 409 || status === 502);
+}
+
+/** After sending a post: true unless it is certain that TikTok did not take it. */
+export function postMayHaveGoneThrough({ status, code, outcome }) {
+  if (status === 0 || outcome === "unknown") return true;
+  return code == null && status >= 500;
 }
 
 const POST_OPTIONS = {

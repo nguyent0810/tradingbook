@@ -10,6 +10,7 @@ import {
   consentPolicies,
   disclosureLabel,
   isPrivacyOptionDisabled,
+  safeName,
   validateDraft,
   validateVideo,
   type PostDraft,
@@ -42,11 +43,6 @@ type Phase =
   | { kind: "starting" }
   | { kind: "tracking"; postId: string; status: string; failReason: string | null }
   | { kind: "error"; message: string };
-
-function safeName(name: string): string {
-  const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-  return cleaned || "video";
-}
 
 export function TikTokPostForm({ userId }: { userId: string }) {
   const [creator, setCreator] = useState<Creator>({ state: "loading" });

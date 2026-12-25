@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { consentLine, creatorConflicts, parsePost, safeName, UsageError, videoType } from "./args.mjs";
+import { safeName as webSafeName } from "../src/lib/tiktok/post-rules.ts";
+import { consentLine, creatorConflicts, keyWasAccepted, parsePost, safeName, UsageError, videoType } from "./args.mjs";
 
 describe("tradelog post arguments", () => {
   it("has no default privacy level", () => {
@@ -61,5 +62,23 @@ describe("tradelog file helpers", () => {
   it("makes a storage-safe name", () => {
     expect(safeName("video của tôi (1).mp4")).toBe("video-c-a-t-i-1-.mp4");
     expect(safeName("???")).toBe("video");
+  });
+
+  it("never makes a name the server refuses, and the web form makes the same one", () => {
+    expect(safeName("My clip...final..mp4")).toBe("My-clip.final.mp4");
+    for (const name of ["My clip...final..mp4", "..", "../../x.mp4", "video của tôi (1).mp4", "???", "a.mp4"]) {
+      expect(safeName(name), name).not.toContain("..");
+      expect(webSafeName(name), name).toBe(safeName(name));
+    }
+  });
+
+  it("a key is good when the server knew it, whatever it then said about TikTok", () => {
+    expect(keyWasAccepted({ status: 409, code: "not_connected" })).toBe(true);
+    expect(keyWasAccepted({ status: 409, code: "reconnect_required" })).toBe(true);
+    expect(keyWasAccepted({ status: 502, code: "tiktok_unreachable" })).toBe(true);
+    expect(keyWasAccepted({ status: 401, code: "unauthorized" })).toBe(false);
+    // Not an answer of TradeLog's: a gateway page, or no answer at all.
+    expect(keyWasAccepted({ status: 502, code: null })).toBe(false);
+    expect(keyWasAccepted({ status: 0, code: null })).toBe(false);
   });
 });
