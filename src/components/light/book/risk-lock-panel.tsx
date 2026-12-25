@@ -9,6 +9,7 @@ import {
   releaseKillSwitch,
   type RiskLockActionState,
 } from "@/app/actions/risk-locks";
+import { FormLock } from "@/components/forms/form-lock";
 import { useKeepInput } from "@/components/forms/use-keep-input";
 import { MISSING_CAPITAL_REASON } from "@/lib/risk-locks/compute-lock-state";
 import type { RiskLockView } from "@/lib/risk-locks/view";
@@ -80,6 +81,56 @@ function NextAction({ view }: { view: RiskLockView }) {
   return <p className="lt-bk-lock__action">{text}</p>;
 }
 
+type ResultKind = "engage" | "release" | "review" | "label";
+type LockFacts = { kill: boolean; hardCap: boolean; haltAt: string | null };
+
+/** Khoá mà mỗi thao tác tác động tới, và giá trị của nó khi thao tác có kết quả. */
+const EFFECT: Record<ResultKind, { on: keyof LockFacts; goal: boolean | null }> = {
+  engage: { on: "kill", goal: true },
+  release: { on: "kill", goal: false },
+  review: { on: "haltAt", goal: null },
+  label: { on: "haltAt", goal: null },
+};
+
+/**
+ * Kết quả mới nhất của cả khung, chừng nào nó còn nói đúng về hiện tại. Khoá đổi
+ * được từ nơi khác (thiết bị khác, khoá tự động), nên một khi trạng thái rời khỏi
+ * điều câu báo mô tả thì bỏ HẲN câu đó: trạng thái có quay lại như cũ cũng không
+ * còn là do lần bấm này.
+ */
+function useLatestResult(results: Record<ResultKind, RiskLockActionState>, now: LockFacts) {
+  const [last, setLast] = useState<{
+    results: typeof results;
+    kind: ResultKind | null;
+    /** Các khoá lúc nhận kết quả. */
+    at: LockFacts;
+    /** Trạng thái đã tới giá trị mà thao tác tạo ra. */
+    reached: boolean;
+    stale: boolean;
+  }>({ results, kind: null, at: now, reached: false, stale: false });
+
+  const changed = (Object.keys(results) as ResultKind[]).find((k) => results[k] !== last.results[k]);
+  const { kind, at } = last;
+  const ok = kind !== null && results[kind]?.success === true;
+  const effect = kind && EFFECT[kind];
+  const atGoal = ok && effect !== null && now[effect.on] === effect.goal;
+  const holds = (Object.keys(now) as (keyof LockFacts)[]).every(
+    (k) => (ok && k === effect?.on && (atGoal || last.reached) ? atGoal : now[k] === at[k]),
+  );
+  if (changed) setLast({ results, kind: changed, at: now, reached: false, stale: false });
+  else if (kind && !last.stale && !holds) setLast({ ...last, stale: true });
+  else if (atGoal && !last.reached) setLast({ ...last, reached: true });
+
+  const live = kind !== null && !last.stale && holds ? kind : null;
+  return {
+    /** Báo lỗi của form `k`, nếu đó là kết quả mới nhất. */
+    failed: (k: ResultKind) => (live === k && !ok ? results[k] : undefined),
+    // Bật/mở chỉ báo khi trạng thái đã đổi theo; review và gán nhãn có thể thành
+    // công mà lần tạm dừng vẫn còn.
+    succeeded: live && ok && (atGoal || effect?.on === "haltAt") ? results[live] : undefined,
+  };
+}
+
 /**
  * Khoá tạo lệnh tiền thật (ADR 0005) trên màn Sổ lệnh: trạng thái, lý do, số liệu
  * so với ngưỡng, và các thao tác ghi lại được — kill switch, gán nhãn Tuân thủ
@@ -90,36 +141,18 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const [releaseState, releaseAction, releasing] = useActionState(releaseKillSwitch, undefined);
   const [reviewState, reviewAction, reviewing] = useActionState(recordHaltReview, undefined);
   const [labelState, labelAction, labelling] = useActionState(labelClosedTradeDiscipline, undefined);
-  const engageForm = useKeepInput(engageState, engageAction);
-  const releaseForm = useKeepInput(releaseState, releaseAction);
-  const reviewForm = useKeepInput(reviewState, reviewAction);
-  const labelForm = useKeepInput(labelState, labelAction);
+  const engageForm = useKeepInput(engageState, engageAction, { pending: engaging });
+  const releaseForm = useKeepInput(releaseState, releaseAction, { pending: releasing });
+  const reviewForm = useKeepInput(reviewState, reviewAction, { pending: reviewing });
+  const labelForm = useKeepInput(labelState, labelAction, { pending: labelling });
 
   // Form ở đây biến mất hoặc thay chỗ nhau ngay khi thao tác thành công, còn kết
   // quả của chúng thì ở lại. Nên chỉ nói kết quả MỚI NHẤT của cả khung: báo lỗi
   // nằm cạnh form đã gửi, báo thành công nằm ở một chỗ không phụ thuộc form nào.
-  const results = { engage: engageState, release: releaseState, review: reviewState, label: labelState };
-  const haltAt = view.softHalt?.lockedAt ?? null;
-  const [last, setLast] = useState<{
-    results: typeof results;
-    kind: keyof typeof results | null;
-    /** Lần tạm dừng đang có lúc nhận kết quả. */
-    haltAt: string | null;
-  }>({ results, kind: null, haltAt });
-  const changed = (Object.keys(results) as (keyof typeof results)[]).find((k) => results[k] !== last.results[k]);
-  if (changed) setLast({ results, kind: changed, haltAt });
-
-  const failed = (kind: keyof typeof results) =>
-    last.kind === kind && results[kind]?.success !== true ? results[kind] : undefined;
-  // Chỉ hiện khi câu báo còn đúng với trạng thái đang có (khoá có thể đổi từ nơi khác).
-  const stillTrue =
-    last.kind === "engage"
-      ? view.killSwitchActive
-      : last.kind === "release"
-        ? !view.killSwitchActive
-        : haltAt === null || haltAt === last.haltAt;
-  const succeeded =
-    last.kind && stillTrue && results[last.kind]?.success === true ? results[last.kind] : undefined;
+  const { failed, succeeded } = useLatestResult(
+    { engage: engageState, release: releaseState, review: reviewState, label: labelState },
+    { kill: view.killSwitchActive, hardCap: view.hardCap, haltAt: view.softHalt?.lockedAt ?? null },
+  );
 
   const chip = CHIP[view.status];
   const tiles = view.status === "UNAVAILABLE" ? [] : (view.tiles ?? []);
@@ -193,23 +226,25 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
               <h3 className="lt-section-title">Lệnh đóng sau lần khoá chưa có nhãn Tuân thủ</h3>
               {view.softHalt.unlabeledTrades.map((t) => (
                 <form key={t.id} {...labelForm} className="lt-actions" style={{ alignItems: "center" }}>
-                  <input type="hidden" name="tradeId" value={t.id} />
-                  <span className="lt-num" style={{ minWidth: 56 }}>
-                    {t.symbol}
-                  </span>
-                  <select name="exitDiscipline" aria-label={`Nhãn Tuân thủ cho ${t.symbol}`} defaultValue="">
-                    <option value="" disabled>
-                      Nhãn Tuân thủ…
-                    </option>
-                    {DISCIPLINE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
+                  <FormLock pending={labelling}>
+                    <input type="hidden" name="tradeId" value={t.id} />
+                    <span className="lt-num" style={{ minWidth: 56 }}>
+                      {t.symbol}
+                    </span>
+                    <select name="exitDiscipline" aria-label={`Nhãn Tuân thủ cho ${t.symbol}`} defaultValue="">
+                      <option value="" disabled>
+                        Nhãn Tuân thủ…
                       </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="lt-btn" disabled={labelling}>
-                    Gán nhãn
-                  </button>
+                      {DISCIPLINE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className="lt-btn" disabled={labelling}>
+                      Gán nhãn
+                    </button>
+                  </FormLock>
                 </form>
               ))}
               <Feedback state={failed("label")} />
@@ -218,23 +253,25 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
 
           <h3 className="lt-section-title">Review sau soft halt</h3>
           <form {...reviewForm} style={{ display: "grid", gap: 8 }}>
-            <label>
-              <span className="lt-note">Nguyên nhân</span>
-              <textarea name="cause" rows={2} required style={{ width: "100%" }} />
-            </label>
-            <label>
-              <span className="lt-note">Điều chỉnh</span>
-              <textarea name="adjustment" rows={2} required style={{ width: "100%" }} />
-            </label>
-            <div className="lt-actions">
-              <button
-                type="submit"
-                className="lt-btn lt-btn--primary"
-                disabled={reviewing || view.softHalt.unlabeledTrades.length > 0}
-              >
-                Ghi review
-              </button>
-            </div>
+            <FormLock pending={reviewing}>
+              <label>
+                <span className="lt-note">Nguyên nhân</span>
+                <textarea name="cause" rows={2} required style={{ width: "100%" }} />
+              </label>
+              <label>
+                <span className="lt-note">Điều chỉnh</span>
+                <textarea name="adjustment" rows={2} required style={{ width: "100%" }} />
+              </label>
+              <div className="lt-actions">
+                <button
+                  type="submit"
+                  className="lt-btn lt-btn--primary"
+                  disabled={reviewing || view.softHalt.unlabeledTrades.length > 0}
+                >
+                  Ghi review
+                </button>
+              </div>
+            </FormLock>
           </form>
           <Feedback state={failed("review")} />
         </div>
@@ -242,27 +279,31 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
 
       {view.killSwitchActive ? (
         <form key="release" {...releaseForm} style={{ display: "grid", gap: 8 }}>
-          <label>
-            <span className="lt-note">Lý do mở lại kill switch (bắt buộc, được ghi lại)</span>
-            <textarea name="reason" rows={2} required style={{ width: "100%" }} />
-          </label>
-          <div className="lt-actions">
-            <button type="submit" className="lt-btn" disabled={releasing}>
-              Mở lại kill switch
-            </button>
-          </div>
+          <FormLock pending={releasing}>
+            <label>
+              <span className="lt-note">Lý do mở lại kill switch (bắt buộc, được ghi lại)</span>
+              <textarea name="reason" rows={2} required style={{ width: "100%" }} />
+            </label>
+            <div className="lt-actions">
+              <button type="submit" className="lt-btn" disabled={releasing}>
+                Mở lại kill switch
+              </button>
+            </div>
+          </FormLock>
         </form>
       ) : view.hardCap ? null : (
         <form key="engage" {...engageForm} className="lt-actions" style={{ alignItems: "center" }}>
-          <input
-            name="reason"
-            placeholder="Lý do (tuỳ chọn, được ghi lại)"
-            aria-label="Lý do bật kill switch"
-            style={{ flex: 1, minWidth: 180 }}
-          />
-          <button type="submit" className="lt-btn" disabled={engaging}>
-            Bật kill switch
-          </button>
+          <FormLock pending={engaging}>
+            <input
+              name="reason"
+              placeholder="Lý do (tuỳ chọn, được ghi lại)"
+              aria-label="Lý do bật kill switch"
+              style={{ flex: 1, minWidth: 180 }}
+            />
+            <button type="submit" className="lt-btn" disabled={engaging}>
+              Bật kill switch
+            </button>
+          </FormLock>
         </form>
       )}
       <Feedback state={failed(view.killSwitchActive ? "release" : "engage")} />

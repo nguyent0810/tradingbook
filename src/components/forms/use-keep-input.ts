@@ -75,7 +75,12 @@ export function useKeepInput(
       submitted.current = event.currentTarget;
       const active = document.activeElement;
       focused.current =
-        active instanceof HTMLElement && event.currentTarget.contains(active) ? active : null;
+        active instanceof HTMLElement &&
+        (event.currentTarget.contains(active) ||
+          // Nút gửi có thể nằm ngoài form, nối bằng thuộc tính `form`.
+          (active instanceof HTMLButtonElement && active.form === event.currentTarget))
+          ? active
+          : null;
       const data = new FormData(event.currentTarget);
       startTransition(() => formAction(data));
     },

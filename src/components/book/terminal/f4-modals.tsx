@@ -18,6 +18,7 @@ import {
   priceToneVar,
 } from "@/lib/format/vn";
 import type { F4ClosedRow, F4OpenRow } from "@/lib/trades/terminal/f4-view-model";
+import { FormLock } from "@/components/forms/form-lock";
 import { useKeepInput } from "@/components/forms/use-keep-input";
 import { RiskLockNotice } from "@/components/risk-locks/risk-lock-notice";
 
@@ -109,7 +110,7 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
     createManualTrade,
     undefined
   );
-  const form = useKeepInput(state, formAction);
+  const form = useKeepInput(state, formAction, { pending });
 
   useEffect(() => {
     if (state?.success) onClose();
@@ -127,96 +128,98 @@ export function ManualTradeModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="Ghi lệnh tay" tone="var(--tm-floor)" width={560} onClose={onClose}>
       <form {...form} id="manual-trade-form">
-        <RiskLockNotice />
-        <div className="tm-field">
-          <div>
-            <label className="tm-field__label" htmlFor="manual-symbol">
-              Mã
-            </label>
-            <div className="tm-field__note" id="manual-symbol-note">
-              Mã phải nằm trong vũ trụ hệ thống theo dõi thì mới tính được gợi ý.
+        <FormLock pending={pending}>
+          <RiskLockNotice />
+          <div className="tm-field">
+            <div>
+              <label className="tm-field__label" htmlFor="manual-symbol">
+                Mã
+              </label>
+              <div className="tm-field__note" id="manual-symbol-note">
+                Mã phải nằm trong vũ trụ hệ thống theo dõi thì mới tính được gợi ý.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 4 }}>
+              <input
+                className="tm-input"
+                id="manual-symbol"
+                name="symbol"
+                aria-describedby="manual-symbol-note"
+                value={symbol}
+                maxLength={10}
+                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+              />
+              <button type="button" className="tm-btn tm-btn--sm" onClick={suggest} disabled={loadingPreview}>
+                Gợi ý
+              </button>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 4 }}>
-            <input
-              className="tm-input"
-              id="manual-symbol"
-              name="symbol"
-              aria-describedby="manual-symbol-note"
-              value={symbol}
-              maxLength={10}
-              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-            />
-            <button type="button" className="tm-btn tm-btn--sm" onClick={suggest} disabled={loadingPreview}>
-              Gợi ý
-            </button>
-          </div>
-        </div>
 
-        {preview && !preview.ok ? (
-          <pre className="tm-evidence" style={{ margin: "0 11px 9px" }}>
-            {preview.message}
-          </pre>
-        ) : null}
+          {preview && !preview.ok ? (
+            <pre className="tm-evidence" style={{ margin: "0 11px 9px" }}>
+              {preview.message}
+            </pre>
+          ) : null}
 
-        {preview?.ok ? (
-          <div className="tm-note" style={{ margin: "0 11px 9px" }}>
-            Gợi ý từ dữ liệu giá tới phiên {preview.asOfBarDate.slice(0, 10)}: giá đóng{" "}
-            {fmtNum(preview.latestClose, 2)} · cắt lỗ {fmtNum(preview.suggestedStopLoss, 2)} (
-            {preview.stopReason}) · chốt lời {fmtNum(preview.suggestedTakeProfit, 2)} ·{" "}
-            {preview.suggestedQuantity != null
-              ? `khối lượng ${fmtNum(preview.suggestedQuantity, 0)} cp`
-              : // Lý do do SERVER trả về. Trước đây chỗ này đoán "chưa đặt vốn"
-                // cho mọi trường hợp — kể cả khi thật ra truy vấn ADV đã hỏng.
-                (preview.suggestedQuantityBlockedReason ?? "chưa gợi ý được khối lượng")}
-            .
-          </div>
-        ) : null}
+          {preview?.ok ? (
+            <div className="tm-note" style={{ margin: "0 11px 9px" }}>
+              Gợi ý từ dữ liệu giá tới phiên {preview.asOfBarDate.slice(0, 10)}: giá đóng{" "}
+              {fmtNum(preview.latestClose, 2)} · cắt lỗ {fmtNum(preview.suggestedStopLoss, 2)} (
+              {preview.stopReason}) · chốt lời {fmtNum(preview.suggestedTakeProfit, 2)} ·{" "}
+              {preview.suggestedQuantity != null
+                ? `khối lượng ${fmtNum(preview.suggestedQuantity, 0)} cp`
+                : // Lý do do SERVER trả về. Trước đây chỗ này đoán "chưa đặt vốn"
+                  // cho mọi trường hợp — kể cả khi thật ra truy vấn ADV đã hỏng.
+                  (preview.suggestedQuantityBlockedReason ?? "chưa gợi ý được khối lượng")}
+              .
+            </div>
+          ) : null}
 
-        {[
-          { name: "entryPrice", label: "Giá vào", note: "Nghìn ₫ mỗi cổ phiếu." },
-          { name: "quantity", label: "Khối lượng", note: "Số cổ phiếu đã khớp." },
-          { name: "stopLoss", label: "Cắt lỗ", note: "Bắt buộc — không có cắt lỗ thì không tính được R." },
-          { name: "takeProfit", label: "Chốt lời", note: "Để trống nếu chưa đặt mục tiêu." },
-          { name: "fees", label: "Phí + thuế", note: "Tổng phí và thuế, cùng đơn vị với giá (nghìn ₫)." },
-        ].map((field) => (
-          <div key={field.name} className="tm-field">
+          {[
+            { name: "entryPrice", label: "Giá vào", note: "Nghìn ₫ mỗi cổ phiếu." },
+            { name: "quantity", label: "Khối lượng", note: "Số cổ phiếu đã khớp." },
+            { name: "stopLoss", label: "Cắt lỗ", note: "Bắt buộc — không có cắt lỗ thì không tính được R." },
+            { name: "takeProfit", label: "Chốt lời", note: "Để trống nếu chưa đặt mục tiêu." },
+            { name: "fees", label: "Phí + thuế", note: "Tổng phí và thuế, cùng đơn vị với giá (nghìn ₫)." },
+          ].map((field) => (
+            <div key={field.name} className="tm-field">
+              <div>
+                <label className="tm-field__label" htmlFor={`manual-${field.name}`}>
+                  {field.label}
+                </label>
+                <div className="tm-field__note" id={`manual-${field.name}-note`}>
+                  {field.note}
+                </div>
+              </div>
+              <input
+                id={`manual-${field.name}`}
+                className="tm-input"
+                name={field.name}
+                aria-describedby={`manual-${field.name}-note`}
+                inputMode="decimal"
+              />
+            </div>
+          ))}
+
+          <div className="tm-field">
             <div>
-              <label className="tm-field__label" htmlFor={`manual-${field.name}`}>
-                {field.label}
+              <label className="tm-field__label" htmlFor="manual-notes">
+                Ghi chú
               </label>
-              <div className="tm-field__note" id={`manual-${field.name}-note`}>
-                {field.note}
+              <div className="tm-field__note" id="manual-notes-note">
+                Vì sao vào lệnh này ngoài hệ thống.
               </div>
             </div>
             <input
-              id={`manual-${field.name}`}
+              id="manual-notes"
               className="tm-input"
-              name={field.name}
-              aria-describedby={`manual-${field.name}-note`}
-              inputMode="decimal"
+              name="notes"
+              aria-describedby="manual-notes-note"
             />
           </div>
-        ))}
 
-        <div className="tm-field">
-          <div>
-            <label className="tm-field__label" htmlFor="manual-notes">
-              Ghi chú
-            </label>
-            <div className="tm-field__note" id="manual-notes-note">
-              Vì sao vào lệnh này ngoài hệ thống.
-            </div>
-          </div>
-          <input
-            id="manual-notes"
-            className="tm-input"
-            name="notes"
-            aria-describedby="manual-notes-note"
-          />
-        </div>
-
-        <ActionFeedback state={state} />
+          <ActionFeedback state={state} />
+        </FormLock>
       </form>
 
       <div className="tm-modal__foot">
@@ -252,7 +255,7 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
     undefined
   );
   const stopForm = useKeepInput(stopState, stopAction);
-  const closeForm = useKeepInput(closeState, closeAction);
+  const closeForm = useKeepInput(closeState, closeAction, { pending: closePending });
 
   useEffect(() => {
     if (closeState?.success) onClose();
@@ -333,76 +336,78 @@ export function PositionModal({ row, onClose }: { row: F4OpenRow; onClose: () =>
       </form>
 
       <form {...closeForm} className="f4-modal__section" style={{ borderBottom: "none" }}>
-        <div className="f4-modal__section-title">Đóng vị thế</div>
-        <input type="hidden" name="tradeId" value={row.id} />
-        <div className="tm-field">
-          <div>
-            <label className="tm-field__label" htmlFor="position-exit-price">
-              Giá thoát
-            </label>
-            <div className="tm-field__note" id="position-exit-price-note">
-              Giá khớp thật khi đóng. Giá gần nhất đang là {fmtNum(row.markPriceInTradeUnit, 2)}{" "}
-              {row.priceUnitLabel}; nhập theo {row.priceUnitLabel}, cùng đơn vị với giá vào.
+        <FormLock pending={closePending}>
+          <div className="f4-modal__section-title">Đóng vị thế</div>
+          <input type="hidden" name="tradeId" value={row.id} />
+          <div className="tm-field">
+            <div>
+              <label className="tm-field__label" htmlFor="position-exit-price">
+                Giá thoát
+              </label>
+              <div className="tm-field__note" id="position-exit-price-note">
+                Giá khớp thật khi đóng. Giá gần nhất đang là {fmtNum(row.markPriceInTradeUnit, 2)}{" "}
+                {row.priceUnitLabel}; nhập theo {row.priceUnitLabel}, cùng đơn vị với giá vào.
+              </div>
             </div>
+            <input
+              className="tm-input"
+              id="position-exit-price"
+              name="exitPrice"
+              aria-describedby="position-exit-price-note"
+              inputMode="decimal"
+              // Cùng đơn vị với giá vào của chính lệnh này — xem F4OpenRow.markPriceInTradeUnit.
+              defaultValue={row.markPriceInTradeUnit ?? ""}
+            />
           </div>
-          <input
-            className="tm-input"
-            id="position-exit-price"
-            name="exitPrice"
-            aria-describedby="position-exit-price-note"
-            inputMode="decimal"
-            // Cùng đơn vị với giá vào của chính lệnh này — xem F4OpenRow.markPriceInTradeUnit.
-            defaultValue={row.markPriceInTradeUnit ?? ""}
-          />
-        </div>
-        <div className="tm-field">
-          <div>
-            <label className="tm-field__label" htmlFor="position-exit-reason">
-              Lý do đóng
-            </label>
-            <div className="tm-field__note" id="position-exit-reason-note">
-              Để trống nếu không thuộc nhóm nào.
+          <div className="tm-field">
+            <div>
+              <label className="tm-field__label" htmlFor="position-exit-reason">
+                Lý do đóng
+              </label>
+              <div className="tm-field__note" id="position-exit-reason-note">
+                Để trống nếu không thuộc nhóm nào.
+              </div>
             </div>
+            <select
+              id="position-exit-reason"
+              className="tm-input"
+              name="exitReason"
+              aria-describedby="position-exit-reason-note"
+              defaultValue=""
+            >
+              <option value="">—</option>
+              <option value="TAKE_PROFIT_HIT">Chạm chốt lời</option>
+              <option value="STOP_LOSS_HIT">Chạm cắt lỗ</option>
+              <option value="ZONE_INVALIDATED">Vùng mua mất hiệu lực</option>
+              <option value="STRUCTURE_BROKEN">Vỡ cấu trúc</option>
+              <option value="HEALTH_DEGRADED_EOD">Sức khoẻ xuống cấp</option>
+              <option value="TIME_STOP">Hết thời gian giữ</option>
+              <option value="MANUAL_RULE_BASED_EXIT">Thoát theo quy tắc</option>
+            </select>
           </div>
-          <select
-            id="position-exit-reason"
-            className="tm-input"
-            name="exitReason"
-            aria-describedby="position-exit-reason-note"
-            defaultValue=""
-          >
-            <option value="">—</option>
-            <option value="TAKE_PROFIT_HIT">Chạm chốt lời</option>
-            <option value="STOP_LOSS_HIT">Chạm cắt lỗ</option>
-            <option value="ZONE_INVALIDATED">Vùng mua mất hiệu lực</option>
-            <option value="STRUCTURE_BROKEN">Vỡ cấu trúc</option>
-            <option value="HEALTH_DEGRADED_EOD">Sức khoẻ xuống cấp</option>
-            <option value="TIME_STOP">Hết thời gian giữ</option>
-            <option value="MANUAL_RULE_BASED_EXIT">Thoát theo quy tắc</option>
-          </select>
-        </div>
-        <div className="tm-field">
-          <div>
-            <label className="tm-field__label" htmlFor="position-exit-note">
-              Ghi chú
-            </label>
-            <div className="tm-field__note" id="position-exit-note-note">
-              Rút kinh nghiệm cho lần sau.
+          <div className="tm-field">
+            <div>
+              <label className="tm-field__label" htmlFor="position-exit-note">
+                Ghi chú
+              </label>
+              <div className="tm-field__note" id="position-exit-note-note">
+                Rút kinh nghiệm cho lần sau.
+              </div>
             </div>
+            <input
+              id="position-exit-note"
+              className="tm-input"
+              name="exitNote"
+              aria-describedby="position-exit-note-note"
+            />
           </div>
-          <input
-            id="position-exit-note"
-            className="tm-input"
-            name="exitNote"
-            aria-describedby="position-exit-note-note"
-          />
-        </div>
-        <ActionFeedback state={closeState} />
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 9 }}>
-          <button type="submit" className="tm-btn tm-btn--danger" disabled={closePending}>
-            {closePending ? "Đang đóng…" : "Đóng vị thế"}
-          </button>
-        </div>
+          <ActionFeedback state={closeState} />
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 9 }}>
+            <button type="submit" className="tm-btn tm-btn--danger" disabled={closePending}>
+              {closePending ? "Đang đóng…" : "Đóng vị thế"}
+            </button>
+          </div>
+        </FormLock>
       </form>
     </ModalFrame>
   );

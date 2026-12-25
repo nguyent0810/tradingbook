@@ -141,6 +141,67 @@ describe("Khoá rủi ro", () => {
     expect(screen.queryByText(DONE)).toBeNull();
   });
 
+  it("trạng thái đổi khỏi câu báo một lần thì bỏ hẳn, kể cả khi quay lại giá trị cũ từ nơi khác", async () => {
+    const ON = "Kill switch đã bật: tạo lệnh tiền thật mới đang khoá.";
+    a.engageKillSwitch.mockImplementation(async () => ({ success: true, message: ON }));
+    const at = (killSwitchActive: boolean) => <RiskLockPanel view={{ ...BASE, killSwitchActive } as RiskLockView} />;
+    const { rerender } = render(at(false));
+    submit("Bật kill switch");
+    await waitFor(() => expect(a.engageKillSwitch).toHaveBeenCalled());
+    rerender(at(true));
+    await screen.findByText(ON);
+    rerender(at(false));
+    expect(screen.queryByText(ON)).toBeNull();
+    rerender(at(true));
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
+  it("một khoá khác đổi thì câu 'đã mở' cũ bị bỏ; báo lỗi cũ cũng không quay lại", async () => {
+    const OFF = "Kill switch đã mở.";
+    a.releaseKillSwitch.mockImplementation(async () => ({ success: true, message: OFF }));
+    a.engageKillSwitch.mockImplementation(async () => ({ ...REJECTED }));
+    const on = { ...BASE, killSwitchActive: true } as RiskLockView;
+    const { rerender } = render(<RiskLockPanel view={on} />);
+    set(screen.getByLabelText(/Lý do mở lại/), "x");
+    submit("Mở lại kill switch");
+    await waitFor(() => expect(a.releaseKillSwitch).toHaveBeenCalled());
+    rerender(<RiskLockPanel view={BASE} />);
+    await screen.findByText(OFF);
+    rerender(<RiskLockPanel view={HALT} />);
+    expect(screen.queryByText(OFF)).toBeNull();
+    rerender(<RiskLockPanel view={BASE} />);
+    expect(screen.queryByText(OFF)).toBeNull();
+
+    submit("Bật kill switch");
+    await screen.findByText("Máy chủ từ chối.");
+    rerender(<RiskLockPanel view={on} />);
+    rerender(<RiskLockPanel view={BASE} />);
+    expect(screen.queryByText("Máy chủ từ chối.")).toBeNull();
+  });
+
+  it.each([
+    ["review", HALT, "Ghi review", "recordHaltReview", { cause: "a", adjustment: "b" }],
+    ["gán nhãn", HALT_UNLABELED, "Gán nhãn", "labelClosedTradeDiscipline", { tradeId: "t1" }],
+    ["bật kill switch", BASE, "Bật kill switch", "engageKillSwitch", { reason: "a" }],
+    ["mở kill switch", { ...BASE, killSwitchActive: true }, "Mở lại kill switch", "releaseKillSwitch", { reason: "a" }],
+  ] as const)("form %s khoá khi đang gửi và vẫn gửi đủ", async (_name, view, button, action, values) => {
+    let done!: (v: unknown) => void;
+    a[action].mockImplementation(() => new Promise((r) => (done = r)));
+    render(<RiskLockPanel view={view as unknown as RiskLockView} />);
+    const form = screen.getAllByRole("button", { name: button })[0].closest("form")!;
+    for (const [name, value] of Object.entries(values)) {
+      set(form.querySelector(`[name="${name}"]`)!, value);
+    }
+    fireEvent.click(form.querySelector("button")!);
+    await waitFor(() => expect(a[action]).toHaveBeenCalled());
+    const open = () => [...form.querySelectorAll("input, select, textarea, button")].filter((e) => !e.matches(":disabled"));
+    await waitFor(() => expect(open()).toEqual([]));
+    expect(Object.fromEntries(a[action].mock.calls[0][1] as FormData)).toMatchObject(values);
+    done(REJECTED);
+    await screen.findByText("Máy chủ từ chối.");
+    expect(open()).not.toEqual([]);
+  });
+
   it("gán nhãn cho lệnh cuối cùng: câu xác nhận còn thấy sau khi danh sách biến mất", async () => {
     a.labelClosedTradeDiscipline.mockImplementation(async () => ({ success: true, message: "Đã gán cho FPT." }));
     const { rerender } = render(<RiskLockPanel view={HALT_UNLABELED} />);
