@@ -21,7 +21,7 @@ const DISCIPLINE_OPTIONS = [
   { value: "RULE_VIOLATION", label: "Vi phạm quy tắc" },
 ] as const;
 
-function Feedback({ state }: { state: RiskLockActionState }) {
+function Feedback({ state, detached = false }: { state: RiskLockActionState; detached?: boolean }) {
   const ref = useRevealResult<HTMLParagraphElement>(state);
   if (!state) return null;
   const errors = state.errors ? Object.values(state.errors).flat() : [];
@@ -32,8 +32,8 @@ function Feedback({ state }: { state: RiskLockActionState }) {
       ref={ref}
       className="lt-note"
       role={state.success ? "status" : "alert"}
-      // Form vừa gửi biến mất khi thành công: tiêu điểm bàn phím về đây.
-      {...(state.success ? { tabIndex: -1, "data-focus-fallback": "" } : {})}
+      // Form vừa gửi đã biến mất: tiêu điểm bàn phím về đây.
+      {...(detached ? { tabIndex: -1, "data-focus-fallback": "" } : {})}
     >
       {lines.join(" · ")}
     </p>
@@ -89,52 +89,81 @@ function NextAction({ view }: { view: RiskLockView }) {
 }
 
 type ResultKind = "engage" | "release" | "review" | "label";
-type LockFacts = { kill: boolean; hardCap: boolean; haltAt: string | null };
+const KINDS: ResultKind[] = ["engage", "release", "review", "label"];
+type LockFacts = { status: RiskLockView["status"]; kill: boolean; hardCap: boolean; haltAt: string | null };
 
-/** Khoá mà mỗi thao tác tác động tới, và giá trị của nó khi thao tác có kết quả. */
-const EFFECT: Record<ResultKind, { on: keyof LockFacts; goal: boolean | null }> = {
-  engage: { on: "kill", goal: true },
-  release: { on: "kill", goal: false },
-  review: { on: "haltAt", goal: null },
-  label: { on: "haltAt", goal: null },
+/** Khoá mà form của mỗi thao tác gắn với. */
+const LOCK_OF: Record<ResultKind, "kill" | "haltAt"> = {
+  engage: "kill",
+  release: "kill",
+  review: "haltAt",
+  label: "haltAt",
+};
+const sameFacts = (a: LockFacts, b: LockFacts) =>
+  a.status === b.status && a.kill === b.kill && a.hardCap === b.hardCap && a.haltAt === b.haltAt;
+
+type Note = {
+  /** Các khoá lúc nhận kết quả. */
+  at: LockFacts;
+  /** Lượt nhận: các kết quả tới cùng lúc có cùng số. */
+  batch: number;
+  stale: boolean;
 };
 
 /**
- * Kết quả mới nhất của cả khung, chừng nào nó còn nói đúng về hiện tại. Khoá đổi
- * được từ nơi khác (thiết bị khác, khoá tự động), nên một khi trạng thái rời khỏi
- * điều câu báo mô tả thì bỏ HẲN câu đó: trạng thái có quay lại như cũ cũng không
- * còn là do lần bấm này.
+ * Kết quả nào của khung còn đáng nói.
+ *
+ * - Từ chối: ở lại cho tới khi chính form đó có kết quả khác, hoặc khoá mà form
+ *   gắn với đổi. Kết quả của form khác không che nó.
+ * - Thành công: chỉ của lượt mới nhất, và chỉ khi trạng thái vẫn y như lúc nhận.
+ *   Khoá đổi được từ nơi khác (thiết bị khác, nhập vốn ở Cài đặt, khoá tự động),
+ *   mà câu báo có thể nhắc tới cả các khoá đó.
+ *
+ * Đã sai một lần thì bỏ HẲN: trạng thái có quay lại như cũ cũng không còn là do
+ * lần bấm này. Next vẽ kết quả của action và trạng thái mới trong cùng một lượt,
+ * nên lần đổi do chính thao tác tạo ra đã nằm trong `at`; riêng bật/mở kill switch
+ * biết trước giá trị phải tới, nên chấp nhận cả khi trạng thái tới sau.
  */
-function useLatestResult(results: Record<ResultKind, RiskLockActionState>, now: LockFacts) {
-  const [last, setLast] = useState<{
+function useResults(results: Record<ResultKind, RiskLockActionState>, now: LockFacts) {
+  const [track, setTrack] = useState<{
     results: typeof results;
-    kind: ResultKind | null;
-    /** Các khoá lúc nhận kết quả. */
-    at: LockFacts;
-    /** Trạng thái đã tới giá trị mà thao tác tạo ra. */
-    reached: boolean;
-    stale: boolean;
-  }>({ results, kind: null, at: now, reached: false, stale: false });
+    batch: number;
+    notes: Partial<Record<ResultKind, Note>>;
+  }>({ results, batch: 0, notes: {} });
 
-  const changed = (Object.keys(results) as ResultKind[]).find((k) => results[k] !== last.results[k]);
-  const { kind, at } = last;
-  const ok = kind !== null && results[kind]?.success === true;
-  const effect = kind && EFFECT[kind];
-  const atGoal = ok && effect !== null && now[effect.on] === effect.goal;
-  const holds = (Object.keys(now) as (keyof LockFacts)[]).every(
-    (k) => (ok && k === effect?.on && (atGoal || last.reached) ? atGoal : now[k] === at[k]),
-  );
-  if (changed) setLast({ results, kind: changed, at: now, reached: false, stale: false });
-  else if (kind && !last.stale && !holds) setLast({ ...last, stale: true });
-  else if (atGoal && !last.reached) setLast({ ...last, reached: true });
+  const goal = (k: ResultKind) => (k === "engage" ? true : k === "release" ? false : null);
+  const ok = (k: ResultKind) => results[k]?.success === true;
 
-  const live = kind !== null && !last.stale && holds ? kind : null;
+  let next = track;
+  const arrived = KINDS.filter((k) => results[k] !== track.results[k]);
+  if (arrived.length > 0) {
+    const batch = track.batch + 1;
+    const notes = { ...track.notes };
+    for (const k of arrived) notes[k] = { at: now, batch, stale: false };
+    next = { results, batch, notes };
+  }
+  for (const k of KINDS) {
+    const note = next.notes[k];
+    if (!note || note.stale) continue;
+    const lock = LOCK_OF[k];
+    if (ok(k) ? sameFacts(note.at, now) : note.at[lock] === now[lock]) continue;
+    const lateGoal =
+      ok(k) &&
+      goal(k) !== null &&
+      note.at.kill !== goal(k) &&
+      now.kill === goal(k) &&
+      note.at.hardCap === now.hardCap &&
+      note.at.haltAt === now.haltAt;
+    next = { ...next, notes: { ...next.notes, [k]: lateGoal ? { ...note, at: now } : { ...note, stale: true } } };
+  }
+  if (next !== track) setTrack(next);
+
+  const live = (k: ResultKind) => next.notes[k] !== undefined && !next.notes[k].stale;
   return {
-    /** Báo lỗi của form `k`, nếu đó là kết quả mới nhất. */
-    failed: (k: ResultKind) => (live === k && !ok ? results[k] : undefined),
-    // Bật/mở chỉ báo khi trạng thái đã đổi theo; review và gán nhãn có thể thành
-    // công mà lần tạm dừng vẫn còn.
-    succeeded: live && ok && (atGoal || effect?.on === "haltAt") ? results[live] : undefined,
+    failed: (k: ResultKind) => (live(k) && !ok(k) ? results[k] : undefined),
+    succeeded: KINDS.filter(
+      (k) => live(k) && ok(k) && next.notes[k]?.batch === next.batch && (goal(k) === null || now.kill === goal(k)),
+    ),
   };
 }
 
@@ -154,12 +183,23 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
   const labelForm = useKeepInput(labelState, labelAction, { pending: labelling });
 
   // Form ở đây biến mất hoặc thay chỗ nhau ngay khi thao tác thành công, còn kết
-  // quả của chúng thì ở lại. Nên chỉ nói kết quả MỚI NHẤT của cả khung: báo lỗi
-  // nằm cạnh form đã gửi, báo thành công nằm ở một chỗ không phụ thuộc form nào.
-  const { failed, succeeded } = useLatestResult(
-    { engage: engageState, release: releaseState, review: reviewState, label: labelState },
-    { kill: view.killSwitchActive, hardCap: view.hardCap, haltAt: view.softHalt?.lockedAt ?? null },
-  );
+  // quả của chúng thì ở lại. Báo lỗi nằm cạnh form đã gửi; báo thành công, và báo
+  // lỗi mà form không còn đó nữa, nằm ở một chỗ không phụ thuộc form nào.
+  const results = { engage: engageState, release: releaseState, review: reviewState, label: labelState };
+  const { failed, succeeded } = useResults(results, {
+    status: view.status,
+    kill: view.killSwitchActive,
+    hardCap: view.hardCap,
+    haltAt: view.softHalt?.lockedAt ?? null,
+  });
+  const haltShown = view.softHalt !== null && !view.hardCap;
+  const formShown: Record<ResultKind, boolean> = {
+    engage: !view.killSwitchActive && !view.hardCap,
+    release: view.killSwitchActive,
+    review: haltShown,
+    label: haltShown && (view.softHalt?.unlabeledTrades.length ?? 0) > 0,
+  };
+  const detached = KINDS.filter((k) => succeeded.includes(k) || (!formShown[k] && failed(k)));
 
   const chip = CHIP[view.status];
   const tiles = view.status === "UNAVAILABLE" ? [] : (view.tiles ?? []);
@@ -224,7 +264,9 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
         ))}
         <NextAction view={view} />
       </div>
-      <Feedback state={succeeded} />
+      {detached.map((k) => (
+        <Feedback key={k} state={results[k]} detached />
+      ))}
 
       {view.softHalt && !view.hardCap ? (
         <div>
@@ -313,7 +355,8 @@ export function RiskLockPanel({ view }: { view: RiskLockView }) {
           </FormLock>
         </form>
       )}
-      <Feedback state={failed(view.killSwitchActive ? "release" : "engage")} />
+      {formShown.release ? <Feedback state={failed("release")} /> : null}
+      {formShown.engage ? <Feedback state={failed("engage")} /> : null}
     </section>
   );
 }

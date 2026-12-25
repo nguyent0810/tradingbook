@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useRef, type FormEvent } from "react";
+import { startTransition, useLayoutEffect, useRef, type FormEvent } from "react";
 
 type ActionResult = { success?: boolean } | undefined;
 
@@ -10,10 +10,14 @@ type ActionResult = { success?: boolean } | undefined;
  * Không đủ nếu chỉ dựa vào mảng phụ thuộc: với `cacheComponents`, Next giữ trang
  * cũ trong `<Activity>` ẩn, và khi quay lại thì mọi effect chạy lại trong khi
  * state (kết quả cũ) vẫn còn.
+ *
+ * Các hook trong tệp này dùng layout effect, không dùng effect thường: effect
+ * thường của lần lưu trước có thể chạy SAU khi người dùng đã bấm tiếp, và khi đó
+ * nó xoá lựa chọn mới hoặc nhận nhầm lần gửi sau là đã xong.
  */
 export function useOnSuccessOnce(state: ActionResult, onSuccess: () => void) {
   const handled = useRef<ActionResult>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!state?.success || handled.current === state) return;
     handled.current = state;
     onSuccess();
@@ -28,7 +32,7 @@ export function useOnSuccessOnce(state: ActionResult, onSuccess: () => void) {
 export function useRevealResult<T extends HTMLElement>(result: unknown) {
   const ref = useRef<T>(null);
   const shown = useRef<unknown>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ref.current || shown.current === result) return;
     shown.current = result;
     ref.current.scrollIntoView?.({ block: "nearest" });
@@ -85,7 +89,7 @@ export function useKeepInput(
   const focused = useRef<HTMLElement | null>(null);
   const awaiting = useRef(false);
   const home = useRef<HTMLElement | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pending || !awaiting.current) return;
     awaiting.current = false;
     const before = focused.current;

@@ -19,6 +19,8 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
     setNewKey(result?.key ?? null);
     return result && { success: result.success, message: result.message };
   }, undefined);
+  // Khoá chỉ thấy được một lần, nên không để nó nằm ngoài màn hình.
+  const keyRef = useRevealResult<HTMLDivElement>(newKey);
   const errorRef = useRevealResult<HTMLDivElement>(state);
   // Rời trang thì quên khoá: dọn dẹp chạy cả khi trang bị ẩn lẫn khi bị gỡ.
   useLayoutEffect(() => () => setNewKey(null), []);
@@ -38,7 +40,7 @@ export function ApiKeysCard({ keys, max }: { keys: ApiKeyView[]; max: number }) 
       </div>
 
       {newKey ? (
-        <div className="lt-st-ok" role="status">
+        <div ref={keyRef} className="lt-st-ok" role="status">
           <div>Đã tạo khoá. Hãy sao chép ngay — khoá sẽ không hiện lại.</div>
           <code className="lt-st-key" data-testid="settings-api-key-value">
             {newKey}

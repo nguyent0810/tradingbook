@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { Activity, startTransition, useState } from "react";
+import { Activity, startTransition, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { RiskLockView } from "@/lib/risk-locks/view";
 
 /** Các form khác của giao diện nhẹ: máy chủ từ chối thì không mất những gì đã gõ. */
@@ -50,6 +50,9 @@ const HALT_UNLABELED = {
 type Field = HTMLInputElement;
 const set = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const submit = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
+// Mặc định 1 giây không đủ khi máy bận chạy cả bộ test.
+configure({ asyncUtilTimeout: 5000 });
 
 beforeEach(() => Object.values(a).forEach((f) => f.mockReset()));
 afterEach(cleanup);
@@ -109,6 +112,25 @@ describe("Khoá API vừa tạo", () => {
     expect(JSON.stringify(a.createApiKeyAction.mock.calls[1][0] ?? null)).not.toContain(FAKE);
   });
 
+  it("khoá vừa tạo được cuộn cho lộ ra, một lần", async () => {
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      shown.push(this.textContent ?? "");
+    };
+    try {
+      a.createApiKeyAction.mockImplementation(async () => ({ success: true, key: FAKE }));
+      const { rerender } = render(card);
+      submit("Tạo khoá");
+      await screen.findByText(FAKE);
+      await waitFor(() => expect(shown).toHaveLength(1));
+      expect(shown[0]).toContain(FAKE);
+      rerender(card);
+      expect(shown).toHaveLength(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it("rời trang khi đang tạo: khoá hiện ở lần quay lại đầu tiên, vì chưa ai thấy nó", async () => {
     let done!: (v: unknown) => void;
     a.createApiKeyAction.mockReturnValue(new Promise((r) => (done = r)));
@@ -125,19 +147,32 @@ describe("Khoá API vừa tạo", () => {
   });
 });
 
+/** Màn Sổ lệnh như Next vẽ: kết quả của action và trạng thái mới tới cùng một lượt. */
+let setView: (v: RiskLockView) => void;
+function Live({ first }: { first: RiskLockView }) {
+  const [view, set] = useState(first);
+  useEffect(() => {
+    setView = set;
+  }, []);
+  return <RiskLockPanel view={view} />;
+}
+const reply = (result: object, view?: object) => async () => {
+  if (view) startTransition(() => setView(view as RiskLockView));
+  return { ...result };
+};
+
 describe("Khoá rủi ro", () => {
   it("review xong: câu xác nhận còn thấy sau khi khối review biến mất, và không hiện lại ở lần tạm dừng sau", async () => {
     const DONE = "Đã ghi review; soft halt đã mở.";
-    a.recordHaltReview.mockImplementation(async () => ({ success: true, message: DONE }));
-    const { rerender } = render(<RiskLockPanel view={HALT} />);
+    a.recordHaltReview.mockImplementation(reply({ success: true, message: DONE }, BASE));
+    render(<Live first={HALT} />);
     set(screen.getByLabelText("Nguyên nhân"), "x");
     set(screen.getByLabelText("Điều chỉnh"), "y");
     submit("Ghi review");
     await screen.findByText(DONE);
-    rerender(<RiskLockPanel view={BASE} />);
-    expect(screen.getByText(DONE)).toBeTruthy();
+    expect(screen.queryByLabelText("Nguyên nhân")).toBeNull();
     const later = { lockedAt: "2027-01-05T08:00:00.000Z", unlabeledTrades: [] };
-    rerender(<RiskLockPanel view={{ ...HALT, softHalt: later } as RiskLockView} />);
+    act(() => setView({ ...HALT, softHalt: later } as RiskLockView));
     expect(screen.queryByText(DONE)).toBeNull();
   });
 
@@ -200,6 +235,79 @@ describe("Khoá rủi ro", () => {
     done(REJECTED);
     await screen.findByText("Máy chủ từ chối.");
     expect(open()).not.toEqual([]);
+  });
+
+  it("mở kill switch khi chưa có vốn: câu 'vẫn khoá' bị bỏ khi trạng thái chung đổi sang Mở", async () => {
+    const STILL = "Kill switch đã mở; tạo lệnh vẫn khoá vì một khoá khác đang hiệu lực.";
+    const noCapital = { ...BASE, status: "UNAVAILABLE", locked: true } as RiskLockView;
+    a.releaseKillSwitch.mockImplementation(reply({ success: true, message: STILL }, noCapital));
+    render(<Live first={{ ...noCapital, killSwitchActive: true }} />);
+    set(screen.getByLabelText(/Lý do mở lại/), "x");
+    submit("Mở lại kill switch");
+    await screen.findByText(STILL);
+    act(() => setView(BASE));
+    expect(screen.queryByText(STILL)).toBeNull();
+    act(() => setView(noCapital));
+    expect(screen.queryByText(STILL)).toBeNull();
+  });
+
+  it("review ghi rồi mà vẫn tạm dừng: câu đó bị bỏ khi lần tạm dừng được mở từ nơi khác", async () => {
+    const STILL = "Đã ghi review, nhưng soft halt vẫn hiệu lực.";
+    a.recordHaltReview.mockImplementation(reply({ success: true, message: STILL }));
+    render(<Live first={HALT} />);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    submit("Ghi review");
+    await screen.findByText(STILL);
+    act(() => setView(BASE));
+    expect(screen.queryByText(STILL)).toBeNull();
+  });
+
+  it("hai kết quả tới cùng lúc: review bị từ chối vẫn thấy, cạnh form của nó", async () => {
+    const ON = "Kill switch đã bật: tạo lệnh tiền thật mới đang khoá.";
+    let review!: (v: unknown) => void;
+    let engage!: (v: unknown) => void;
+    a.recordHaltReview.mockImplementation(() => new Promise((r) => (review = r)));
+    a.engageKillSwitch.mockImplementation(() => new Promise((r) => (engage = r)));
+    render(<Live first={HALT} />);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    submit("Ghi review");
+    submit("Bật kill switch");
+    await waitFor(() => expect(a.engageKillSwitch).toHaveBeenCalled());
+    await act(async () => {
+      review(REJECTED);
+      startTransition(() => setView({ ...HALT, killSwitchActive: true }));
+      engage({ success: true, message: ON });
+    });
+    await screen.findByText(ON);
+    expect(screen.getByText("Máy chủ từ chối.")).toBeTruthy();
+    expect((screen.getByLabelText("Nguyên nhân") as Field).value).toBe("x");
+  });
+
+  it("review bị từ chối rồi mới bật kill switch: câu từ chối không bị kết quả sau che mất", async () => {
+    a.recordHaltReview.mockImplementation(reply(REJECTED));
+    a.engageKillSwitch.mockImplementation(reply({ success: true, message: "Đã bật." }, { ...HALT, killSwitchActive: true }));
+    render(<Live first={HALT} />);
+    set(screen.getByLabelText("Nguyên nhân"), "x");
+    set(screen.getByLabelText("Điều chỉnh"), "y");
+    submit("Ghi review");
+    await screen.findByText("Máy chủ từ chối.");
+    submit("Bật kill switch");
+    await screen.findByText("Đã bật.");
+    expect(screen.getByText("Máy chủ từ chối.")).toBeTruthy();
+  });
+
+  it.each([
+    ["mở kill switch", "Mở lại kill switch", "releaseKillSwitch", { ...BASE, killSwitchActive: true }],
+    ["review", "Ghi review", "recordHaltReview", HALT],
+  ] as const)("%s bị từ chối đúng lúc form biến mất (đã mở từ nơi khác): vẫn thấy lý do", async (_n, button, action, first) => {
+    a[action].mockImplementation(reply(REJECTED, BASE));
+    render(<Live first={first as RiskLockView} />);
+    document.querySelectorAll("textarea").forEach((t) => set(t, "x"));
+    submit(button);
+    await screen.findByText("Máy chủ từ chối.");
+    expect(screen.queryByRole("button", { name: button })).toBeNull();
   });
 
   it("form biến mất cùng lúc có kết quả: tiêu điểm về câu báo thành công", async () => {
@@ -546,6 +654,30 @@ describe("Cài đặt", () => {
     });
     done(REJECTED);
     await screen.findByText("Máy chủ từ chối.");
+  });
+
+  it("bấm ngay khoảnh khắc kết quả vừa vẽ ra: lựa chọn mới không bị lần lưu trước xoá", async () => {
+    a.updateTradingSettings.mockImplementation(async () => ({ success: true, message: "Đã lưu." }));
+    render(
+      <TradingParamsCard
+        initial={{ accountEquityVnd: 500_000_000, riskPerTradePct: null, maxPositionPct: null, liquidityCapPct: null }}
+        capital={{ hasLedger: true, correctables: [entry("e1", 100_000_000)] }}
+      />,
+    );
+    set(screen.getByLabelText("Vốn tài khoản"), "480000000");
+    // Observer chạy ngay sau khi DOM đổi, trước mọi effect thường của React.
+    let clicked = false;
+    const watch = new MutationObserver(() => {
+      if (clicked || !document.body.textContent!.includes("Đã lưu.")) return;
+      clicked = true;
+      document.querySelector<Field>('input[value="CORRECTION"]')!.click();
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    submit("Lưu tham số");
+    await waitFor(() => expect(clicked).toBe(true));
+    watch.disconnect();
+    await act(async () => {});
+    expect((document.querySelector('input[value="CORRECTION"]') as Field).checked).toBe(true);
   });
 
   it("lưu xong một bản sửa vốn: lần đổi vốn tiếp theo trở về nạp/rút, không mang lý do và lần nhập cũ", async () => {
