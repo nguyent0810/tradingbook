@@ -30,6 +30,7 @@ const FAIL_REASON: Record<string, string> = {
   spam_risk_too_many_posts: "Tài khoản đã đạt giới hạn số bài đăng trong ngày.",
   spam_risk_user_banned_from_posting: "Tài khoản TikTok này đang bị hạn chế đăng bài.",
   video_pull_failed: "TikTok không tải được video. Hãy thử lại.",
+  unconfirmed: "Chưa xác nhận được: bài có thể đã lên TikTok. Hãy kiểm tra trên TikTok trước khi đăng lại.",
   internal: "TikTok gặp lỗi nội bộ. Hãy thử lại sau.",
 };
 

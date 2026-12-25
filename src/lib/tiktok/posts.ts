@@ -24,7 +24,7 @@ export async function deleteMedia(mediaUrl: string | null | undefined): Promise<
   }
 }
 
-/** A post that never got a publish_id this long after creation was abandoned mid-request. */
+/** A post still without a publish_id this long after creation will not get one. */
 const ORPHAN_AFTER_MS = 60 * 60 * 1000;
 
 export type PostView = {
@@ -72,12 +72,14 @@ export async function settlePost(post: PostRow): Promise<PostView> {
     return view(post);
   }
   if (!post.publishId) {
-    // TikTok never accepted it (the request died between upload and init).
+    // TikTok's answer never reached us or could not be stored: it may well have
+    // published the video. The row cannot say more, not even whether TikTok was
+    // asked, so it must not read as a plain failure that invites a second post.
     if (Date.now() - post.createdAt.getTime() < ORPHAN_AFTER_MS) return view(post);
     const gone = await deleteMedia(post.mediaUrl);
     const updated = await prisma.tikTokPost.update({
       where: { id: post.id },
-      data: { status: "FAILED", failReason: "internal", ...(gone ? { mediaUrl: null } : {}) },
+      data: { status: "FAILED", failReason: "unconfirmed", ...(gone ? { mediaUrl: null } : {}) },
     });
     return view(updated);
   }

@@ -12,7 +12,14 @@ export async function GET(request: Request) {
   const userId = await requestUserId(request);
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const access = await getAccess(userId);
+  let access;
+  try {
+    access = await getAccess(userId);
+  } catch (err) {
+    // An answer with a code, so the CLI can tell that the key itself was good.
+    console.error("[tiktok] no access token for creator info", err);
+    return NextResponse.json({ error: "tiktok_unreachable" }, { status: 502 });
+  }
   if (!access.ok) return NextResponse.json({ error: access.reason }, { status: 409 });
 
   try {

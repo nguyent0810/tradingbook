@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requestUserId } from "@/lib/api-keys";
 import { getAccess } from "@/lib/tiktok/account";
@@ -7,6 +8,16 @@ import { initDirectPost, PRIVACY_LEVELS, queryCreatorInfo, TikTokApiError } from
 import { publicMediaUrl } from "@/lib/tiktok/media";
 import { deleteMedia } from "@/lib/tiktok/posts";
 import { validateDraft } from "@/lib/tiktok/post-rules";
+
+/**
+ * The slowest way through is a token refresh (10 s to get a connection, 30 s in
+ * its transaction) and two requests to TikTok of 15 s, plus the database. Being
+ * stopped after TikTok took the post would lose its publish id.
+ */
+export const maxDuration = 300;
+
+/** Goes with every 5xx that is certain: TikTok did not take the post. */
+const NOT_POSTED = { outcome: "not_posted" } as const;
 
 const Body = z.object({
   blobUrl: z.string().url(),
@@ -22,22 +33,14 @@ const Body = z.object({
   consent: z.literal(true),
 });
 
-/**
- * Stores the publish id of a post TikTok has accepted. Without it the post can
- * never be asked about again, and an hour later it would be shown as failed. So
- * it is tried more than once; when nothing helps the id goes to the log, from
- * which it can be put back by hand. The post is made either way.
- */
-async function recordAccepted(id: string, publishId: string): Promise<void> {
+/** Tries more than once: after TikTok has answered, what it said must not be lost to a dropped connection. */
+async function savePost(id: string, data: Prisma.TikTokPostUpdateInput): Promise<unknown> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await prisma.tikTokPost.update({ where: { id }, data: { publishId, status: "PROCESSING_DOWNLOAD" } });
-      return;
+      await prisma.tikTokPost.update({ where: { id }, data });
+      return null;
     } catch (err) {
-      if (attempt === 3) {
-        console.error("[tiktok] accepted post could not be recorded", { postId: id, publishId, error: String(err) });
-        return;
-      }
+      if (attempt === 3) return err;
       await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
     }
   }
@@ -66,8 +69,9 @@ export async function POST(request: Request) {
   try {
     access = await getAccess(userId);
   } catch (err) {
+    console.error("[tiktok] no access token, TikTok was not asked to post", err);
     await discard();
-    throw err;
+    return NextResponse.json({ error: "tiktok_unreachable", ...NOT_POSTED }, { status: 502 });
   }
   if (!access.ok) {
     await discard();
@@ -83,7 +87,7 @@ export async function POST(request: Request) {
   } catch (err) {
     await deleteMedia(draft.blobUrl);
     return NextResponse.json(
-      { error: err instanceof TikTokApiError ? err.code : "tiktok_unreachable" },
+      { error: err instanceof TikTokApiError ? err.code : "tiktok_unreachable", ...NOT_POSTED },
       { status: 502 }
     );
   }
@@ -110,7 +114,7 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[tiktok] post could not be recorded, TikTok was not asked", err);
     await deleteMedia(draft.blobUrl);
-    return NextResponse.json({ error: "internal" }, { status: 500 });
+    return NextResponse.json({ error: "internal", ...NOT_POSTED }, { status: 500 });
   }
 
   let publishId: string;
@@ -135,13 +139,17 @@ export async function POST(request: Request) {
     // `outcome` tells the CLI not to call this a failure: a second run could post twice.
     if (!refused) return NextResponse.json({ error: code, outcome: "unknown", id: post.id }, { status: 502 });
     const gone = await deleteMedia(draft.blobUrl);
-    await prisma.tikTokPost.update({
-      where: { id: post.id },
-      data: { status: "FAILED", failReason: code, ...(gone ? { mediaUrl: null } : {}) },
-    });
-    return NextResponse.json({ error: code }, { status: 502 });
+    const unsaved = await savePost(post.id, { status: "FAILED", failReason: code, ...(gone ? { mediaUrl: null } : {}) });
+    if (unsaved) console.error("[tiktok] refusal could not be recorded", { postId: post.id, code, error: String(unsaved) });
+    return NextResponse.json({ error: code, ...NOT_POSTED }, { status: 502 });
   }
 
-  await recordAccepted(post.id, publishId);
+  // Without its publish id the post can never be asked about again. When saving
+  // fails for good, the id goes to the log, from which it can be put back by hand;
+  // the post is made either way.
+  const unsaved = await savePost(post.id, { publishId, status: "PROCESSING_DOWNLOAD" });
+  if (unsaved) {
+    console.error("[tiktok] accepted post could not be recorded", { postId: post.id, publishId, error: String(unsaved) });
+  }
   return NextResponse.json({ id: post.id });
 }

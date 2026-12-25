@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { safeName as webSafeName } from "../src/lib/tiktok/post-rules.ts";
-import { consentLine, creatorConflicts, keyWasAccepted, parsePost, safeName, UsageError, videoType } from "./args.mjs";
+import { consentLine, creatorConflicts, keyWasAccepted, parsePost, postMayHaveGoneThrough, safeName, UsageError, videoType } from "./args.mjs";
 
 describe("tradelog post arguments", () => {
   it("has no default privacy level", () => {
@@ -80,5 +80,14 @@ describe("tradelog file helpers", () => {
     // Not an answer of TradeLog's: a gateway page, or no answer at all.
     expect(keyWasAccepted({ status: 502, code: null })).toBe(false);
     expect(keyWasAccepted({ status: 0, code: null })).toBe(false);
+  });
+
+  it("a post is only a failure when TradeLog itself says it was not made", () => {
+    expect(postMayHaveGoneThrough({ status: 502, code: "spam_risk", outcome: "not_posted" })).toBe(false);
+    expect(postMayHaveGoneThrough({ status: 422, code: "invalid_post", outcome: null })).toBe(false);
+    expect(postMayHaveGoneThrough({ status: 502, code: "tiktok_unreachable", outcome: "unknown" })).toBe(true);
+    // A gateway's own JSON error, whatever is in it.
+    expect(postMayHaveGoneThrough({ status: 504, code: "FUNCTION_INVOCATION_TIMEOUT", outcome: null })).toBe(true);
+    expect(postMayHaveGoneThrough({ status: 0, code: null, outcome: null })).toBe(true);
   });
 });

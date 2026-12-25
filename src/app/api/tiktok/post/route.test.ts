@@ -10,7 +10,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: { tikTokPost: db } }));
 vi.mock("@/lib/api-keys", () => ({ requestUserId: async () => "u1" }));
 vi.mock("@/lib/tiktok/account", () => ({ getAccess }));
 
-const { POST } = await import("./route");
+const { POST, maxDuration } = await import("./route");
 
 const BLOB = "https://abc.public.blob.vercel-storage.com/tiktok/u1/clip-x9.mp4";
 const post = (blobUrl = BLOB) =>
@@ -76,7 +76,7 @@ describe("POST /api/tiktok/post", () => {
     db.create.mockRejectedValue(new Error("connection lost"));
     const res = await post();
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "internal" });
+    expect(await res.json()).toEqual({ error: "internal", outcome: "not_posted" });
     expect(calls.some((u) => u.includes("video/init"))).toBe(false);
     expect(deleted).toHaveBeenCalledWith(BLOB);
   });
@@ -102,7 +102,44 @@ describe("POST /api/tiktok/post", () => {
 
     tiktok(async () => Response.json({ error: { code: "spam_risk_too_many_posts" } }, { status: 403 }));
     const refused = await post();
-    expect(await refused.json()).toEqual({ error: "spam_risk_too_many_posts" });
+    expect(await refused.json()).toEqual({ error: "spam_risk_too_many_posts", outcome: "not_posted" });
     expect(deleted).toHaveBeenCalledWith(BLOB);
+  });
+
+  it("no token could be had: TikTok was not asked about the post, and the answer says so", async () => {
+    const calls = tiktok(accepted);
+    getAccess.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
+    const res = await post();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "tiktok_unreachable", outcome: "not_posted" });
+    expect(calls).toEqual([]);
+    expect(deleted).toHaveBeenCalledWith(BLOB);
+  });
+
+  it("the creator's settings could not be read: not posted either", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await (await post()).json()).toEqual({ error: "tiktok_unreachable", outcome: "not_posted" });
+  });
+
+  it("TikTok refused: its reason is given whether or not it could be saved", async () => {
+    tiktok(async () => Response.json({ error: { code: "spam_risk_too_many_posts" } }, { status: 403 }));
+    db.update.mockRejectedValueOnce(new Error("connection lost"));
+    expect(await (await post()).json()).toEqual({ error: "spam_risk_too_many_posts", outcome: "not_posted" });
+    expect(db.update).toHaveBeenLastCalledWith({
+      where: { id: "post-1" },
+      data: { status: "FAILED", failReason: "spam_risk_too_many_posts", mediaUrl: null },
+    });
+
+    db.update.mockRejectedValue(new Error("connection lost"));
+    const res = await post();
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "spam_risk_too_many_posts", outcome: "not_posted" });
+  });
+
+  it("has time for its slowest way through", () => {
+    // Token refresh 10 + 30 s, two TikTok requests of 15 s, and the database.
+    expect(maxDuration).toBeGreaterThanOrEqual(120);
   });
 });

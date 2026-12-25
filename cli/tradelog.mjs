@@ -15,6 +15,7 @@ import {
   consentLine,
   creatorConflicts,
   disclosureLine,
+  isUnconfirmed,
   keyWasAccepted,
   parsePost,
   postMayHaveGoneThrough,
@@ -55,8 +56,14 @@ Cấu hình:
   TRADELOG_API_KEY     Khoá API (ưu tiên hơn tệp cấu hình)
   TRADELOG_URL         Địa chỉ TradeLog (mặc định ${DEFAULT_URL})
 
-Mã thoát: 0 xong; 1 lỗi; 2 sai cú pháp; 3 KHÔNG RÕ bài đã được nhận hay chưa,
-xem \`tradelog status\` trước khi chạy lại để khỏi đăng hai lần.
+Mã thoát:
+  0  Xong, hoặc TikTok đã nhận bài và đang xử lý
+  1  Lỗi; bài không được đăng
+  2  Sai cú pháp
+  3  KHÔNG RÕ bài đã được nhận hay chưa. Xem \`tradelog status\` và kiểm tra
+     trên TikTok trước khi chạy lại, để khỏi đăng hai lần
+  4  TikTok ĐÃ nhận bài nhưng không hỏi được trạng thái. Đừng đăng lại; xem
+     \`tradelog status <id>\`
 `;
 
 const ERRORS = {
@@ -136,11 +143,13 @@ async function api(config, path, init = {}) {
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    const lines = [explain(body?.error ?? `http_${res.status}`)];
+    // TradeLog's codes are strings; a gateway may send JSON of its own.
+    const code = typeof body?.error === "string" ? body.error : null;
+    const lines = [explain(code ?? `http_${res.status}`)];
     if (Array.isArray(body?.messages)) lines.push(...body.messages.map((m) => `  - ${m}`));
     const error = new CliError(lines.join("\n"));
     error.status = res.status;
-    error.code = body?.error ?? null;
+    error.code = code;
     error.outcome = body?.outcome ?? null;
     error.postId = body?.id ?? null;
     throw error;
@@ -209,9 +218,17 @@ async function cmdWhoami() {
 }
 
 function statusText(post) {
+  if (isUnconfirmed(post)) {
+    return "Chưa xác nhận được — bài có thể đã lên TikTok, hãy kiểm tra trên TikTok trước khi đăng lại";
+  }
   if (post.status === "PUBLISH_COMPLETE") return "Đã đăng";
   if (post.status === "FAILED") return `Thất bại${post.failReason ? ` — ${explain(post.failReason)}` : ""}`;
   return "TikTok đang xử lý";
+}
+
+function statusExit(post) {
+  if (isUnconfirmed(post)) return 3;
+  return post.status === "FAILED" ? 1 : 0;
 }
 
 function printPost(post) {
@@ -225,12 +242,25 @@ async function cmdStatus(argv) {
   if (argv.length === 1) {
     const { post } = await api(config, `/api/tiktok/status?id=${encodeURIComponent(argv[0])}`);
     printPost(post);
-    return post.status === "FAILED" ? 1 : 0;
+    return statusExit(post);
   }
   const { posts } = await api(config, "/api/tiktok/status");
   if (posts.length === 0) console.log("Chưa có bài đăng nào.");
   for (const post of posts) printPost(post);
   return 0;
+}
+
+/** TikTok has the post; only the question how it went got no answer. Not a failed post. */
+function cannotFollow(id, reason) {
+  const error = new CliError(
+    [
+      reason,
+      "Bài ĐÃ được TikTok nhận, chỉ không hỏi được trạng thái. Đừng đăng lại.",
+      `Xem lại sau: tradelog status ${id}`,
+    ].join("\n")
+  );
+  error.exitCode = 4;
+  return error;
 }
 
 async function waitForPost(config, id) {
@@ -242,12 +272,13 @@ async function waitForPost(config, id) {
     let post;
     try {
       ({ post } = await api(config, `/api/tiktok/status?id=${encodeURIComponent(id)}`));
+      if (!post) throw new CliError("Máy chủ trả lời không đọc được.");
       lastError = null;
     } catch (err) {
       // The server answered and refused (revoked key, unknown post): waiting will not help.
       if (err instanceof CliError && err.status >= 400 && err.status < 500) {
         process.stdout.write("\n");
-        throw err;
+        throw cannotFollow(id, err.message);
       }
       lastError = err;
       process.stdout.write("?");
@@ -261,7 +292,7 @@ async function waitForPost(config, id) {
   }
   process.stdout.write("\n");
   if (lastError) {
-    throw new CliError(`Không hỏi được trạng thái bài đăng. Thử lại: tradelog status ${id}`);
+    throw cannotFollow(id, lastError instanceof CliError ? lastError.message : "Máy chủ trả lời không đọc được.");
   }
   return null;
 }
@@ -364,7 +395,7 @@ async function cmdPost(argv) {
     return 0;
   }
   console.log(statusText(post));
-  return post.status === "FAILED" ? 1 : 0;
+  return statusExit(post);
 }
 
 async function main() {

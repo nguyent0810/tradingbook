@@ -39,6 +39,7 @@ export function safeName(name) {
 /*
  * What an error from the server means. `status` is 0 when no answer came;
  * `code` is null when the answer was not TradeLog's own (a gateway's page).
+ * `outcome` comes from the post route: "not_posted", or "unknown".
  */
 
 /** The server checks the key before it asks TikTok, so these answers prove the key is good. */
@@ -47,9 +48,14 @@ export function keyWasAccepted({ status, code }) {
 }
 
 /** After sending a post: true unless it is certain that TikTok did not take it. */
-export function postMayHaveGoneThrough({ status, code, outcome }) {
-  if (status === 0 || outcome === "unknown") return true;
-  return code == null && status >= 500;
+export function postMayHaveGoneThrough({ status, outcome }) {
+  if (outcome === "not_posted") return false;
+  return status === 0 || status >= 500 || outcome === "unknown";
+}
+
+/** No answer from TikTok was ever stored for it: it may be up, or not. */
+export function isUnconfirmed(post) {
+  return post.status === "INITIALIZING" || (post.status === "FAILED" && post.failReason === "unconfirmed");
 }
 
 const POST_OPTIONS = {
