@@ -9,6 +9,7 @@
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
+import { loadBarsFrom, loadRangeAsOf, sessionUniverseMode, type UniverseMode } from "@/lib/paper-lab/portfolio/session-prices";
 import {
   ATTRIBUTION_SCHEMA_VERSION,
   computeCashDragVnd,
@@ -30,6 +31,16 @@ export async function finalizeTradeAttributions(prisma: PrismaClient, sessionDat
     },
     include: { position: { include: { portfolio: { include: { agent: true } } } } },
   });
+
+  // Which table a trade's prices are in: the one its exit session was traded on.
+  const modeByDay = new Map<number, UniverseMode>();
+  const modeOf = async (day: Date) => {
+    const known = modeByDay.get(day.getTime());
+    if (known) return known;
+    const mode = await sessionUniverseMode(prisma, day);
+    modeByDay.set(day.getTime(), mode);
+    return mode;
+  };
 
   let count = 0;
   for (const trade of trades) {
@@ -58,8 +69,10 @@ export async function finalizeTradeAttributions(prisma: PrismaClient, sessionDat
 
     const exitRegimeRow = await prisma.marketRegimeSnapshot.findUnique({ where: { sessionDate: trade.closedSessionDate } });
     const regimeAtExit = (exitRegimeRow?.dimensionsJson as { trendRegime?: string } | null)?.trendRegime ?? null;
-    const entryBar = await prisma.stockDailyBar.findFirst({ where: { symbol: { symbol: position.symbol }, date: position.openedAt } });
-    const postBars = await prisma.stockDailyBar.findMany({ where: { symbol: { symbol: position.symbol }, date: { gt: trade.closedSessionDate } }, orderBy: { date: "asc" }, take: POST_EXIT_WINDOW });
+    // Everything in the price of the exit session, as the trade's own prices are.
+    const mode = await modeOf(trade.closedSessionDate);
+    const entrySessionRange = await loadRangeAsOf(prisma, position.symbol, position.openedAt, trade.closedSessionDate, mode);
+    const postBars = (await loadBarsFrom(prisma, position.symbol, trade.closedSessionDate, POST_EXIT_WINDOW, mode)).slice(1);
 
     const r = computeTradeAttribution({
       trade: { id: trade.id, entryKvnd: trade.entryKvnd, exitKvnd: trade.exitKvnd, quantity: trade.quantity, realizedPnlVnd: Number(trade.realizedPnlVnd), rMultiple: trade.rMultiple, holdingDays: trade.holdingDays, exitReason: trade.exitReason },
@@ -68,7 +81,7 @@ export async function finalizeTradeAttributions(prisma: PrismaClient, sessionDat
       dna,
       entryDecision: ed,
       regimeAtExit,
-      entrySessionRange: entryBar ? { low: entryBar.low, high: entryBar.high } : null,
+      entrySessionRange,
       postExitBars: postBars.map((b) => ({ high: b.high, low: b.low, close: b.close })),
     });
 
