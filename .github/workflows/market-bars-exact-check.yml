@@ -53,5 +53,7 @@ jobs:
 
       # No --apply: a dry run. Exit 1 when a re-adjusted symbol was found or a
       # session could not be read, so the run shows red and is looked at.
+      # The budget ends it before timeout-minutes does: a job stopped by GitHub
+      # prints nothing of what it had found.
       - name: Compare every stored session with the feed (dry run)
-        run: npx tsx scripts/reconcile-market-bars.ts --exact
+        run: npx tsx scripts/reconcile-market-bars.ts --exact --budget-seconds 1200

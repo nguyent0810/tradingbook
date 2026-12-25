@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AdjustmentReloadPlan } from "@/lib/market/market-bars-adjustment";
 import { vnCalendarDay, type MarketBarRow } from "@/lib/market/market-bars-finfo";
@@ -432,6 +433,30 @@ describe("reconcileStoredAdjustments: a time limit", () => {
     expect(w.calls.sessions).toEqual([]);
     expect(reconcileIsClean(result)).toBe(false);
     expect(reconcileWarnings(result)[0]).toContain("1 stored session(s) not read again");
+  });
+});
+
+describe("the weekly exact check", () => {
+  it("stopped by its time limit, names what it had found and does not promise that a later run does the rest", async () => {
+    const w = market();
+    for (const n of [12, 13, 14, 15]) w.store(D(n));
+    let asked = 0;
+    const result = await w.run(D(15), {}, "exact", undefined, () => (asked += 1) > 2);
+    expect(result).toMatchObject({ sessionsRead: 2, stoppedForTime: { sessions: 2 } });
+    const [line] = reconcileWarnings(result);
+    expect(line).toContain("2 stored session(s) not read again");
+    // It starts from the oldest session every week: the same ones would be left out again.
+    expect(line).not.toContain("does them");
+    expect(line).toContain("--budget-seconds");
+  });
+
+  it("ends by itself well before GitHub stops the job, which would print nothing", () => {
+    const yml = readFileSync(".github/workflows/market-bars-exact-check.yml", "utf8");
+    const jobMinutes = Number(/timeout-minutes: (\d+)/.exec(yml)![1]);
+    const budget = /run: npx tsx scripts\/reconcile-market-bars\.ts --exact --budget-seconds (\d+)/.exec(yml);
+    expect(budget).not.toBeNull();
+    // Setup before it, and one session with every retry used up after it.
+    expect(Number(budget![1]) / 60).toBeLessThanOrEqual(jobMinutes - 8);
   });
 });
 

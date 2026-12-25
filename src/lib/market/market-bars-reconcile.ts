@@ -274,7 +274,9 @@ export function reconcileWarnings(result: ReconcileResult): string[] {
         (late.symbols.length > 0
           ? `, and ${late.symbols.length} re-adjusted symbol(s) NOT reloaded (on two bases until the next run): ${names(late.symbols)}`
           : "") +
-        `. The next run starts from what is stored and does them.`
+        (result.mode === "exact"
+          ? `. An exact run always starts at the oldest session: run it by hand with a larger --budget-seconds, or none.`
+          : `. The next run starts from what is stored and does them.`)
     );
   }
   if (result.unchecked.length > 0) {
