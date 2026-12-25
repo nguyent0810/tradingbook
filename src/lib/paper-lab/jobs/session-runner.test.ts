@@ -152,9 +152,9 @@ describe("the claim's proof travels with the session", () => {
     expect(result[1]).toMatchObject({ detail: expect.stringContaining("taken over by another run") });
     const lost = failedSessionMessage(result[0] as never);
     expect(lost).toContain("was taken over by another run");
-    expect(lost).not.toContain("will be resumed");
+    expect(lost).not.toContain("the next run");
     expect(failedSessionMessage({ session: "2026-12-21", error: "boom" })).toBe(
-      "Paper lab session 2026-12-21 failed and will be resumed: boom"
+      "Paper lab session 2026-12-21 failed in this run; the next run goes on with it if it is not finished by then: boom"
     );
   });
 

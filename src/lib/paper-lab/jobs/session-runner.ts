@@ -237,9 +237,12 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
         break;
       }
       // The row stays STARTED: a later run resumes this session before any
-      // other. Later sessions must not run ahead of it.
+      // other. Later sessions must not run ahead of it. (Unless another run has
+      // taken it over and this one died of something else before noticing. That
+      // is not looked up here, in the middle of a failure, so what is said
+      // allows for it.)
       out.push({ session, outcome: "failed", error: message });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} failed and has to be resumed first`);
+      deferRest(i + 1, "earlier_session_unfinished", `this run failed on ${session}, which comes first; the next run goes on with it if it is not finished by then`);
       break;
     }
   }
