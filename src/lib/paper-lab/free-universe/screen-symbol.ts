@@ -24,7 +24,7 @@ import type { CorporateActionStep } from "@/lib/paper-lab/engine/corporate-actio
 import {
   corporateActionOnSession,
   rebaseToSession,
-  type MarketSeriesRow,
+  type MarketHistoryRow,
   type MarketSessionRow,
 } from "@/lib/paper-lab/free-universe/market-series";
 
@@ -60,7 +60,7 @@ export type SymbolScreen = {
  * @param indexBars VNINDEX bars up to the session, oldest first
  */
 export function screenSymbol(input: {
-  history: readonly MarketSeriesRow[];
+  history: readonly MarketHistoryRow[];
   session: MarketSessionRow;
   indexBars: readonly Gate2BarInput[];
   sessionDate: Date;
@@ -69,7 +69,6 @@ export function screenSymbol(input: {
   previousSession?: Date | null;
 }): SymbolScreen {
   const { session, sessionDate, indexBars } = input;
-  const rows = [...input.history, session];
   const previousSession =
     input.previousSession !== undefined
       ? input.previousSession
@@ -77,7 +76,11 @@ export function screenSymbol(input: {
   const corporateAction = corporateActionOnSession(input.history, session, previousSession);
   // An adjustment the stored adjusted prices do not contain yet is applied
   // here, or every average of the session would span a false fall.
-  const bars = rebaseToSession(rows, corporateAction?.source === "reference_price" ? corporateAction.factor : 1);
+  const bars = rebaseToSession(
+    input.history,
+    session,
+    corporateAction?.source === "reference_price" ? corporateAction.factor : 1
+  );
   const idx = bars.length - 1;
   const previous = idx > 0 ? bars[idx - 1]! : null;
 

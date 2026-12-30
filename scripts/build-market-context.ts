@@ -13,8 +13,8 @@ import {
   computeSymbolVolumeContext,
   computeVnindexContext,
   type DailyBarPoint,
-  type ForeignDailyPoint,
 } from "../src/lib/market/compute-market-context";
+import { loadForeignContextRows, loadVolumeContextBars } from "../src/lib/market/market-context-inputs";
 import { isoDayUtc, parseSessionDateUtc } from "../src/lib/market/session-date";
 import { getExpectedLatestSessionFromIndexBars } from "../src/lib/scanner/expected-session";
 import { loadEffectiveScanUniverse } from "../src/lib/tactical-universe";
@@ -70,31 +70,7 @@ async function main(): Promise<void> {
     select: { sessionDate: true, foreignNetValue1d: true },
   });
 
-  const foreignHistoryBySymbol = new Map<string, ForeignDailyPoint[]>();
-  if (symbolIds.length > 0) {
-    const foreignRows = await prisma.foreignTradeDaily.findMany({
-      where: {
-        symbolId: { in: symbolIds },
-        sessionDate: { lte: sessionDate },
-      },
-      orderBy: { sessionDate: "asc" },
-      select: {
-        symbolId: true,
-        sessionDate: true,
-        netValueVnd: true,
-        dataQuality: true,
-      },
-    });
-    for (const row of foreignRows) {
-      const list = foreignHistoryBySymbol.get(row.symbolId) ?? [];
-      list.push({
-        sessionDate: row.sessionDate,
-        netValueVnd: row.netValueVnd,
-        dataQuality: row.dataQuality,
-      });
-      foreignHistoryBySymbol.set(row.symbolId, list);
-    }
-  }
+  const foreignHistoryBySymbol = await loadForeignContextRows(prisma, symbolIds, sessionDate, tradingDays);
 
   const symbolRollups = [];
   const symbolWrites: Array<{
@@ -106,21 +82,7 @@ async function main(): Promise<void> {
   for (const u of universe.symbols) {
     const stockSymbolId = u.symbolId;
 
-    const stockBars = await prisma.stockDailyBar.findMany({
-      where: { symbolId: stockSymbolId, date: { lte: sessionDate } },
-      orderBy: { date: "asc" },
-      select: { date: true, open: true, high: true, low: true, close: true, volume: true },
-    });
-
-    const barPoints: DailyBarPoint[] = stockBars.map((b) => ({
-      date: b.date,
-      open: b.open,
-      high: b.high,
-      low: b.low,
-      close: b.close,
-      volume: b.volume,
-    }));
-
+    const barPoints = await loadVolumeContextBars(prisma, stockSymbolId, sessionDate);
     const volCtx = computeSymbolVolumeContext(barPoints, sessionDate);
     const foreignHistory = foreignHistoryBySymbol.get(stockSymbolId) ?? [];
     const foreignRollup = computeSymbolForeignRollup(foreignHistory, sessionDate, tradingDays);

@@ -119,26 +119,19 @@ export async function selectFetchTargets(
   const ids = symbols.map((s) => s.id);
   const activeSymbolCount = symbols.filter((s) => s.active).length;
 
-  const counts =
+  // Grouped by the database. `distinct` with findMany is not: Prisma reads every
+  // row and drops the duplicates itself, here the whole price history on each import.
+  const stored =
     ids.length === 0
       ? []
       : await prisma.stockDailyBar.groupBy({
           by: ["symbolId"],
           where: { symbolId: { in: ids } },
           _count: { _all: true },
+          _max: { date: true },
         });
-  const countById = new Map(counts.map((c) => [c.symbolId, c._count._all] as const));
-
-  const latestRows =
-    ids.length === 0
-      ? []
-      : await prisma.stockDailyBar.findMany({
-          where: { symbolId: { in: ids } },
-          distinct: ["symbolId"],
-          orderBy: [{ symbolId: "asc" }, { date: "desc" }],
-          select: { symbolId: true, date: true },
-        });
-  const latestById = new Map(latestRows.map((r) => [r.symbolId, r.date] as const));
+  const countById = new Map(stored.map((c) => [c.symbolId, c._count._all] as const));
+  const latestById = new Map(stored.map((c) => [c.symbolId, c._max.date] as const));
 
   const rows: FetchTargetRow[] = [];
   let alignedCount = 0;
