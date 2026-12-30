@@ -123,6 +123,8 @@ Such a waiting exit is tried **before the agents decide** on the next session, n
 
 A stop is filled at the stop price, unless the session opened at or below it: then it is filled at the open (`min(stop, open)`), because the stop price never traded. A target is filled at the target, unless the session opened at or above it: then at the open (`max(target, open)`). When a session opens above the target and later trades below the stop, it is a target exit at the open. This needs the session's opening price, which only the free universe's bars carry; the scanner-universe mode fills at the stop or target as before.
 
+**A position is not checked on the session it was bought on**, in both universe modes. It is bought at the close, so that session's open, high and low are prices from before it: they cannot stop it out, reach its target or raise its trail. It is marked for the session, and its high-water mark starts at the price it was bought at. The next session checks it like any other. **An add** is also bought at the close, but the shares already held were there all session: they are checked on the levels they had before the add. If the session took them out, or raised their trail to the price of the add or above it, the add is refused (`Exit due this session (...)`, `Trailing stop at or above the price`). Otherwise the new entry, stop and target count from the next session, and the high-water mark starts again at the price of the add. Before 30/12/2026 new positions were checked on their own entry bar: of the 11 closed on 25, 28 and 29/12, five were closed by that (BSI, HAH, AMS, CMG, PAN). Those rows were left as they are.
+
 Tradability does not stop an order in the free universe.
 
 ## What is stored with each buy
