@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   adjustHolding,
   applyCorporateActions,
+  loadAppliedCorporateActions,
   type CorporateActionStep,
   type HoldingLevels,
 } from "@/lib/paper-lab/engine/corporate-actions";
@@ -206,6 +207,34 @@ describe("applyCorporateActions", () => {
     const again = await applyCorporateActions(prisma, SESSION, steps(split));
     expect(again).toEqual({ applied: [], notAdjusted: [] });
     expect(state.positions[0]).toMatchObject({ quantity: 2000, avgEntryKvnd: 10 });
+  });
+
+  it("what a run that did not finish rescaled can be read back by the run that resumes the session", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" }), position({ id: "pos-b", symbol: "BBB" })]);
+    const prisma = makeFakePrisma(state);
+    const { applied } = await applyCorporateActions(prisma, SESSION, steps(split));
+    expect(applied).toHaveLength(1);
+    // The resumed run passes the position over, and reads what was done to it.
+    expect((await applyCorporateActions(prisma, SESSION, steps(split))).applied).toEqual([]);
+    expect(await loadAppliedCorporateActions(prisma, SESSION)).toEqual(applied);
+    // Sold since by the first run: still rescaled on this session.
+    Object.assign(state.positions[0]!, { status: "CLOSED", quantity: 0 });
+    expect(await loadAppliedCorporateActions(prisma, SESSION)).toEqual(applied);
+    // Another session, or a simulation reset since: nothing.
+    expect(await loadAppliedCorporateActions(prisma, new Date("2026-12-22T00:00:00.000Z"))).toEqual([]);
+    state.positions.splice(0);
+    expect(await loadAppliedCorporateActions(prisma, SESSION)).toEqual([]);
+  });
+
+  it("a rescale that is taken back leaves no record", async () => {
+    const state = freshState([position({ id: "pos-a", symbol: "AAA" })]);
+    const prisma = makeFakePrisma(state);
+    (prisma.systemLog as unknown as { create: unknown }).create = async () => {
+      throw new Error("log down");
+    };
+    await expect(applyCorporateActions(prisma, SESSION, steps(split))).rejects.toThrow("log down");
+    expect(state.positions[0]).toMatchObject({ quantity: 1000, corporateActionSession: null });
+    expect(await loadAppliedCorporateActions(prisma, SESSION)).toEqual([]);
   });
 
   it("uses the reference-price factor when the stored series has not been reloaded, and says so", async () => {

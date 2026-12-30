@@ -11,7 +11,9 @@
  * It only adds. A session that already has any row is skipped whole; no row is
  * updated or deleted by the load itself. Only trading sessions (a VNINDEX bar)
  * are looked at; a session the source has nothing for is skipped and listed.
- * It can be run again: sessions an earlier run stored are skipped.
+ * It can be run again: sessions an earlier run stored are skipped. A session
+ * that cannot be read or written is listed as FAILED and the load goes on, unless
+ * several fail in a row: then the rest are listed as not tried.
  *
  * Rows it writes carry source "vndirect:finfo:backfill". Their adjusted prices
  * are as of the day of the load. If the table already held rows read on earlier
@@ -19,16 +21,14 @@
  * ends with the adjustment check over every symbol (the check the daily import
  * makes, without its limits). With --apply the symbols found are reloaded.
  *
- * Exit codes: 0 done, 1 error or an adjustment check that was not completed.
+ * Exit codes: 0 done, 1 error, a session that failed, or an adjustment check
+ * that was not completed.
  */
 import "./load-env";
 import { describeDatabaseUrl } from "./load-env";
 import { prisma } from "../src/lib/prisma";
-import {
-  MARKET_BARS_BACKFILL_SOURCE,
-  evaluateMarketBarSession,
-  toMarketBarRecords,
-} from "../src/lib/market/market-bars-finfo";
+import { loadBackfillSessions } from "../src/lib/market/market-bars-backfill";
+import { MARKET_BARS_BACKFILL_SOURCE } from "../src/lib/market/market-bars-finfo";
 import {
   planMarketBarBackfill,
   reconcileIsClean,
@@ -42,8 +42,6 @@ import { arg, fetchSessionBars, reconcileDeps, vnToday } from "./lib/market-bars
 
 /** Pause between sessions, so a long load is not a burst of requests. */
 const PAUSE_BETWEEN_SESSIONS_MS = 400;
-
-type Line = { session: string; outcome: string; rows?: number; byFloor?: Record<string, number>; reason?: string };
 
 async function main(): Promise<number> {
   const apply = process.argv.includes("--apply");
@@ -69,47 +67,19 @@ async function main(): Promise<number> {
     to,
   });
 
-  const lines: Line[] = [];
-  let fetched = 0;
-  for (const item of plan) {
-    if (item.action === "skip") {
-      lines.push({ session: item.session, outcome: "skipped", reason: item.reason });
-      continue;
-    }
-    if (fetched > 0) await new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS));
-    fetched += 1;
-
-    const parsed = await fetchSessionBars(item.session);
-    const { readAt } = parsed;
-    const verdict = evaluateMarketBarSession(parsed.rows, item.session, readAt);
-    if (!verdict.ok) {
-      lines.push({ session: item.session, outcome: "skipped", reason: verdict.refusal });
-      continue;
-    }
-    const byFloor: Record<string, number> = {};
-    for (const row of parsed.rows) byFloor[row.floor] = (byFloor[row.floor] ?? 0) + 1;
-
-    if (!apply) {
-      lines.push({ session: item.session, outcome: "would_write", rows: parsed.rows.length, byFloor });
-      continue;
-    }
-    const written = await writeMarketBarSession(
-      prisma,
-      toMarketBarRecords(parsed.rows, { source: MARKET_BARS_BACKFILL_SOURCE, readAt }),
-      { onlyIfEmpty: true }
-    );
-    lines.push(
-      written === null
-        ? { session: item.session, outcome: "skipped", reason: "filled_meanwhile" }
-        : { session: item.session, outcome: "written", rows: written.created, byFloor }
-    );
-  }
+  const lines = await loadBackfillSessions(plan, {
+    fetchSession: fetchSessionBars,
+    writeIfEmpty: apply ? (records) => writeMarketBarSession(prisma, records, { onlyIfEmpty: true }) : undefined,
+    pause: () => new Promise((r) => setTimeout(r, PAUSE_BETWEEN_SESSIONS_MS)),
+  });
 
   for (const l of lines) {
     console.log(
       l.outcome === "skipped"
         ? `${l.session}  skipped      ${l.reason}`
-        : `${l.session}  ${l.outcome.padEnd(11)}  rows ${l.rows}  ${JSON.stringify(l.byFloor)}`
+        : l.outcome === "failed"
+          ? `${l.session}  FAILED       ${l.error}`
+          : `${l.session}  ${l.outcome.padEnd(11)}  rows ${l.rows}  ${JSON.stringify(l.byFloor)}`
     );
   }
 
@@ -120,14 +90,15 @@ async function main(): Promise<number> {
   // older rows may be months old, and by then hundreds of symbols have
   // legitimately been re-adjusted. In a dry run the check is made and nothing
   // is reloaded.
-  const stored = lines.filter((l) => l.outcome !== "skipped");
+  const stored = lines.flatMap((l) => (l.outcome === "written" || l.outcome === "would_write" ? [l] : []));
+  const failed = lines.flatMap((l) => (l.outcome === "failed" ? [l.session] : []));
   const checkedAt = new Date();
   const reconciled = await reconcileStoredAdjustments(reconcileDeps(prisma, apply, { pauseMs: PAUSE_BETWEEN_SESSIONS_MS }), {
     mode: "full",
     today: vnToday(checkedAt),
   });
 
-  const skipped = lines.filter((l) => l.outcome === "skipped");
+  const skipped = lines.flatMap((l) => (l.outcome === "skipped" ? [l] : []));
   console.log(
     JSON.stringify(
       {
@@ -135,12 +106,13 @@ async function main(): Promise<number> {
         source: MARKET_BARS_BACKFILL_SOURCE,
         sessionsLookedAt: plan.length,
         sessionsStored: stored.length,
-        rowsStored: stored.reduce((n, l) => n + (l.rows ?? 0), 0),
+        rowsStored: stored.reduce((n, l) => n + l.rows, 0),
         sessionsSkipped: skipped.length,
         skippedByReason: skipped.reduce<Record<string, number>>((acc, l) => {
-          acc[l.reason!] = (acc[l.reason!] ?? 0) + 1;
+          acc[l.reason] = (acc[l.reason] ?? 0) + 1;
           return acc;
         }, {}),
+        sessionsFailed: failed,
         adjustments: reconciled,
       },
       null,
@@ -149,7 +121,10 @@ async function main(): Promise<number> {
   );
   if (!apply) console.error("[backfill-market-bars] dry run: nothing was written. Add --apply to write.");
   for (const line of reconcileWarnings(reconciled)) console.log(line);
-  return reconcileIsClean(reconciled) ? 0 : 1;
+  if (failed.length > 0) {
+    console.error(`[backfill-market-bars] ${failed.length} session(s) could not be loaded: ${failed.join(", ")}. Run it again for these and for any listed as not tried. If it stops at the same sessions again, go on past them: --from the day after ${failed.at(-1)}.`);
+  }
+  return reconcileIsClean(reconciled) && failed.length === 0 ? 0 : 1;
 }
 
 main()

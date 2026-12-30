@@ -164,7 +164,9 @@ written to the system log):
   running. If the bars never arrive the session is skipped once a later session
   appears.
 - The run had already used 150 s of its 300 s.
-- An earlier session is being processed by another run, or failed.
+- An earlier session is being processed by another run, or failed less than
+  15 minutes ago (the answer is the same: it can be resumed 15 minutes after it
+  was started).
 
 **When a session fails**, its row stays `STARTED`, the route answers 500 and an
 `error` row is logged. The next run 15 minutes or more later resumes that
@@ -213,21 +215,26 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   an order is not executed again. An agent is no longer passed over just
   because it had written one decision before the crash.
 - **A decision that could not be stored fails the session** instead of being
-  dropped: an `error` row "Paper lab session … failed and will be resumed: N
-  decision(s) could not be stored …" is logged, the session stays `STARTED`
+  dropped: an `error` row "Paper lab session … failed in this run; the next
+  run looks at it again first: N decision(s) could not be stored …" is logged, the session stays `STARTED`
   and later sessions wait. The agents concerned execute nothing until their
   decisions are all stored. The next run resumes it. On the third such failure
   (`decisionWriteFailures`, counted apart from `attempts`) it is completed
   without those decisions: `decisionsNotWritten` in its summary and a line
   starting `GAVE UP:` in its `errors`. If that happens, read `agent_errors`
   for the cause.
+- **A run that lost its session says so.** A run slow enough to be taken over
+  (15 minutes) stops at its next write to the ledger and logs a `warn` row
+  "Paper lab session … was taken over by another run, or is already finished".
+  There is nothing to resume: look at the session's ledger row.
 - **A `STARTED` session that has decisions or orders is never skipped**, however
   far behind. If the job answers "… was begun and not finished, and … dated
   after …: a person has to look", something is recorded for a later day while
   that session is unfinished; the job will not move until that is resolved by
   hand.
 - **A held symbol with no bar on the session is not checked** that session. It
-  is named in `heldWithoutBar` of the session's summary.
+  is named in `heldWithoutBar` of the session's summary, and is valued at its
+  mark of the session before (`valuation: carried_forward` in the snapshot).
 - **Data more than 7 days old still stops the job on Vercel** before any
   session is looked at (the "Stale data" guard above).
 - **The manual "mark to market" action** (`/api/paper-lab/mark-to-market`)
@@ -237,7 +244,8 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
   latest session and not finished it. Run the daily job first. The check is
   made once, before the marking, and holds no lock: two calls a moment apart,
   or a call landing as the daily job claims the session, can still overlap.
-  Nothing in the app calls this route.
+  Nothing in the app calls this route. On a session of the free universe it
+  always answers 409: only the daily job can value one.
 - **An exit whose position changed while it was being sold** (an agent's
   REDUCE or ADD in between) is read again and sold as it then stands, once. If
   it changes a second time nothing is sold, the position is not stamped as
@@ -274,7 +282,7 @@ first and each gets a bundle; the best 15 candidates get bundles on top.
 1. **Disable crons:** Remove or comment paper-lab / lab-analytics entries in `vercel.json`, redeploy.
 2. **Schema rollback:** Do not revert migrations in production without DBA review. Phase 2 tables are additive.
 3. **UI rollback:** Redeploy previous Vercel deployment from dashboard.
-4. **Data reset (non-prod only):** `POST /api/paper-lab/reset-simulation` (blocked in prod by default).
+4. **Data reset (non-prod only):** `POST /api/paper-lab/reset-simulation` (blocked in prod by default). It also empties `paper_lab_session_runs`; the next run then processes the newest session only.
 
 ---
 

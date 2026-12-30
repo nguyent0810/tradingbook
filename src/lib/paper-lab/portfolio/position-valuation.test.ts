@@ -5,6 +5,7 @@ import { computeNotionalVnd } from "@/lib/paper-lab/engine/units";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
 import {
   estimateUnadjustedMark,
+  loadMarksWithoutClose,
   loadUnadjustedMarks,
   type MarkOverride,
   snapshotEstimate,
@@ -224,5 +225,39 @@ describe("loadUnadjustedMarks", () => {
       close
     );
     expect(got).toEqual(new Map([["p-spl", { markKvnd: 100, valuation: "carried_forward" }]]));
+  });
+});
+
+describe("a held symbol with no bar on the session", () => {
+  const close = new Map([["FPT", 95]]); // SPL did not trade
+  const before = [
+    { symbol: "SPL", quantity: 1000, markKVnd: 130, unrealizedPnlVnd: 30_000_000 },
+    { symbol: "FPT", quantity: 500, markKVnd: 94, unrealizedPnlVnd: 2_000_000 },
+  ];
+
+  it("keeps the mark of the session before, not its entry price: the NAV does not lose the gain", async () => {
+    const { prisma, written } = fakeDb(before);
+    const overrides = await loadMarksWithoutClose(prisma, DAY, close);
+    expect(overrides).toEqual(new Map([["p-spl", { markKvnd: 130, valuation: "carried_forward" }]]));
+    await snapshotAllPortfolios(prisma, DAY, close, overrides);
+    expect(written[0]!.navVnd).toBe(BigInt(300_000_000 + 130_000_000 + 47_500_000));
+    expect(written[0]!.holdingsJson).toEqual([
+      { symbol: "SPL", quantity: 1000, markKVnd: 130, unrealizedPnlVnd: 30_000_000, valuation: "carried_forward", positionId: "p-spl" },
+      { symbol: "FPT", quantity: 500, markKVnd: 95, unrealizedPnlVnd: 2_500_000 },
+    ]);
+    // The next session without a bar carries the same mark on.
+    const next = await loadMarksWithoutClose(fakeDb(written[0]!.holdingsJson).prisma, DAY, close);
+    expect(next.get("p-spl")?.markKvnd).toBe(130);
+  });
+
+  it("the entry price only when the position has never been in a snapshot", async () => {
+    expect((await loadMarksWithoutClose(fakeDb(null).prisma, DAY, close)).get("p-spl")).toEqual({ markKvnd: 100, valuation: "carried_forward" });
+  });
+
+  it("leaves an estimate already made alone, and makes none when every symbol has a close", async () => {
+    const estimates = new Map([["p-spl", { markKvnd: 105, valuation: "pre_adjustment_basis" as const }]]);
+    expect(await loadMarksWithoutClose(fakeDb(before).prisma, DAY, close, estimates)).toEqual(estimates);
+    const all = new Map([["SPL", 131], ["FPT", 95]]);
+    expect((await loadMarksWithoutClose(fakeDb(before).prisma, DAY, all)).size).toBe(0);
   });
 });

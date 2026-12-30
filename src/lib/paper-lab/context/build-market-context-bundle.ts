@@ -25,6 +25,7 @@ import {
 } from "@/lib/scanner/production-smoke-markers";
 import { computeDailyTradingDecision } from "@/lib/scanner/trading-decision";
 import { computePortfolioState } from "@/lib/paper-lab/portfolio/portfolio-service";
+import type { MarkOverrides } from "@/lib/paper-lab/portfolio/position-valuation";
 import { classifyRegimeForSession } from "@/lib/lab/regime/classify-regime";
 import { computeSetupSignature, loadAgentMemoryRecall } from "@/lib/lab/memory/build-memory";
 import type { RegimeDimensions } from "@/lib/lab/types/regime";
@@ -256,6 +257,8 @@ export async function buildMarketContextBundle(
     sessionDate: Date;
     agentId: string;
     marks?: Map<string, number>;
+    /** Estimates for positions with no bar on the session (position-valuation.ts). */
+    markOverrides?: MarkOverrides;
   }
 ): Promise<MarketContextBundle | null> {
   const loaded = await loadBundleBars(prisma, params.symbol, params.sessionDate);
@@ -318,7 +321,7 @@ export async function buildMarketContextBundle(
   marks.set(params.symbol, evalBar.close);
 
   const portfolioState = portfolio
-    ? await computePortfolioState(prisma, portfolio.id, marks)
+    ? await computePortfolioState(prisma, portfolio.id, marks, params.markOverrides)
     : {
         agentId: params.agentId,
         cashVnd: PAPER_INITIAL_CAPITAL_VND,
@@ -475,16 +478,24 @@ export async function buildMarketContextBundle(
   };
 }
 
+/**
+ * @param closeMarks the session's close of every held symbol. Known from the
+ *   first bundle on: the portfolio in it is worth the same whichever symbol
+ *   comes first. (It used to fill up symbol by symbol, so the first bundles
+ *   valued the other holdings at their entry price.)
+ */
 export async function buildContextBundlesForUniverse(
   prisma: PrismaClient,
   sessionDate: Date,
   agentId: string,
-  symbols: string[]
+  symbols: string[],
+  closeMarks: ReadonlyMap<string, number>,
+  markOverrides?: MarkOverrides
 ): Promise<MarketContextBundle[]> {
-  const marks = new Map<string, number>();
+  const marks = new Map(closeMarks);
   const bundles: MarketContextBundle[] = [];
   for (const symbol of symbols) {
-    const b = await buildMarketContextBundle(prisma, { symbol, sessionDate, agentId, marks });
+    const b = await buildMarketContextBundle(prisma, { symbol, sessionDate, agentId, marks, markOverrides });
     if (b) bundles.push(b);
   }
   return bundles;

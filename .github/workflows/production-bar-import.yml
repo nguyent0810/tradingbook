@@ -179,6 +179,7 @@ jobs:
       # again, and the Prospective recorder is not triggered a second time.
       # Best effort: if it fails, the next day's run loads the session.
       - name: Load only the whole-market bars
+        id: only_market_bars
         if: steps.gate.outputs.only_market_bars == 'true'
         continue-on-error: true
         timeout-minutes: 6
@@ -192,9 +193,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ONLY_MARKET_BARS: ${{ steps.gate.outputs.only_market_bars }}
+          # outcome, not conclusion: continue-on-error turns the latter into success.
+          MARKET_BARS_OUTCOME: ${{ steps.only_market_bars.outcome }}
         run: |
           set -euo pipefail
-          if [ "${ONLY_MARKET_BARS}" = "true" ]; then
+          if [ "${ONLY_MARKET_BARS}" = "true" ] && [ "${MARKET_BARS_OUTCOME}" != "success" ]; then
+            echo "::warning::Run cancelled. The settled session was already imported and scanned, and the step that loads its whole-market bars did not finish cleanly (step outcome: ${MARKET_BARS_OUTCOME}): they may be missing, or stored with an earlier session or an adjustment check left undone. The step's own warnings say which. A later run goes on from what is stored."
+          elif [ "${ONLY_MARKET_BARS}" = "true" ]; then
             echo "::notice::Run cancelled after loading the whole-market bars: the settled session was already imported and scanned."
           else
             echo "::notice::Run cancelled: the settled session is already imported. Use the force input to run anyway."

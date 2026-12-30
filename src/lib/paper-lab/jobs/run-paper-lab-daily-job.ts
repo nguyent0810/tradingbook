@@ -5,7 +5,7 @@ import {
   type BlockedExit,
 } from "@/lib/paper-lab/engine/paper-trading-engine";
 import {
-  applyCorporateActions,
+  applyCorporateActions, loadAppliedCorporateActions,
   type AppliedCorporateAction,
   type NotAdjustedPosition,
   type CorporateActionStep,
@@ -27,7 +27,7 @@ import {
 import { heldAdjustmentLookup, heldAdjustmentReads } from "@/lib/paper-lab/free-universe/held-adjustments";
 import { AgentDecisionOutputSchema } from "@/lib/paper-lab/types/agent-decision.schema";
 import { computePortfolioState, snapshotAllPortfolios } from "@/lib/paper-lab/portfolio/portfolio-service";
-import { loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
+import { loadMarksWithoutClose, loadUnadjustedMarks, type MarkOverrides, type PositionValuation } from "@/lib/paper-lab/portfolio/position-valuation";
 import {
   computeAgentPerformance,
   computeAndPersistRankings,
@@ -43,7 +43,7 @@ import { assertSessionReady } from "@/lib/paper-lab/job-guards";
 import { getPaperLabExecutionMode } from "@/lib/paper-lab/llm-config";
 import { PAPER_CONTEXT_SCHEMA_VERSION, PAPER_FREE_UNIVERSE_VERSION } from "@/lib/paper-lab/constants";
 import { parseSessionDateUtc } from "@/lib/market/session-date";
-import { runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
+import { SessionLostError, runPendingSessions, type SessionOutcome } from "@/lib/paper-lab/jobs/session-runner";
 import {
   PAPER_LAB_DAILY_JOB_NAME,
   claimSessionOwned,
@@ -257,7 +257,7 @@ export async function readDecisionWriteGate(
     select: { status: true, summaryJson: true, attempts: true },
   });
   if (claimAttempts != null && row != null && row.attempts !== claimAttempts) {
-    throw new Error(
+    throw new SessionLostError(
       `the session's ledger row is no longer this run's (claimed at attempt ${claimAttempts}, now at ${row.attempts}): this run stops`
     );
   }
@@ -302,7 +302,7 @@ async function writeWaitingState(
     data: { summaryJson: value },
   });
   if (written.count === 0) {
-    throw new Error(
+    throw new SessionLostError(
       `the session's ledger row is no longer this run's (it was taken over by another run, or finished): this run stops without recording or executing anything more`
     );
   }
@@ -437,7 +437,7 @@ export async function executeAgentDecisions(
      * not be put on the position: nothing is traded on them this session.
      */
     notAdjustedSymbols?: ReadonlySet<string>;
-    /** Estimates for those positions: the NAV the orders are sized on is the NAV that is written. */
+    /** Estimates (position-valuation.ts): the NAV the orders are sized on is the NAV that is written. */
     markOverrides?: MarkOverrides;
   }
 ): Promise<void> {
@@ -547,7 +547,7 @@ async function closeOutSession(
     closeMarks: Map<string, number>;
     errors: string[];
     skipPositionIds?: ReadonlySet<string>;
-    /** Estimates for positions an adjustment could not be put on; none on the scanner universe. */
+    /** Estimates: positions with no bar on the session, or that an adjustment could not be put on. */
     markOverrides?: MarkOverrides;
     /** What settlePendingExits already did on this session. */
     pendingFirst: { exitsClosed: number; blockedExits: BlockedExit[] };
@@ -614,6 +614,9 @@ export async function processPaperLabSession(
   const notWritten: UnwrittenDecision[] = [];
   const writeGate = await readDecisionWriteGate(prisma, sessionDate, ctx.claimAttempts ?? null);
 
+  // Held positions with no bar keep the mark of the session before.
+  const markOverrides = await loadMarksWithoutClose(prisma, sessionDate, closeMarks);
+
   const pendingFirst = await settlePendingExits(prisma, { sessionDate, barMarks, errors });
 
   for (const agent of agents) {
@@ -622,7 +625,9 @@ export async function processPaperLabSession(
       prisma,
       sessionDate,
       agent.id,
-      universe.bundleSymbols
+      universe.bundleSymbols,
+      closeMarks,
+      markOverrides
     );
     bundlesBuilt = Math.max(bundlesBuilt, bundles.length);
     const run = (await hasBegunExecuting(prisma, agent.portfolio.id, sessionDate))
@@ -643,6 +648,7 @@ export async function processPaperLabSession(
       bundles,
       barMarks,
       closeMarks,
+      markOverrides,
     });
   }
 
@@ -654,6 +660,7 @@ export async function processPaperLabSession(
     barMarks,
     closeMarks,
     errors,
+    markOverrides,
     pendingFirst,
   });
 
@@ -736,6 +743,8 @@ async function processFreeUniverseSession(
     sessionRow: (symbol) => session.rows.get(symbol) ?? null,
     previousSession: session.previousSession,
   });
+  // Rescaled by a run of this session that did not finish: passed over below, and still this session's.
+  const appliedBefore = ctx.resumed ? await loadAppliedCorporateActions(prisma, sessionDate) : [];
   const corporate = await applyCorporateActions(
     prisma,
     sessionDate,
@@ -752,15 +761,23 @@ async function processFreeUniverseSession(
     },
     errors
   );
-  const corporateActionsApplied = corporate.applied;
+  const corporateActionsApplied = [...appliedBefore, ...corporate.applied];
+  for (const { symbol, factor, source } of appliedBefore) {
+    heldSteps.set(`${symbol}|${factor.toFixed(6)}|${source}`, { symbol, factor, source });
+  }
   // A position the adjustment could not be put on is not traded this session.
   const notAdjustedIds = new Set(corporate.notAdjusted.map((n) => n.positionId));
   const notAdjustedSymbols = (portfolioId: string) =>
     new Set(corporate.notAdjusted.filter((n) => n.portfolioId === portfolioId).map((n) => n.symbol));
-  // What those positions are worth: an estimate, named, made ONCE here. The
-  // NAV an agent is shown, the NAV its orders are sized on and the NAV the
-  // close-out writes are the same figure.
-  const markOverrides = await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks);
+  // What those positions, and the ones with no bar on the session, are worth:
+  // an estimate, named, made ONCE here. The NAV an agent is shown, the NAV its
+  // orders are sized on and the NAV the close-out writes are the same figure.
+  const markOverrides = await loadMarksWithoutClose(
+    prisma,
+    sessionDate,
+    session.closeMarks,
+    await loadUnadjustedMarks(prisma, sessionDate, corporate.notAdjusted, session.closeMarks)
+  );
 
   const pendingFirst = await settlePendingExits(prisma, {
     sessionDate,
@@ -926,6 +943,13 @@ export async function recordSessionCompleted(
   }
 }
 
+/** The job log's line for a session this run did not finish. */
+export function failedSessionMessage(failed: { session: string; error: string; lost?: true }): string {
+  return failed.lost
+    ? `Paper lab session ${failed.session} was taken over by another run, or is already finished; this run stopped: ${failed.error}`
+    : `Paper lab session ${failed.session} failed in this run; the next run looks at it again first: ${failed.error}`;
+}
+
 /**
  * The daily job: every session with a VNINDEX bar that has not been finished,
  * oldest first (rules in session-runner.ts). Safe to call any number of times
@@ -972,12 +996,12 @@ export async function runPaperLabDailyJob(
     await prisma.systemLog.create({
       data: {
         jobName: PAPER_LAB_DAILY_JOB_NAME,
-        level: "error",
-        message: `Paper lab session ${failed.session} failed and will be resumed: ${failed.error}`,
-        contextJson: { failedSession: failed.session, error: failed.error },
+        level: failed.lost ? "warn" : "error",
+        message: failedSessionMessage(failed),
+        contextJson: { failedSession: failed.session, error: failed.error, ...(failed.lost ? { lost: true } : {}) },
       },
     });
-    return { ok: false, error: `Session ${failed.session} failed: ${failed.error}` };
+    return { ok: false, error: `Session ${failed.session} ${failed.lost ? "was taken over" : "failed"}: ${failed.error}` };
   }
 
   return {

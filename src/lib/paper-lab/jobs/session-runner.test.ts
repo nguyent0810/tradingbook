@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { failedSessionMessage } from "@/lib/paper-lab/jobs/run-paper-lab-daily-job";
 import {
   CATCH_UP_WINDOW_SESSIONS,
   STARTED_STALE_MS,
+  SessionLostError,
   beyondCatchUpWindow,
   resolveExistingClaim,
   runPendingSessions,
@@ -140,11 +142,20 @@ describe("the claim's proof travels with the session", () => {
     const { deps, log } = harness({ pending: ["2026-12-21", "2026-12-22"] });
     deps.claim = async () => ({ result: "claimed", attempts: 1 });
     deps.complete = async (s) => {
-      throw new Error(`session ${s} is no longer this run's`);
+      throw new SessionLostError(`session ${s} is no longer this run's`);
     };
     const result = await runPendingSessions(deps);
     expect(log).toEqual(["process 2026-12-21"]);
     expect(outcomes(result)).toEqual(["2026-12-21:failed", "2026-12-22:deferred"]);
+    // Not told as a failure that waits to be resumed: the other run has it.
+    expect(result[0]).toMatchObject({ lost: true });
+    expect(result[1]).toMatchObject({ detail: expect.stringContaining("taken over by another run") });
+    const lost = failedSessionMessage(result[0] as never);
+    expect(lost).toContain("was taken over by another run");
+    expect(lost).not.toContain("the next run");
+    expect(failedSessionMessage({ session: "2026-12-21", error: "boom" })).toBe(
+      "Paper lab session 2026-12-21 failed in this run; the next run looks at it again first: boom"
+    );
   });
 
   it("a bare result is a claim without proof", async () => {
@@ -224,6 +235,9 @@ describe("runPendingSessions", () => {
 
     expect(log).toEqual(["claim 2026-12-21 -> busy"]);
     expect(outcomes(result)).toEqual(["2026-12-21:busy", "2026-12-22:deferred"]);
+    // The run may also have failed a moment ago: the row cannot tell, so the message says both.
+    expect(result[0]).toMatchObject({ detail: expect.stringMatching(/less than 15 minutes ago.*still working on it, or that run failed.*resumed 15 minutes after/) });
+    expect(JSON.stringify(result)).not.toMatch(/another run is processing|processed by another run/);
   });
 
   it("moves past a session that finished between listing and claiming", async () => {

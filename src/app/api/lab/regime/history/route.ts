@@ -8,12 +8,19 @@ export async function GET(request: Request) {
     const to = searchParams.get("to");
     const rows = await prisma.marketRegimeSnapshot.findMany({
       where: {
-        ...(from ? { sessionDate: { gte: new Date(from) } } : {}),
-        ...(to ? { sessionDate: { lte: new Date(to) } } : {}),
+        ...(from || to
+          ? {
+              sessionDate: {
+                ...(from ? { gte: new Date(from) } : {}),
+                ...(to ? { lte: new Date(to) } : {}),
+              },
+            }
+          : {}),
       },
-      orderBy: { sessionDate: "asc" },
+      orderBy: { sessionDate: "desc" },
       take: 365,
     });
+    rows.reverse(); // the newest ones, given back oldest first
     return labJson(
       {
         ok: true,

@@ -36,6 +36,14 @@ export const STARTED_STALE_MS = 15 * 60 * 1000;
 /** No new session is started once the run has used this much of its 300 s. */
 export const SESSION_TIME_BUDGET_MS = 150_000;
 
+/**
+ * A STARTED row that is not stale does not say which of the two it is: a run
+ * at work, or one that failed a moment ago (its row stays STARTED).
+ */
+const BUSY_DETAIL =
+  `this session was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished: ` +
+  `either a run is still working on it, or that run failed. It can be resumed ${STARTED_STALE_MS / 60_000} minutes after it was started`;
+
 export type ClaimResult =
   /** Newly claimed by this run. */
   | "claimed"
@@ -43,7 +51,7 @@ export type ClaimResult =
   | "resumed"
   /** Already COMPLETED or SKIPPED. */
   | "done"
-  /** STARTED recently: another run is working on it right now. */
+  /** STARTED recently: another run is working on it, or failed on it less than 15 minutes ago. */
   | "busy";
 
 /**
@@ -65,6 +73,12 @@ export type SessionClaim = { result: ClaimResult; attempts: number | null };
  */
 export type SkipResult = "skipped" | "done" | "busy";
 
+/**
+ * Thrown by a write that found the session no longer this run's: another run
+ * took it over, or it is finished. Nothing is left to resume on its account.
+ */
+export class SessionLostError extends Error {}
+
 export type SkipReason =
   | "beyond_catch_up_window"
   | "equity_bars_missing"
@@ -75,7 +89,8 @@ export type SessionOutcome<S> =
   | { session: string; outcome: "skipped"; reason: SkipReason; detail: string }
   | { session: string; outcome: "deferred"; reason: "equity_bars_incomplete" | "time_budget" | "earlier_session_unfinished"; detail: string }
   | { session: string; outcome: "busy"; detail: string }
-  | { session: string; outcome: "failed"; error: string };
+  /** `lost`: this run stopped because the session is another run's now (SessionLostError). */
+  | { session: string; outcome: "failed"; error: string; lost?: true };
 
 export type SessionDeps<S> = {
   /** Milliseconds; only differences are used. */
@@ -94,7 +109,7 @@ export type SessionDeps<S> = {
   /** A bare result is a claim without proof (`attempts` null): nothing is conditional on it. */
   claim: (session: string) => Promise<ClaimResult | SessionClaim>;
   process: (session: string, ctx: { resumed: boolean; claimAttempts: number | null }) => Promise<S>;
-  /** Must throw when the session is no longer this run's: it is then reported as failed, not completed. */
+  /** Must throw a SessionLostError when the session is no longer this run's: it is then reported as failed and lost, not completed. */
   complete: (session: string, summary: S, ctx: { claimAttempts: number | null }) => Promise<void>;
   skip: (session: string, reason: SkipReason, detail: string) => Promise<SkipResult>;
   timeBudgetMs?: number;
@@ -141,8 +156,8 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     const session = pending[i]!;
     const result = await deps.skip(session, reason, detail);
     if (result === "busy") {
-      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      out.push({ session, outcome: "busy", detail: BUSY_DETAIL });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished`);
       return false;
     }
     if (result === "skipped") out.push({ session, outcome: "skipped", reason, detail });
@@ -204,8 +219,8 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
     const claimAttempts = typeof claimed === "string" ? null : claimed.attempts;
     if (claim === "done") continue;
     if (claim === "busy") {
-      out.push({ session, outcome: "busy", detail: "another run is processing this session" });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} is being processed by another run`);
+      out.push({ session, outcome: "busy", detail: BUSY_DETAIL });
+      deferRest(i + 1, "earlier_session_unfinished", `${session} was started less than ${STARTED_STALE_MS / 60_000} minutes ago and is not finished`);
       break;
     }
 
@@ -215,10 +230,19 @@ export async function runPendingSessions<S>(deps: SessionDeps<S>): Promise<Sessi
       await deps.complete(session, summary, { claimAttempts });
       out.push({ session, outcome: "completed", resumed, summary });
     } catch (error) {
-      // The row stays STARTED: a later run resumes this session before any
-      // other. Later sessions must not run ahead of it.
-      out.push({ session, outcome: "failed", error: error instanceof Error ? error.message : String(error) });
-      deferRest(i + 1, "earlier_session_unfinished", `${session} failed and has to be resumed first`);
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof SessionLostError) {
+        out.push({ session, outcome: "failed", error: message, lost: true });
+        deferRest(i + 1, "earlier_session_unfinished", `${session} was taken over by another run, which goes on with it`);
+        break;
+      }
+      // The row stays STARTED, and later sessions must not run ahead of it: the
+      // next run looks at this session before any other. What it then does is
+      // not promised here. It resumes it as a rule, but the session may by then
+      // be another run's, or skipped (nothing stored, too far behind), or need a
+      // person (a later day is recorded).
+      out.push({ session, outcome: "failed", error: message });
+      deferRest(i + 1, "earlier_session_unfinished", `this run failed on ${session}, which comes first; the next run looks at it again first`);
       break;
     }
   }

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { PAPER_INITIAL_CAPITAL_VND } from "@/lib/paper-lab/constants";
 import { isDestructiveResetAllowed } from "@/lib/paper-lab/job-guards";
+import { resetSimulation } from "@/lib/paper-lab/jobs/reset-simulation";
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -18,22 +18,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const portfolios = await prisma.paperPortfolio.findMany();
-  for (const p of portfolios) {
-    await prisma.paperPosition.deleteMany({ where: { portfolioId: p.id } });
-    await prisma.paperOrder.deleteMany({ where: { portfolioId: p.id } });
-    await prisma.portfolioSnapshot.deleteMany({ where: { portfolioId: p.id } });
-    await prisma.paperPortfolio.update({
-      where: { id: p.id },
-      data: { cashVnd: BigInt(PAPER_INITIAL_CAPITAL_VND) },
-    });
-  }
-
-  await prisma.agentDecision.deleteMany({});
-  await prisma.agentPerformanceDaily.deleteMany({});
-  await prisma.agentRanking.deleteMany({});
-  await prisma.cioRecommendation.deleteMany({});
-
-  return NextResponse.json({ reset: portfolios.length });
+  const { portfoliosReset } = await resetSimulation(prisma);
+  return NextResponse.json({ reset: portfoliosReset });
 }
 

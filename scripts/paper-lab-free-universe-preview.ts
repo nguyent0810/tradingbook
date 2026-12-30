@@ -12,6 +12,12 @@
  * looked at on its own (the job stops buying at the day's limit of new
  * positions), and the regime it reads is the stored one (the job classifies
  * the session first; with no stored snapshot the trend regime is absent here).
+ * On a session the job has already finished, the positions and cash are not
+ * those the agents decided on. They are the ones on record NOW, whichever
+ * session is previewed: after the newest finished session, and with whatever a
+ * session begun after it has traded so far. The closed trades include those of
+ * the session itself. `sessionAlreadyProcessed` in the output
+ * says so.
  * The Gate 1 and trend switches of the environment apply as they would in the job.
  *
  * Exit codes: 0 printed, 1 error, 3 the session's bars are not in market_daily_bars.
@@ -56,6 +62,15 @@ async function main(): Promise<number> {
   const loadMs = Date.now() - t0;
   const memory = (await loadMarketMemory(prisma, sessionDate)) ?? undefined;
 
+  const processed =
+    (await prisma.paperLabSessionRun.findUnique({ where: { sessionDate }, select: { status: true } }))?.status === "COMPLETED";
+  const newest = async (status: "COMPLETED" | "STARTED") =>
+    (
+      await prisma.paperLabSessionRun.findFirst({ where: { status }, orderBy: { sessionDate: "desc" }, select: { sessionDate: true } })
+    )?.sessionDate.toISOString().slice(0, 10);
+  const newestFinished = await newest("COMPLETED");
+  const unfinished = await newest("STARTED");
+
   const agents = await prisma.paperAgent.findMany({
     where: { active: true, slug: { not: "cio" } },
     include: { portfolio: true },
@@ -74,6 +89,7 @@ async function main(): Promise<number> {
     const state = await buildManagerStateSnapshot(
       prisma,
       agent.id,
+      sessionDate,
       view.bundles[0]?.portfolioState.navVnd ?? PAPER_INITIAL_CAPITAL_VND
     );
     out.push({
@@ -116,6 +132,14 @@ async function main(): Promise<number> {
       {
         session,
         wroteNothing: true,
+        ...(processed
+          ? {
+              sessionAlreadyProcessed:
+                `the job has finished this session: positions and cash are those on record now (newest finished session: ${newestFinished}` +
+                (unfinished ? `; ${unfinished} is begun and not finished, and may have traded already` : "") +
+                "), and closed trades include this session's own; the agents decided on neither",
+            }
+          : {}),
         loadAndScreenMs: loadMs,
         heapMb: Math.round(process.memoryUsage().heapUsed / 1e6),
         screenedStocks: loaded.screens.size,

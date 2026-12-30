@@ -13,6 +13,7 @@ export type FakePaperState = {
   orders: Row[];
   trades: Row[];
   decisions: Map<string, Row>;
+  logs?: Row[];
 };
 
 export type FailPoint = "paperTrade.create" | "paperPosition.create" | "paperOrder.create";
@@ -128,12 +129,23 @@ export function makeFakePaperPrisma(state: FakePaperState, failOn?: FailPoint): 
         return row;
       },
     },
+    systemLog: {
+      create: async ({ data }: { data: Row }) => {
+        (state.logs ??= []).push({ ...data });
+        return data;
+      },
+      findMany: async ({ where }: { where: { jobName: string; contextJson: { path: string[]; equals: unknown } } }) =>
+        (state.logs ?? []).filter(
+          (l) => l.jobName === where.jobName && (l.contextJson as Row)[where.contextJson.path[0]!] === where.contextJson.equals
+        ),
+    },
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
       const before = {
         portfolios: new Map([...state.portfolios].map(([k, v]) => [k, { ...v }])),
         positions: state.positions.map((p) => ({ ...p })),
         orders: [...state.orders],
         trades: [...state.trades],
+        logs: [...(state.logs ?? [])],
         decisions: new Map([...state.decisions].map(([k, v]) => [k, { ...v }])),
       };
       try {
@@ -143,6 +155,7 @@ export function makeFakePaperPrisma(state: FakePaperState, failOn?: FailPoint): 
         state.positions = before.positions;
         state.orders = before.orders;
         state.trades = before.trades;
+        state.logs = before.logs;
         state.decisions = before.decisions;
         throw error;
       }

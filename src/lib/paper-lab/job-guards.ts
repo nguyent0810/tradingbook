@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getExpectedLatestSessionFromIndexBars } from "@/lib/scanner/expected-session";
+import { lastResetAt } from "@/lib/paper-lab/jobs/forget-sessions";
 
 /** Max calendar days since latest VNINDEX bar before jobs warn/fail. */
 export const STALE_SESSION_WARN_DAYS = 3;
@@ -54,14 +55,16 @@ export async function assertSessionReady(
   return { ok: true, sessionDate, staleDays, staleWarning };
 }
 
+/** What was logged before the simulation was last reset is not about this one. */
 export async function wasJobCompletedForSession(
   prisma: PrismaClient,
   jobName: string,
   sessionDate: Date
 ): Promise<boolean> {
   const iso = sessionDate.toISOString().slice(0, 10);
+  const reset = await lastResetAt(prisma);
   const recent = await prisma.systemLog.findMany({
-    where: { jobName, level: "info" },
+    where: { jobName, level: "info", ...(reset ? { createdAt: { gt: reset } } : {}) },
     orderBy: { createdAt: "desc" },
     take: 10,
   });

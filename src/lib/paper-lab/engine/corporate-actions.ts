@@ -183,6 +183,39 @@ export type StepSource =
 
 class PositionChangedWhileAdjusting extends Error {}
 
+/** Its own job name: the ops page and the job guards read the daily job's log rows by name. */
+export const CORPORATE_ACTION_LOG_NAME = "paper-lab-corporate-action";
+
+/**
+ * What was already rescaled for the session by a run that did not finish it.
+ * The resumed run passes those positions over, so without this its summary said
+ * that nothing had been rescaled. The rows are written with the rescale itself.
+ *
+ * A row counts only while its position still carries the session: rows of a
+ * simulation that was reset since are about positions that no longer exist.
+ */
+export async function loadAppliedCorporateActions(
+  prisma: PrismaClient,
+  sessionDate: Date
+): Promise<AppliedCorporateAction[]> {
+  const rows = await prisma.systemLog.findMany({
+    where: {
+      jobName: CORPORATE_ACTION_LOG_NAME,
+      contextJson: { path: ["session"], equals: sessionDate.toISOString().slice(0, 10) },
+    },
+    orderBy: { createdAt: "asc" },
+    select: { contextJson: true },
+  });
+  const logged = rows.map((r) => (r.contextJson as unknown as { applied: AppliedCorporateAction }).applied);
+  if (logged.length === 0) return [];
+  const rescaled = await prisma.paperPosition.findMany({
+    where: { id: { in: logged.map((a) => a.positionId) }, corporateActionSession: sessionDate },
+    select: { id: true },
+  });
+  const ids = new Set(rescaled.map((p) => p.id));
+  return logged.filter((a) => ids.has(a.positionId));
+}
+
 /**
  * Rescales every position held INTO the session that has a step on it. Called
  * before any agent decides and before stops are checked.
@@ -278,7 +311,26 @@ export async function applyCorporateActions(
           });
           // Throwing takes the cash back with it.
           if (updated.count !== 1) throw new PositionChangedWhileAdjusting();
-          return { before: current.quantity, ...next };
+          const applied: AppliedCorporateAction = {
+            agentSlug: pos.portfolio.agent.slug,
+            symbol: pos.symbol,
+            positionId: pos.id,
+            factor: step.factor,
+            source: step.source,
+            quantityBefore: current.quantity,
+            quantityAfter: next.holding.quantity,
+            cashVnd: next.cashVnd,
+            fractionRealizedVnd: next.fractionRealizedVnd,
+          };
+          await tx.systemLog.create({
+            data: {
+              jobName: CORPORATE_ACTION_LOG_NAME,
+              level: "info",
+              message: `${who}: ${current.quantity} shares became ${next.holding.quantity} (factor ${step.factor})`,
+              contextJson: { session: sessionDate.toISOString().slice(0, 10), applied },
+            },
+          });
+          return applied;
         })
         .catch((error: unknown) => {
           if (error instanceof PositionChangedWhileAdjusting) return null;
@@ -304,17 +356,7 @@ export async function applyCorporateActions(
       left("position_kept_changing");
       continue;
     }
-    result.applied.push({
-      agentSlug: pos.portfolio.agent.slug,
-      symbol: pos.symbol,
-      positionId: pos.id,
-      factor: step.factor,
-      source: step.source,
-      quantityBefore: written.before,
-      quantityAfter: written.holding.quantity,
-      cashVnd: written.cashVnd,
-      fractionRealizedVnd: written.fractionRealizedVnd,
-    });
+    result.applied.push(written);
   }
   return result;
 }

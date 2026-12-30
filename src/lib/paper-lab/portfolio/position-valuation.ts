@@ -31,8 +31,15 @@
  * adjustments, and the NAV an agent is shown, the NAV its orders are sized on
  * and the NAV that is written all come from them.
  *
- * Every other position, and every session on the scanner universe (which has
- * no `notAdjusted`), is valued exactly as before: no override, no estimate.
+ * The other exception, in either universe, is a position whose symbol has NO
+ * BAR on the session (suspended, or missing from the import). There is no
+ * close to value it at. It keeps the mark of the session before, also named
+ * `carried_forward` (loadMarksWithoutClose). It used to go back to its entry
+ * price, so the NAV lost the whole gain or loss for as long as the bar was
+ * missing and got it back in one jump afterwards. The entry is used only for a
+ * position that has never been in a snapshot.
+ *
+ * Every other position is at the session's close: no override, no estimate.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { unrealizedPnlVnd } from "@/lib/paper-lab/engine/order-validator";
@@ -89,8 +96,7 @@ export function estimateUnadjustedMark(
   if (FACTOR_IS_TRUSTED.has(n.why) && f != null && Number.isFinite(f) && f > 0 && closeKvnd != null && closeKvnd > 0) {
     return { markKvnd: closeKvnd / f, valuation: "pre_adjustment_basis" };
   }
-  // No earlier mark (the position has never been in a snapshot): its cost, the
-  // same fallback an ordinary position without a close gets.
+  // No earlier mark (the position has never been in a snapshot): its cost.
   return { markKvnd: previousMarkKvnd ?? avgEntryKvnd, valuation: "carried_forward" };
 }
 
@@ -134,6 +140,47 @@ export function snapshotMark(holdingsJson: unknown, pos: { id: string; symbol: s
   return bySymbol ? markOf(bySymbol) : null;
 }
 
+/** The holdings of a portfolio's newest snapshot before the session, each read once. */
+function previousHoldings(prisma: PrismaClient, sessionDate: Date): (portfolioId: string) => Promise<unknown> {
+  const read = new Map<string, unknown>();
+  return async (portfolioId) => {
+    if (!read.has(portfolioId)) {
+      const snap = await prisma.portfolioSnapshot.findFirst({
+        where: { portfolioId, sessionDate: { lt: sessionDate } },
+        orderBy: { sessionDate: "desc" },
+        select: { holdingsJson: true },
+      });
+      read.set(portfolioId, snap?.holdingsJson ?? null);
+    }
+    return read.get(portfolioId);
+  };
+}
+
+/**
+ * `estimates` plus one for every open position whose symbol has no close on
+ * the session: the mark of the session before, unchanged. A position that
+ * already has an estimate keeps it. Reads only.
+ */
+export async function loadMarksWithoutClose(
+  prisma: PrismaClient,
+  sessionDate: Date,
+  closeMarks: ReadonlyMap<string, number>,
+  estimates: MarkOverrides = new Map()
+): Promise<Map<string, MarkOverride>> {
+  const out = new Map(estimates);
+  const open = await prisma.paperPosition.findMany({
+    where: { status: { in: ["OPEN", "PARTIAL"] } },
+    select: { id: true, symbol: true, portfolioId: true, avgEntryKvnd: true },
+  });
+  const holdingsBefore = previousHoldings(prisma, sessionDate);
+  for (const pos of open) {
+    if (closeMarks.has(pos.symbol) || out.has(pos.id)) continue;
+    const before = snapshotMark(await holdingsBefore(pos.portfolioId), pos);
+    out.set(pos.id, { markKvnd: before ?? pos.avgEntryKvnd, valuation: "carried_forward" });
+  }
+  return out;
+}
+
 /**
  * The estimates for a session's unadjusted positions. Reads only: the
  * positions, and for the ones to carry forward the newest snapshot of their
@@ -152,22 +199,14 @@ export async function loadUnadjustedMarks(
     select: { id: true, symbol: true, portfolioId: true, avgEntryKvnd: true },
   });
   const byId = new Map(positions.map((p) => [p.id, p]));
-  const previousByPortfolio = new Map<string, unknown>();
+  const holdingsBefore = previousHoldings(prisma, sessionDate);
   for (const n of notAdjusted) {
     const pos = byId.get(n.positionId);
     if (!pos) continue;
     const close = closeMarks.get(pos.symbol);
     let estimate = estimateUnadjustedMark(n, close, undefined, pos.avgEntryKvnd);
     if (estimate.valuation === "carried_forward") {
-      if (!previousByPortfolio.has(pos.portfolioId)) {
-        const snap = await prisma.portfolioSnapshot.findFirst({
-          where: { portfolioId: pos.portfolioId, sessionDate: { lt: sessionDate } },
-          orderBy: { sessionDate: "desc" },
-          select: { holdingsJson: true },
-        });
-        previousByPortfolio.set(pos.portfolioId, snap?.holdingsJson ?? null);
-      }
-      const before = snapshotMark(previousByPortfolio.get(pos.portfolioId), pos);
+      const before = snapshotMark(await holdingsBefore(pos.portfolioId), pos);
       estimate = estimateUnadjustedMark(n, close, before ?? undefined, pos.avgEntryKvnd);
     }
     out.set(pos.id, estimate);

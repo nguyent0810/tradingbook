@@ -16,7 +16,7 @@ import {
   computeDailyTradingDecision,
   parsePersistedDailyDecision,
 } from "@/lib/scanner/trading-decision";
-import { buildLatestCloseBySymbol } from "@/lib/dashboard/latest-close-by-symbol";
+import { loadLatestCloses, sessionUniverseMode } from "@/lib/paper-lab/portfolio/session-prices";
 import type { PortfolioSnapshot } from "@/generated/prisma/client";
 import {
   buildBattleInsight,
@@ -328,23 +328,13 @@ async function queryPaperLabPage(): Promise<PaperLabPageDto | null> {
     });
 
     // Batch latest close per symbol for all open positions in one round trip (replaces a per-position N+1).
+    // From the table the session was traded on: in the free universe most held
+    // stocks are not among the scanner's symbols.
     const positionTickers = [...new Set(openPositions.map((p) => p.symbol))];
-    const latestCloseBySymbol = new Map<string, number>();
-    if (positionTickers.length > 0) {
-      const symbolRows = await prisma.stockSymbol.findMany({
-        where: { symbol: { in: positionTickers } },
-        select: { id: true, symbol: true },
-      });
-      const closeBySymbolId = await buildLatestCloseBySymbol(
-        prisma,
-        symbolRows.map((s) => s.id),
-        sessionDate
-      );
-      for (const s of symbolRows) {
-        const close = closeBySymbolId.get(s.id);
-        if (close != null) latestCloseBySymbol.set(s.symbol, close);
-      }
-    }
+    const latestCloseBySymbol =
+      positionTickers.length > 0
+        ? await loadLatestCloses(prisma, positionTickers, sessionDate, await sessionUniverseMode(prisma, sessionDate))
+        : new Map<string, number>();
 
     const positions = openPositions.map((p) => {
       // A position its portfolio's newest snapshot holds at an estimate (an
