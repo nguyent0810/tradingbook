@@ -98,7 +98,8 @@ export function reconcileDeps(
     candidates: (scope) => adjustmentCandidates(prisma, scope),
     storedSessions: async () =>
       (
-        await prisma.marketDailyBar.findMany({ distinct: ["date"], orderBy: { date: "asc" }, select: { date: true } })
+        // groupBy, not `distinct`: Prisma applies that one itself, after reading every row.
+        await prisma.marketDailyBar.groupBy({ by: ["date"], orderBy: { date: "asc" } })
       ).map((r) => isoDayUtc(r.date)),
     storedAdCloses: (session) =>
       prisma.marketDailyBar.findMany({
@@ -142,10 +143,9 @@ export function importDeps(prisma: PrismaClient, options: { outOfTime?: () => bo
     sessionsWithRows: async (sessions) =>
       new Set(
         (
-          await prisma.marketDailyBar.findMany({
+          await prisma.marketDailyBar.groupBy({
+            by: ["date"],
             where: { date: { in: sessions.map((s) => parseSessionDateUtc(s)) } },
-            distinct: ["date"],
-            select: { date: true },
           })
         ).map((r) => isoDayUtc(r.date))
       ),
