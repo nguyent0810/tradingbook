@@ -19,7 +19,8 @@ function fakeDb(stock: Bar[], index: Bar[]) {
   const rows: { sessionDate: Date; memoryJson: unknown }[] = [];
   const prisma = {
     indexDailyBar: { findMany: async (q: Query) => run(index, q) },
-    stockSymbol: { findUnique: async (q: { include: { bars: Query } }) => ({ bars: run(stock, q.include.bars) }) },
+    stockSymbol: { findUnique: async () => ({ id: "s1" }) },
+    stockDailyBar: { findMany: async (q: Query) => run(stock, q) },
     marketMemoryDaily: {
       upsert: async ({ create }: { create: { sessionDate: Date; memoryJson: unknown } }) => void rows.push(create),
       findFirst: async ({ where }: { where: { sessionDate: { lt: Date } } }) =>

@@ -12,17 +12,12 @@
  * `barWindow`; one without it is not read: it would size today's orders.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { Gate2BarInput } from "@/lib/scanner/gate2/types";
 import {
   computeMarketMemory,
   deriveSetupOutcomes,
   type MarketMemory,
   type SetupOutcomeRecord,
 } from "@/lib/paper-lab/dna/market-memory";
-
-function toBars(rows: { date: Date; open: number; high: number; low: number; close: number; volume: number }[]): Gate2BarInput[] {
-  return rows.map((r) => ({ date: r.date, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume }));
-}
 
 /** How many sessions of history the memory is computed on. */
 export const MEMORY_BAR_WINDOW = 400;
@@ -50,18 +45,18 @@ export async function computeAndPersistMarketMemory(
 
   const records: SetupOutcomeRecord[] = [];
   for (const symbol of symbols) {
-    const stock = await prisma.stockSymbol.findUnique({
-      where: { symbol },
-      include: {
-        bars: {
-          where: { date: { lte: sessionDate, ...(from ? { gte: from } : {}) } },
-          orderBy: { date: "desc" },
-          take: MEMORY_BAR_WINDOW,
-        },
-      },
+    const stock = await prisma.stockSymbol.findUnique({ where: { symbol }, select: { id: true } });
+    if (!stock) continue;
+    // Read as its own query, with these columns only: loaded through the symbol,
+    // every one of about 110,000 rows carries ids that are half of its size.
+    const newestFirst = await prisma.stockDailyBar.findMany({
+      where: { symbolId: stock.id, date: { lte: sessionDate, ...(from ? { gte: from } : {}) } },
+      orderBy: { date: "desc" },
+      take: MEMORY_BAR_WINDOW,
+      select: { date: true, open: true, high: true, low: true, close: true, volume: true },
     });
-    if (!stock || stock.bars.length < 60) continue;
-    records.push(...deriveSetupOutcomes(toBars([...stock.bars].reverse()), indexBars));
+    if (newestFirst.length < 60) continue;
+    records.push(...deriveSetupOutcomes(newestFirst.reverse(), indexBars));
   }
 
   const memory = computeMarketMemory(records, asOf, indexBars);
