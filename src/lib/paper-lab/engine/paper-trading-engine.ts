@@ -164,6 +164,135 @@ function positionChangedAs<T>(value: T) {
   };
 }
 
+type ExitLevels = {
+  pendingExitReason: PaperExitReason | null;
+  stopLossKvnd: number;
+  trailingStopKvnd: number | null;
+  takeProfitKvnd: number;
+};
+
+/**
+ * The exit a session's bar makes due for a position held through that whole
+ * session with these levels, or null.
+ */
+function exitDueOnBar(
+  levels: ExitLevels,
+  bar: SessionBar,
+  dnaEnabled: boolean
+): { reason: PaperExitReason; priceKvnd: number } | null {
+  // With trailing on, the stored (prior) trailing stop: the trail computed
+  // from this bar is written only after the exit is decided.
+  const stop = dnaEnabled
+    ? Math.max(levels.stopLossKvnd, levels.trailingStopKvnd ?? levels.stopLossKvnd)
+    : levels.stopLossKvnd;
+  // Due since an earlier session: sold at this close.
+  if (levels.pendingExitReason) return { reason: levels.pendingExitReason, priceKvnd: bar.close };
+  // The open is the first price of the session. Opened at or below the
+  // stop: the stop order fills there, at min(stop, open), not at a stop
+  // price that never traded. Opened at or above the target: the target
+  // fills there, at max(target, open).
+  const open = bar.open != null && bar.open > 0 ? bar.open : null;
+  if (open != null && open <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: open };
+  if (open != null && open >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: open };
+  if (bar.low <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: stop };
+  if (bar.high >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: levels.takeProfitKvnd };
+  return null;
+}
+
+/** Trail and excursion figures of a position held through the session, to store for the next one. */
+function trailAfterBar(
+  pos: {
+    avgEntryKvnd: number;
+    stopLossKvnd: number;
+    initialRiskPerShareKvnd: number | null;
+    highWaterMarkKvnd: number | null;
+    trailingStopKvnd: number | null;
+    maxFavorableExcursionKvnd: number;
+    maxAdverseExcursionKvnd: number;
+  },
+  agentSlug: string,
+  bar: SessionBar
+) {
+  const dna = getManagerDna(agentSlug);
+  const t = computeTrailingUpdate({
+    avgEntryKvnd: pos.avgEntryKvnd,
+    stopLossKvnd: pos.stopLossKvnd,
+    initialRiskPerShareKvnd: pos.initialRiskPerShareKvnd,
+    highWaterMarkKvnd: pos.highWaterMarkKvnd,
+    trailingStopKvnd: pos.trailingStopKvnd,
+    maxFavorableExcursionKvnd: pos.maxFavorableExcursionKvnd,
+    maxAdverseExcursionKvnd: pos.maxAdverseExcursionKvnd,
+    bar,
+    trailingEnabled: dna?.position.trailing.enabled ?? false,
+    breakevenAtR: dna?.position.trailing.breakevenAtR ?? null,
+  });
+  return {
+    highWaterMarkKvnd: t.highWaterMarkKvnd,
+    maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
+    maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
+    trailingStopKvnd: t.trailingStopKvnd,
+  };
+}
+
+function alreadyChecked(pos: { lastMarkedSession: Date | null }, sessionDate: Date): boolean {
+  return pos.lastMarkedSession != null && pos.lastMarkedSession.getTime() >= sessionDate.getTime();
+}
+
+/** Thrown inside an add's transaction: the shares already held are to be sold, so none are bought. */
+class AddRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AddRefused";
+  }
+}
+
+/**
+ * An add replaces the position's entry, stop and target, and it is bought at the
+ * session's close. The shares already held were there all session, so this is
+ * the session's check of the position, made on the levels it had BEFORE the add;
+ * the close-out then passes over it. The new levels meet a price for the first
+ * time on the next session.
+ *
+ * Returns what to store with the add. Throws AddRefused when the session has
+ * already taken the old shares out (close-out sells them at their level), or has
+ * raised their trail to the price of the add or above it (they are sold at the
+ * next open, and the new shares would be with them).
+ */
+async function checkHoldingBeforeAdd(
+  tx: Pick<PrismaClient, "paperPortfolio">,
+  existing: ExitLevels & Parameters<typeof trailAfterBar>[0] & { openedAt: Date; lastMarkedSession: Date | null },
+  params: { portfolioId: string; sessionDate: Date; bar: SessionBar },
+  fillKvnd: number
+) {
+  const dnaEnabled = isDnaEngineEnabled();
+  // The high-water mark starts again from the add: a high from before it, set
+  // against the new entry and risk, would raise the trail to a price the new
+  // shares never saw. The trail earned so far is kept; it is never lowered.
+  const restart = dnaEnabled ? { highWaterMarkKvnd: fillKvnd } : {};
+  if (
+    existing.openedAt.getTime() >= params.sessionDate.getTime() ||
+    alreadyChecked(existing, params.sessionDate)
+  ) {
+    return restart;
+  }
+
+  const due = exitDueOnBar(existing, params.bar, dnaEnabled);
+  if (due) {
+    throw new AddRefused(`Exit due this session (${due.reason}): nothing is bought into a position that is to be sold`);
+  }
+  if (!dnaEnabled) return { lastMarkedSession: params.sessionDate };
+
+  const { agent } = await tx.paperPortfolio.findUniqueOrThrow({
+    where: { id: params.portfolioId },
+    select: { agent: { select: { slug: true } } },
+  });
+  const trail = trailAfterBar(existing, agent.slug, params.bar);
+  if (trail.trailingStopKvnd >= fillKvnd) {
+    throw new AddRefused("Trailing stop at or above the price: nothing is bought into a position that is sold at the next open");
+  }
+  return { ...trail, ...restart, lastMarkedSession: params.sessionDate };
+}
+
 async function openOrAddPosition(
   prisma: PrismaClient,
   params: ExecuteDecisionParams
@@ -227,9 +356,11 @@ async function openOrAddPosition(
       const newQty = existing.quantity + qty;
       const avgEntry =
         (existing.avgEntryKvnd * existing.quantity + fillKVnd * qty) / newQty;
+      const checked = await checkHoldingBeforeAdd(tx, existing, params, fillKVnd);
       const updated = await tx.paperPosition.update({
         where: { id: existing.id },
         data: {
+          ...checked,
           quantity: newQty,
           avgEntryKvnd: avgEntry,
           stopLossKvnd: stop,
@@ -277,8 +408,12 @@ async function openOrAddPosition(
     });
 
     return { orderId: order.id, positionId };
+  }).catch((error: unknown) => {
+    if (error instanceof AddRefused) return error;
+    throw error;
   });
 
+  if (filled instanceof AddRefused) return rejectOrder(prisma, params, filled.message);
   if (!filled) {
     return rejectOrder(prisma, params, "Insufficient cash after fees");
   }
@@ -467,6 +602,12 @@ export type BlockedExit = {
  * Checks every open position against the session's bar: raises trailing stops,
  * and sells what hit its stop or target.
  *
+ * A position bought on this session is not checked: it was bought at the close,
+ * so the bar's open, high and low are prices from before it. It is only marked,
+ * and its high-water mark, trail and excursions start at the price it was bought
+ * at. A position added to on this session was checked by the add, on the levels
+ * it had before it (checkHoldingBeforeAdd).
+ *
  * An exit the session's trading does not allow (the session closed at the
  * floor, or the holding is more than a tenth of the matched volume) is not
  * filled. It is written on the position (`pendingExitReason`,
@@ -513,80 +654,26 @@ export async function markPositionsAndDetectExits(
     // One check per position per session. Repeating it (a resumed run, the
     // manual mark-to-market route) would, with trailing on, raise the trail
     // from this bar and then test the same bar's low against the raised stop.
-    if (pos.lastMarkedSession && pos.lastMarkedSession.getTime() >= sessionDate.getTime()) {
-      continue;
-    }
+    if (alreadyChecked(pos, sessionDate)) continue;
     if (options?.skipPositionIds?.has(pos.id)) continue;
     if (options?.only === "pending" && !pos.pendingExitReason) continue;
     const bar = marks.get(pos.symbol);
     if (!bar) continue;
+    if (pos.openedAt.getTime() >= sessionDate.getTime()) {
+      markedOnly.push(pos.id);
+      continue;
+    }
 
     // Phase 4 (flag-gated): trailing-stop maintenance + MFE/MAE/high-water update.
     // Uses only the current session bar (no lookahead). Legacy path (flag off)
     // keeps the original static stop/target behavior untouched.
-    /** Trail and excursion figures to store for the next session (trailing on). */
-    let trail: {
-      highWaterMarkKvnd: number | null;
-      maxFavorableExcursionKvnd: number;
-      maxAdverseExcursionKvnd: number;
-      trailingStopKvnd: number | null;
-    } | null = null;
-    if (dnaEnabled) {
-      const dna = getManagerDna(pos.portfolio.agent.slug);
-      // Exit detection (dueExit, below) uses the PRIOR trailing stop, so a
-      // trail raised from this bar's high can never stop the position out on
-      // the same bar's low.
-      const t = computeTrailingUpdate({
-        avgEntryKvnd: pos.avgEntryKvnd,
-        stopLossKvnd: pos.stopLossKvnd,
-        initialRiskPerShareKvnd: pos.initialRiskPerShareKvnd,
-        highWaterMarkKvnd: pos.highWaterMarkKvnd,
-        trailingStopKvnd: pos.trailingStopKvnd,
-        maxFavorableExcursionKvnd: pos.maxFavorableExcursionKvnd,
-        maxAdverseExcursionKvnd: pos.maxAdverseExcursionKvnd,
-        bar,
-        trailingEnabled: dna?.position.trailing.enabled ?? false,
-        breakevenAtR: dna?.position.trailing.breakevenAtR ?? null,
-      });
-      trail = {
-        highWaterMarkKvnd: t.highWaterMarkKvnd,
-        maxFavorableExcursionKvnd: t.maxFavorableExcursionKvnd,
-        maxAdverseExcursionKvnd: t.maxAdverseExcursionKvnd,
-        trailingStopKvnd: t.trailingStopKvnd,
-      };
-    }
+    //
+    // Exit detection uses the PRIOR trailing stop, so a trail raised from this
+    // bar's high can never stop the position out on the same bar's low.
+    /** To store for the next session (trailing on). */
+    const trail = dnaEnabled ? trailAfterBar(pos, pos.portfolio.agent.slug, bar) : null;
 
-    /**
-     * The exit this session's bar makes due for a position with these levels,
-     * or null. Used for the levels read before the loop and again for the
-     * levels read back when the position changed while it was being sold.
-     */
-    const dueExit = (levels: {
-      pendingExitReason: PaperExitReason | null;
-      stopLossKvnd: number;
-      trailingStopKvnd: number | null;
-      takeProfitKvnd: number;
-    }): { reason: PaperExitReason; priceKvnd: number } | null => {
-      // With trailing on, the stored (prior) trailing stop: the trail computed
-      // from this bar is written only after the exit is decided.
-      const stop = dnaEnabled
-        ? Math.max(levels.stopLossKvnd, levels.trailingStopKvnd ?? levels.stopLossKvnd)
-        : levels.stopLossKvnd;
-      // Due since an earlier session: sold at this close.
-      if (levels.pendingExitReason) return { reason: levels.pendingExitReason, priceKvnd: bar.close };
-      // The open is the first price of the session. Opened at or below the
-      // stop: the stop order fills there, at min(stop, open), not at a stop
-      // price that never traded. Opened at or above the target: the target
-      // fills there, at max(target, open).
-      const open = bar.open != null && bar.open > 0 ? bar.open : null;
-      if (open != null && open <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: open };
-      if (open != null && open >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: open };
-      if (bar.low <= stop) return { reason: "STOP_LOSS_HIT", priceKvnd: stop };
-      if (bar.high >= levels.takeProfitKvnd) return { reason: "TAKE_PROFIT_HIT", priceKvnd: levels.takeProfitKvnd };
-      return null;
-    };
-
-    const due = dueExit(pos);
+    const due = exitDueOnBar(pos, bar, dnaEnabled);
     const exitReason: PaperExitReason | null = due?.reason ?? null;
     const exitKVnd = due?.priceKvnd ?? bar.close;
 
@@ -729,11 +816,18 @@ export async function markPositionsAndDetectExits(
           trailingStopKvnd: true,
           pendingExitReason: true,
           pendingExitSince: true,
+          lastMarkedSession: true,
         },
       });
       // Null: someone else closed it in the meantime. Nothing is owed.
-      if (current) {
-        const again = dueExit(current);
+      if (current && alreadyChecked(current, sessionDate)) {
+        // An add landed and checked the position itself; its new levels are not
+        // for this bar.
+        issues?.push(
+          `${pos.portfolio.agent.slug}: ${reason} exit of ${pos.symbol} not made, the position was checked and changed while it was being sold`
+        );
+      } else if (current) {
+        const again = exitDueOnBar(current, bar, dnaEnabled);
         const blockedNow = again ? sellFillBlock(bar, current.quantity) : null;
         if (!again) {
           // With its new levels this bar does not take the position out. It is
