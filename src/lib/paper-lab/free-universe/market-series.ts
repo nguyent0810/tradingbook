@@ -33,6 +33,13 @@ export type MarketSeriesRow = {
   nmVolume: number;
 };
 
+/**
+ * A row before the session. Its raw open, high and low are not read from the
+ * database: the indicators use the adjusted ones, and only the raw close is
+ * needed beside them (for the volume and for an adjustment on the session).
+ */
+export type MarketHistoryRow = Omit<MarketSeriesRow, "open" | "high" | "low">;
+
 /** The session's own row: the series columns plus what a fill needs. */
 export type MarketSessionRow = MarketSeriesRow & {
   symbol: string;
@@ -45,21 +52,20 @@ export type MarketSessionRow = MarketSeriesRow & {
 };
 
 /**
- * @param rows oldest first; the last one is the session.
+ * @param history the rows before the session, oldest first.
  * @param pendingFactor an adjustment made on the session that the stored
  *          adjusted prices of the EARLIER rows do not contain yet (see
  *          corporateActionOnSession, source `reference_price`). Default 1.
  * @returns the bars adjusted as of the session. Volume is scaled the other way,
  *          so price × volume of every bar is still the value that traded.
  */
-export function rebaseToSession(rows: readonly MarketSeriesRow[], pendingFactor = 1): Gate2BarInput[] {
-  const session = rows.at(-1);
-  if (!session) return [];
+export function rebaseToSession(
+  history: readonly MarketHistoryRow[],
+  session: MarketSeriesRow,
+  pendingFactor = 1
+): Gate2BarInput[] {
   const toSession = (session.close / session.adClose) * pendingFactor;
-  return rows.map((r, i) => {
-    if (i === rows.length - 1) {
-      return { date: r.date, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.nmVolume };
-    }
+  const earlier = history.map((r) => {
     const priceFactor = (r.adClose * toSession) / r.close;
     return {
       date: r.date,
@@ -70,6 +76,8 @@ export function rebaseToSession(rows: readonly MarketSeriesRow[], pendingFactor 
       volume: priceFactor > 0 ? r.nmVolume / priceFactor : r.nmVolume,
     };
   });
+  const { date, open, high, low, close, nmVolume } = session;
+  return [...earlier, { date, open, high, low, close, volume: nmVolume }];
 }
 
 /** Feed prices carry three decimals; below this a difference is rounding. */
@@ -83,7 +91,7 @@ export const ADJUSTMENT_STEP_TOLERANCE = 0.005;
  * A position held over such a session has its entry, stop and target in the
  * old price: see corporateActionOnSession and engine/corporate-actions.ts.
  */
-export function adjustmentStepOnSession(rows: readonly MarketSeriesRow[]): number | null {
+export function adjustmentStepOnSession(rows: readonly Pick<MarketSeriesRow, "close" | "adClose">[]): number | null {
   if (rows.length < 2) return null;
   const session = rows.at(-1)!;
   const previous = rows.at(-2)!;
@@ -112,7 +120,7 @@ export const REFERENCE_IS_PREVIOUS_CLOSE: ReadonlySet<string> = new Set(["HOSE",
  * @param previousSession the trading session before this one (VNINDEX).
  */
 export function corporateActionOnSession(
-  history: readonly MarketSeriesRow[],
+  history: readonly MarketHistoryRow[],
   session: MarketSessionRow,
   previousSession: Date | null
 ): CorporateActionStep | null {

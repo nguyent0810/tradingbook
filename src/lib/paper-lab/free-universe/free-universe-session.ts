@@ -40,7 +40,7 @@ import { getManagerDna } from "@/lib/paper-lab/dna/manager-configs";
 import { paperLabMarketGates } from "@/lib/paper-lab/dna/market-gates";
 import {
   toSessionBar,
-  type MarketSeriesRow,
+  type MarketHistoryRow,
   type MarketSessionRow,
 } from "@/lib/paper-lab/free-universe/market-series";
 import { screenSymbol, type SymbolScreen } from "@/lib/paper-lab/free-universe/screen-symbol";
@@ -81,11 +81,9 @@ export async function marketBarCoverage(
   };
 }
 
-const SERIES_COLUMNS = {
+/** Read for about 300,000 rows a session: only what MarketHistoryRow holds. */
+const HISTORY_COLUMNS = {
   date: true,
-  open: true,
-  high: true,
-  low: true,
   close: true,
   adOpen: true,
   adHigh: true,
@@ -178,7 +176,10 @@ export async function loadFreeUniverseSession(
     prisma.marketDailyBar.findMany({
       where: { date: sessionDate },
       select: {
-        ...SERIES_COLUMNS,
+        ...HISTORY_COLUMNS,
+        open: true,
+        high: true,
+        low: true,
         symbol: true,
         floor: true,
         type: true,
@@ -189,12 +190,12 @@ export async function loadFreeUniverseSession(
     }),
     prisma.marketDailyBar.findMany({
       where: { date: { gte: windowStart, lt: sessionDate }, type: FREE_UNIVERSE_INSTRUMENT_TYPE },
-      select: { ...SERIES_COLUMNS, symbol: true },
+      select: { ...HISTORY_COLUMNS, symbol: true },
       orderBy: { date: "asc" },
     }),
   ]);
 
-  const history = new Map<string, MarketSeriesRow[]>();
+  const history = new Map<string, MarketHistoryRow[]>();
   for (const row of historyRows) {
     const list = history.get(row.symbol);
     if (list) list.push(row);

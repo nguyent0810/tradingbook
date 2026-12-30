@@ -40,7 +40,7 @@ describe("a symbol's history adjusted as of the session", () => {
   const ssi = [row("2026-01-13", 33.0, later), row("2026-01-14", 33.35, later), row("2026-01-15", 32.65, 26.097 / 32.65)];
 
   it("gives back the prices that traded when the only adjustment came after the session", () => {
-    const bars = rebaseToSession(ssi);
+    const bars = rebaseToSession(ssi.slice(0, -1), ssi.at(-1)!);
     expect(bars[2]!.close).toBe(32.65);
     expect(bars[1]!.close).toBeCloseTo(33.35, 2);
     expect(bars[0]!.close).toBeCloseTo(33.0, 2);
@@ -57,7 +57,7 @@ describe("a symbol's history adjusted as of the session", () => {
   const exDate = [row("2026-03-09", 24.8, 0.8), row("2026-03-10", 25, 0.8), row("2026-03-11", 20.4)];
 
   it("on an ex-date, keeps the session at its traded price and scales what came before", () => {
-    const bars = rebaseToSession(exDate);
+    const bars = rebaseToSession(exDate.slice(0, -1), exDate.at(-1)!);
     expect(bars[2]!.close).toBe(20.4);
     expect(bars[2]!.low).toBe(exDate[2]!.low);
     expect(bars[1]!.close).toBeCloseTo(20, 9);
@@ -68,8 +68,8 @@ describe("a symbol's history adjusted as of the session", () => {
 
   it("gives the same series when a later adjustment has been applied on top", () => {
     const again = [row("2026-03-09", 24.8, 0.8 * 0.9), row("2026-03-10", 25, 0.8 * 0.9), row("2026-03-11", 20.4, 0.9)];
-    const a = rebaseToSession(exDate);
-    const b = rebaseToSession(again);
+    const a = rebaseToSession(exDate.slice(0, -1), exDate.at(-1)!);
+    const b = rebaseToSession(again.slice(0, -1), again.at(-1)!);
     b.forEach((bar, i) => {
       expect(bar.close).toBeCloseTo(a[i]!.close, 9);
       expect(bar.volume).toBeCloseTo(a[i]!.volume, 3);
@@ -77,7 +77,7 @@ describe("a symbol's history adjusted as of the session", () => {
   });
 
   it("keeps the traded value of an adjusted bar: volume is scaled the other way", () => {
-    const bars = rebaseToSession(exDate);
+    const bars = rebaseToSession(exDate.slice(0, -1), exDate.at(-1)!);
     expect(bars[1]!.close * bars[1]!.volume).toBeCloseTo(25 * 1_000_000, 3);
     expect(bars[1]!.volume).toBeCloseTo(1_250_000, 3);
   });
